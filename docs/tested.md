@@ -699,7 +699,7 @@ feature lands and when it is checked.
 - Import progress in the app: dropping a big file from your camera, its placeholder tile and the panel.
 - Remove Retakes in the app: Cut All, the list, click to pick then keep, and whether the marks follow a cut on your own talk.
 - A take whose microphone fails in the app: the panel's red Mic chip and Not saving while it records, the menu-bar title, and the sheet's line after Stop.
-- Safe areas in the app: the zones drawn by the native preview over a real Short , View › Safe Areas, and whether the zones match what TikTok, Reels and Shorts cover on your phone.
+- Safe areas in the app: the zones drawn by the native preview over a real Short, View › Safe Areas, and whether the zones match what TikTok, Reels and Shorts cover on your phone.
 
 ## Phase 8.5 (`phase-8.5`)
 

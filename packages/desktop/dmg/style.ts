@@ -23,7 +23,7 @@ export async function styleDmg(dmg: string) {
     } finally {
       await $`hdiutil detach -quiet ${original}`;
     }
-    mkdirSync(join(stage, ".background"));
+    mkdirSync(join(stage, ".background"), { recursive: true });
     copyFileSync(join(here, "background.tiff"), join(stage, ".background/background.tiff"));
     copyFileSync(join(here, "DS_Store"), join(stage, ".DS_Store"));
     await $`iconutil -c icns -o ${join(stage, ".VolumeIcon.icns")} ${join(here, "../icon.iconset")}`;

@@ -2,7 +2,7 @@
 // packed it, unsigned; build-hook.ts left the signed one in the build folder, which replaces it here. The DMG gets its
 // window (dmg/style.ts) before the release signs and notarizes it.
 import { copyFileSync, existsSync, readdirSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { styleDmg } from "./dmg/style";
 
 const dir = process.env.ELECTROBUN_BUILD_DIR;
@@ -16,4 +16,5 @@ if (existsSync(signed) && update) {
   rmSync(signed);
 }
 const dmg = files.find((f) => f.endsWith(".dmg"));
-if (dmg) await styleDmg(join(artifacts, dmg));
+// `electrobun dev` runs this hook too, over the artifacts the last release build left.
+if (dmg && !basename(dir).startsWith("dev-")) await styleDmg(join(artifacts, dmg));
