@@ -7,6 +7,15 @@ feature lands and when it is checked.
 
 ## Editing round: safe areas, Record permissions, Paste Properties over a run, Comment on Clip, the DMG window (`feat/no-youtube-safe-areas`)
 
+### Checked by hand
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **View › Safe Areas**: TikTok, Instagram Reels and YouTube Shorts only; a 16:9 project shows no picker | 2026-11-28 | df9a83e | the user, in the app |
+| **Record's Open System Settings** lands on the refused permission's page | 2026-11-28 | df9a83e | the user, in the app |
+| **Comment on Clip**: the comment box opens over the clip with its id, Enter adds it to the lane | 2026-11-28 | df9a83e | the user, in the app |
+| **`bun run app` with the DMG hook**: dev builds skip the DMG (it failed restyling the last release's DMG, `.background` already there) | 2026-11-28 | df9a83e | the user, in the app; styling an already-styled DMG checked headless on a copy |
+
 ### Checked headless only
 
 | What | Date | Commit | How |
@@ -19,9 +28,6 @@ feature lands and when it is checked.
 
 ### Not checked yet
 
-- View › Safe Areas: TikTok, Instagram Reels and YouTube Shorts only; on a 16:9 project the top bar has no safe-area picker.
-- Record with a permission turned off in System Settings: does Open System Settings land on its page?
-- Right-click a clip › Comment on Clip: does the comment box open over the clip with its id, and does Enter add it to the lane?
 - The next release's DMG on a Mac without a window manager: does it open at 640×428 with the background, both labels readable, and the Beacon icon on the mounted disk?
 
 ## About window: © Orva Studio Limited (`chore/about-copyright`)
