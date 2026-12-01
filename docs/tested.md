@@ -5,6 +5,21 @@ the real app; **headless** is an agent (UI-harness flows, renders, core queries)
 window. A change to something after its check moves it back to *Not checked yet*. Update this file when a
 feature lands and when it is checked.
 
+## Text outline and line spacing (`feat/text-outline`)
+
+### Checked headless only
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **Text outline** (the user, 2026-12-01): a text annotation's Outline (colour) and Thickness, and captions' Outline fold (colour, Thickness, any look, word by word too): a crisp line round the letters with round joins, drawn under the fill and past the text box (the raster grows by it), transparent for none | 2026-12-01 | this branch | Rust test (`text.rs`: the ring's colour and width, the fill unchanged, no pad when transparent); core test (`text-outline.test.ts`: red pixels round white text in a callout, classic and word-by-word captions, a transparent outline drawing exactly as none); a callout rendered and looked at by the agent; UI flow (`a text annotation's Spacing (between lines) and Outline…`: Thickness only once it has a colour) |
+| **Line spacing** (the user, 2026-12-01): a text annotation's Spacing slider (between lines; the field was there, unshown) and captions' Spacing, in pixels between lines, below 0 to close them up | 2026-12-01 | this branch | core test (`text-outline.test.ts`: a callout's lines 40 px further apart; caption boxes 50 px taller per gap, classic and word by word); UI flow (the slider sets it, one undo step) |
+| **Captions v7**: a saved caption style gains the outline (off) and line spacing (0), so it draws as before | 2026-12-01 | this branch | migration test (`captions v4 to v7…`) |
+
+### Not checked yet
+
+- In the app: a text annotation's Outline colour and Thickness, and Spacing, in the inspector and on the canvas
+- In the app: captions' Outline fold and Spacing, in a classic look and in Word Pop
+
 ## Editing round: safe areas, Record permissions, Paste Properties over a run, Comment on Clip, the DMG window (`feat/no-youtube-safe-areas`)
 
 ### Checked by hand

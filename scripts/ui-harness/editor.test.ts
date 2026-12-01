@@ -143,6 +143,31 @@ test.skipIf(skip)("value boxes clamp: typing past 100% or stepping past it stays
   await page.key("Escape", "Escape");
 });
 
+test.skipIf(skip)("a text annotation's Spacing (between lines) and Outline: the Spacing slider sets it, Thickness shows once the outline has a colour, each change one undo step", async () => {
+  await select([callout.id]);
+  await run("inspector.tab", { tab: "callout" });
+  const text = () => (clip(callout.id).props.callout as { text: { lineSpacing: number; outline?: { color: number[]; width: number } } }).text;
+  const label = (name: string) => `[...document.querySelectorAll('span')].some((s) => s.textContent === '${name}')`;
+  const farRight = (name: string) =>
+    page.evaluate<{ x: number; y: number }>(`(() => { const hit = [...document.querySelectorAll('[data-slider-hit]')].find((h) => { for (let e = h.parentElement; e; e = e.parentElement) if (e.firstElementChild?.tagName === 'SPAN' && e.firstElementChild.textContent === '${name}') return true; return false; }); hit.scrollIntoView({ block: 'center' }); const b = hit.getBoundingClientRect(); return { x: b.x + b.width - 2, y: b.y + b.height / 2 }; })()`);
+  await page.until(label("Spacing"));
+  expect(await page.evaluate<boolean>(label("Thickness"))).toBe(false);
+  const steps = (await ui.core.history(ui.handle)).undo.length;
+  const spacing = await farRight("Spacing");
+  await page.click(spacing.x, spacing.y);
+  await arrived(() => text().lineSpacing > 150);
+  await run("clip.set", { clips: [callout.id], props: { callout: { text: { ...text(), outline: { color: [0, 0, 0, 1], width: 4 } } } } });
+  await page.until(label("Thickness"));
+  const thickness = await farRight("Thickness");
+  await page.click(thickness.x, thickness.y);
+  await arrived(() => (text().outline?.width ?? 0) > 30);
+  expect(text().outline!.color).toEqual([0, 0, 0, 1]);
+  expect((await ui.core.history(ui.handle)).undo.length - steps).toBe(3);
+  for (let k = 0; k < 3; k++) await ui.core.undo(ui.handle);
+  expect(text().lineSpacing).toBe(0);
+  expect(text().outline).toBeUndefined();
+});
+
 test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at the playhead (nothing drawn); a prompt typed and Made is drawn from HTML into the clip with its transparency, one undo step; Make Again keeps the first as a take to pick; a Look, a background colour or the timing draws it again", async () => {
   // Apple's on-device model, standing in for beacon-writer: a name is a lower third, anything else a title. WebKit draws for real.
   const writer = join(dir, "motion-writer");
@@ -4980,8 +5005,8 @@ test.skipIf(skip)("Dynamic Captions: a look from the Look menu (which then shows
   await arrived(() => em() === 1);
   expect(await undo()).toBe(n + 1);
   await page.until("!!document.querySelector('[data-caption-word=\"1\"][data-em]')");
-  // Fewer settings show at first: Box and Highlight, Shadow, Words and Keywords are folded until opened.
-  for (const f of ["caption-box", "caption-shadow", "caption-words", "caption-keywords"]) expect(await page.evaluate<string>(`document.querySelector('[data-fold="${f}"]').getAttribute('aria-expanded')`)).toBe("false");
+  // Fewer settings show at first: Box and Highlight, Outline, Shadow, Words and Keywords are folded until opened.
+  for (const f of ["caption-box", "caption-outline", "caption-shadow", "caption-words", "caption-keywords"]) expect(await page.evaluate<string>(`document.querySelector('[data-fold="${f}"]').getAttribute('aria-expanded')`)).toBe("false");
   expect(await page.evaluate<boolean>("!!document.querySelector('[data-caption-reveal]')")).toBe(false);
   await page.click(...(await centre('[data-fold="caption-words"]')));
   await page.until("!!document.querySelector('[data-caption-reveal]')");

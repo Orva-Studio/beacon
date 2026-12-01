@@ -396,7 +396,7 @@ function FontRows({ font, weight, installed, set, preview, label }: { font: stri
 }
 
 type Count = { from: number; to: number; seconds: number; decimals: number };
-type CalloutProp = { shape: string; cornerRadius: number; count?: Count; fill?: RGBA; stroke?: { color: RGBA; width: number }; text?: { text: string; font: string; weight: number; size: number; color: RGBA; align: string } & Record<string, unknown> };
+type CalloutProp = { shape: string; cornerRadius: number; count?: Count; fill?: RGBA; stroke?: { color: RGBA; width: number }; text?: { text: string; font: string; weight: number; size: number; color: RGBA; align: string; lineSpacing: number; outline?: { color: RGBA; width: number } } & Record<string, unknown> };
 
 /** Annotation properties, what the user changes: text, font, size, colour; a shape's fill, outline and corners. */
 function CalloutProps({ clip, edit, host, at }: { clip: Clip; edit: Edit; host: Host; at: number }) {
@@ -432,6 +432,11 @@ function CalloutProps({ clip, edit, host, at }: { clip: Clip; edit: Edit; host: 
           />
           <Slider unit="" label="Size" value={text.size} min={8} max={400} onChange={(v, key) => setText({ size: Math.max(8, v) }, "Font Size", key)} />
           <ColorRow label="Color" color={text.color} onChange={(color, key) => setText({ color }, "Text Color", key)} />
+          <Slider unit="" label="Spacing" title="Space added between lines, in pixels (below 0 closes them up)" value={text.lineSpacing} min={-100} max={200} onChange={(v, key) => setText({ lineSpacing: v }, "Line Spacing", key)} />
+          <ColorRow label="Outline" color={text.outline?.color ?? [0, 0, 0, 0]} onChange={(color, key) => setText({ outline: { width: text.outline?.width ?? 4, color } }, "Text Outline", key)} />
+          {text.outline && text.outline.color[3] > 0 && (
+            <Slider unit="" label="Thickness" value={text.outline.width} max={40} onChange={(width, key) => setText({ outline: { color: text.outline!.color, width: Math.min(100, Math.max(0, width)) } }, "Text Outline", key)} />
+          )}
           <Row label="Align">
             <div className="flex gap-1">
               {(["left", "center", "right"] as const).map((a) => (
@@ -568,6 +573,7 @@ function CaptionProps({ clip, selected, project, host }: { clip: Clip; selected:
         <FontRows font={style.font} weight={style.weight} installed={installed} set={set} preview={(font) => host.previewEffect(font === null ? null : { command: "captions.style", args: { style: { font }, track: track.id } })} label="Caption Font" />
         <Slider unit="" label="Size" value={style.size} min={12} max={200} onChange={(v, key) => set({ size: Math.max(12, v) }, "Caption Size", key)} />
         <ColorRow label="Color" color={style.color} onChange={(color, key) => set({ color }, "Caption Color", key)} />
+        <Slider unit="" label="Spacing" title="Space added between lines, in pixels (below 0 closes them up)" value={style.lineSpacing} min={-100} max={200} onChange={(v, key) => set({ lineSpacing: Math.min(400, Math.max(-200, v)) }, "Caption Line Spacing", key)} />
         <div className="mt-3 ml-[92px]">
           <Check label="All capitals" checked={style.uppercase} onChange={(uppercase) => set({ uppercase }, "Caption Capitals")} />
         </div>
@@ -577,6 +583,12 @@ function CaptionProps({ clip, selected, project, host }: { clip: Clip; selected:
           <div className="ml-[92px] mb-3 text-caption text-text-faint">The spoken word. Transparent for none</div>
           <ColorRow label="Box" color={style.background} onChange={(background, key) => set({ background }, "Caption Box", key)} />
           <Slider unit="" label="Corners" value={style.cornerRadius} max={60} onChange={(v, key) => set({ cornerRadius: Math.max(0, v) }, "Caption Corners", key)} />
+      </Fold>
+      <Fold id="caption-outline" title="Outline" hint={style.outline[3] > 0 ? "On" : ""}>
+          <ColorRow label="Outline" color={style.outline} onChange={(outline, key) => set({ outline }, "Caption Outline", key)} />
+          {style.outline[3] > 0 && (
+            <Slider unit="" label="Thickness" value={style.outlineWidth} max={30} onChange={(v, key) => set({ outlineWidth: Math.min(60, Math.max(0, v)) }, "Caption Outline", key)} />
+          )}
       </Fold>
       <Fold id="caption-shadow" title="Shadow" hint={style.shadow[3] > 0 ? "On" : ""}>
           <ColorRow label="Shadow" color={style.shadow} onChange={(shadow, key) => set({ shadow }, "Caption Shadow", key)} />
