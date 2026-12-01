@@ -1,5 +1,5 @@
 import { copyFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
-import { ffmpegArgs, workerPath, ffmpegInput, readLines, runTool, spawn, toolsDir } from "@beacon/media";
+import { ffmpegArgs, workerPath, ffmpegInput, ON_MAC, readLines, runTool, spawn, toolsDir } from "@beacon/media";
 import { DEFAULT_CACHE_DIR, DerivedData } from "./derived";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
@@ -78,11 +78,18 @@ export function checkEncoding(format: ExportFormat, o: Pick<VideoEncoding, "code
   if (isAudioFormat(format) && o.audio === false) throw new Error(`.${format} is the audio alone; it can't be exported without audio`);
 }
 
-const ENCODERS: Record<NonNullable<VideoEncoding["codec"]>, string[]> = {
-  h264: ["-c:v", "h264_videotoolbox", "-pix_fmt", "yuv420p", "-tag:v", "avc1"],
-  hevc: ["-c:v", "hevc_videotoolbox", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"],
-  prores: ["-c:v", "prores_videotoolbox", "-pix_fmt", "nv12", "-profile:v", "hq"],
-};
+// Away from a Mac (a server's own FFmpeg, never distributed): x264, x265 and FFmpeg's ProRes.
+const ENCODERS: Record<NonNullable<VideoEncoding["codec"]>, string[]> = ON_MAC
+  ? {
+      h264: ["-c:v", "h264_videotoolbox", "-pix_fmt", "yuv420p", "-tag:v", "avc1"],
+      hevc: ["-c:v", "hevc_videotoolbox", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"],
+      prores: ["-c:v", "prores_videotoolbox", "-pix_fmt", "nv12", "-profile:v", "hq"],
+    }
+  : {
+      h264: ["-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-tag:v", "avc1"],
+      hevc: ["-c:v", "libx265", "-preset", "fast", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"],
+      prores: ["-c:v", "prores_ks", "-pix_fmt", "yuv422p10le", "-profile:v", "3"],
+    };
 
 /** RGBA → BT.709 limited range, tagged with the transfer of `space`, as players expect for HD. */
 const trc = (space: VideoEncoding["colorSpace"]) => (space === "srgb" ? "iec61966-2-1" : "bt709");
@@ -131,7 +138,7 @@ function encoderArgs(project: Project, o: Extract<RenderOutput, { kind: "video" 
  */
 function nativeEncode(project: Project, o: Extract<RenderOutput, { kind: "video" }>, path: string) {
   const format = videoFormat(o.path);
-  if ((format !== "mp4" && format !== "mov") || process.env.BEACON_ENCODE_FFMPEG) return undefined;
+  if (!ON_MAC || (format !== "mp4" && format !== "mov") || process.env.BEACON_ENCODE_FFMPEG) return undefined;
   checkEncoding(format, o);
   const codec = o.codec ?? "h264";
   return {

@@ -4036,6 +4036,54 @@ valid project; the rules can't drift from the app's.
   where; the server's instructions point to it away from a Mac.
 - **Later:** Windows (asset paths must start with `/` today, and nothing tests it there); transcripts passed in
   (or made on the server) so rough cuts and captions work in the cloud; renders on Linux.
+- **Renders on Linux, spike (2026-12-01, `spike/linux-engine`).** For Beacon Cloud (a hosted Beacon editing uploads on Linux workers): the engine built in
+  `docker/linux-engine` (Debian trixie, arm64 in Colima, 8 vCPU; Debian's FFmpeg 7.1 through
+  `BEACON_FFMPEG_LIB`/`_INCLUDE`), and `scripts/linux-export-spike.ts` drove the MCP server from source over
+  stdio (`BEACON_WORKER_PATH` set): a standalone project, a 20 s 1080p clip imported, Film Look, an H.264
+  export. What it took: VideoToolbox in `shim.c` and CoreVideo in `beacon-decode` behind `__APPLE__` /
+  `target_os` (frames always come from libavcodec there); stand-ins in `beacon-render/src/linux/` for cursor
+  art (the recording's bitmap), zero-copy surfaces (none), the native encoder (an error: export goes through
+  ffmpeg) and Remove Background's matte (an error); the `CAMetalLayer` preview macOS only; `render.ts`
+  encoding with libx264/libx265/prores_ks off a Mac. Results, against the Mac (M5 Pro):
+  - Plain export: 10.8 s for the 20 s clip (about 2× real time) on llvmpipe (software Vulkan), CPU only.
+  - Film Look: 163 s (8× slower than real time) against the Mac's 2.6–4.2 s. The software GPU is the cost:
+    a server exporting with Film Look needs a real GPU (Vulkan), or the look is dropped there.
+  - The frames match the Mac's (PSNR 53 dB over the clip, the encoders' difference).
+  - Not done: text (`linux/text.rs` errors, so captions and callouts fail; cosmic-text next), whisper.cpp
+    for Linux in `build-tools.ts`, Beacon's own LGPL FFmpeg for Linux, `.trec` media (beacon-ffi's cdylib
+    isn't built for Linux), a GPU run, x86.
+
+### Beacon Cloud: hosted editing on Linux workers (the user, 2026-12-01; planning, spike started)
+A hosted service, invite-only at first: a user uploads raw recordings (or a Google Drive / Dropbox link), picks
+a preset ("Talking head"; "Screen + camera" later), and is emailed a link to the edited video. Later, comments
+in a web UI that an agent works through, as comments in the app are today. Payments, templates, social
+publishing and mobile apps are out of scope for the first stage.
+- **Stage 1 scope (the user's brief):** magic-link sign-in with invite codes; resumable uploads up to ~10 GB
+  straight to object storage by signed URL; a job list (queued, processing, done, failed); the pipeline
+  (transcribe, remove silences and retakes, captions, clean sound, Film Look, H.264 1080p); an email with an
+  expiring link; files deleted after 14 days; per-user monthly limits (videos, minutes) and maximum size and
+  length; an admin page (users, jobs, time and estimated API cost per job); and, for pricing, every job's input
+  length, processing time, CPU/GPU and each API's cost logged. Deliverables: code, a deploy README, and a report
+  on 10, 30 and ~55-minute test runs (the user's past projects' raw takes, on copies).
+- **Shape (decided 2026-12-01):** the worker is a Docker image (the `beacon` CLI, the engine, FFmpeg,
+  whisper.cpp and its model), one job per container, scaled by adding containers. The engine is ported to
+  Linux natively; WASM only if editing in the browser with no server is ever wanted (a web editor can be
+  `packages/ui` over a remote core first, as `scripts/ui-harness` already serves it). The web app, storage and
+  queue can live on Cloudflare (Workers, R2 for free downloads, Queues); the service's code goes in its own
+  private repo (`beacon-cloud`), pinning a Beacon release, and the port stays here.
+- **Hosting:** test on AWS by the hour (a `g6.xlarge`, L4, from the Deep Learning Base OSS Nvidia AMI, whose
+  Vulkan wgpu needs); run on Hetzner once work is steady (a GEX44 GPU server is roughly a third of AWS's price
+  around the clock, CPU servers far cheaper), AWS spot as overflow. Cloudflare Workers can't edit video
+  (CPU, memory, no FFmpeg or GPU); Cloudflare Containers are Linux containers like any other host.
+- **Transcription:** whisper.cpp in the image (free per minute, the app's DTW timings; slow on CPU), or a
+  cloud API (OpenAI, Workers AI) as a setting; measured both ways before choosing.
+- **Measured needs** (from the spike above): Film Look needs a GPU on a server (8× slower than real time on
+  8 CPU cores); cuts, captions and plain exports are cheap on CPU.
+- **Order:** the GPU export test → whisper.cpp on Linux and a transcriber setting → captions on Linux
+  (cosmic-text) → Beacon's LGPL FFmpeg for Linux and `.trec` on Linux → `beacon-cloud`: auth, uploads, queue,
+  worker, email, limits, admin, metrics → the three-video report.
+- **Beacon changes it needs:** API usage (tokens, audio minutes, Auphonic credits) returned by the jobs that
+  call OpenAI or Auphonic, so a job's cost is measured rather than guessed; presets as files.
 
 ### Permissions made easier (the user, 2026-11-27; candidate)
 

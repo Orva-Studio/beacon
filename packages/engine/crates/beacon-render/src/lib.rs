@@ -3,6 +3,10 @@
 
 pub use beacon_decode::{set_tools_dir, tool};
 pub mod preview;
+#[cfg(target_os = "macos")]
+mod cursor;
+#[cfg(not(target_os = "macos"))]
+#[path = "linux/cursor.rs"]
 mod cursor;
 mod gpu;
 pub mod lut;
@@ -11,11 +15,23 @@ pub mod scene;
 pub mod sources;
 #[cfg(target_os = "macos")]
 pub mod encode;
+#[cfg(not(target_os = "macos"))]
+#[path = "linux/encode.rs"]
+pub mod encode;
 #[cfg(target_os = "macos")]
+pub mod matte;
+#[cfg(not(target_os = "macos"))]
+#[path = "linux/matte.rs"]
 pub mod matte;
 #[cfg(target_os = "macos")]
 mod surface;
+#[cfg(not(target_os = "macos"))]
+#[path = "linux/surface.rs"]
+mod surface;
 #[cfg(target_os = "macos")]
+pub mod text;
+#[cfg(not(target_os = "macos"))]
+#[path = "linux/text.rs"]
 pub mod text;
 
 pub use preview::{Mark, Placement, Preview};

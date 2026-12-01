@@ -2,10 +2,13 @@
 //! then fitted into a native view's `CAMetalLayer` (or an offscreen target
 //! for parity tests). Preview and export share every pixel up to the fit.
 
+#[cfg(target_os = "macos")]
 use std::ffi::c_void;
 
 use crate::gpu::{linear_sampler, pipeline, sampler_entry, shader, texture_entry, uniform_entry};
-use crate::render::{FMT, instance, rt_usage, tex_desc};
+#[cfg(target_os = "macos")]
+use crate::render::instance;
+use crate::render::{FMT, rt_usage, tex_desc};
 use crate::scene::{Job, Scene};
 use crate::{Error, Renderer, Result};
 
@@ -113,6 +116,7 @@ fn fs(o: Out) -> @location(0) vec4<f32> {
 "#;
 
 enum Target {
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Surface { surface: wgpu::Surface<'static>, config: wgpu::SurfaceConfiguration, layer: usize },
     Offscreen(wgpu::Texture),
 }
@@ -162,6 +166,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
 impl Preview {
     /// # Safety
     /// `layer` must be a live `CAMetalLayer` that outlives the preview.
+    #[cfg(target_os = "macos")]
     pub unsafe fn on_layer(job: &Job, layer: *mut c_void, width: u32, height: u32) -> Result<Self> {
         let instance = instance();
         let surface = unsafe { instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::CoreAnimationLayer(layer)) }.map_err(|e| Error::Gpu(format!("surface: {e}")))?;
@@ -415,65 +420,82 @@ impl Preview {
     }
 }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct CgRect {
-    x: f64,
-    y: f64,
-    w: f64,
-    h: f64,
-}
+#[cfg(target_os = "macos")]
+mod core_animation {
+    use std::ffi::c_void;
 
-unsafe impl objc2::Encode for CgRect {
-    const ENCODING: objc2::Encoding = objc2::Encoding::Struct(
-        "CGRect",
-        &[
-            objc2::Encoding::Struct("CGPoint", &[f64::ENCODING, f64::ENCODING]),
-            objc2::Encoding::Struct("CGSize", &[f64::ENCODING, f64::ENCODING]),
-        ],
-    );
-}
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct CgRect {
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+    }
 
-/// A `CALayer`'s size in pixels: `bounds` × `contentsScale`. Reading them
-/// off the main thread is safe (each is read atomically; wgpu does the same).
-fn layer_pixels(layer: usize) -> (u32, u32) {
-    let obj = layer as *const objc2::runtime::AnyObject;
-    let (bounds, scale): (CgRect, f64) = unsafe { (objc2::msg_send![&*obj, bounds], objc2::msg_send![&*obj, contentsScale]) };
-    ((bounds.w * scale).round() as u32, (bounds.h * scale).round() as u32)
-}
+    unsafe impl objc2::Encode for CgRect {
+        const ENCODING: objc2::Encoding = objc2::Encoding::Struct(
+            "CGRect",
+            &[
+                objc2::Encoding::Struct("CGPoint", &[f64::ENCODING, f64::ENCODING]),
+                objc2::Encoding::Struct("CGSize", &[f64::ENCODING, f64::ENCODING]),
+            ],
+        );
+    }
 
-#[repr(transparent)]
-struct ColorSpaceRef(*mut c_void);
+    /// A `CALayer`'s size in pixels: `bounds` × `contentsScale`. Reading them
+    /// off the main thread is safe (each is read atomically; wgpu does the same).
+    pub(super) fn layer_pixels(layer: usize) -> (u32, u32) {
+        let obj = layer as *const objc2::runtime::AnyObject;
+        let (bounds, scale): (CgRect, f64) = unsafe { (objc2::msg_send![&*obj, bounds], objc2::msg_send![&*obj, contentsScale]) };
+        ((bounds.w * scale).round() as u32, (bounds.h * scale).round() as u32)
+    }
 
-unsafe impl objc2::Encode for ColorSpaceRef {
-    const ENCODING: objc2::Encoding = objc2::Encoding::Pointer(&objc2::Encoding::Struct("CGColorSpace", &[]));
-}
+    #[repr(transparent)]
+    struct ColorSpaceRef(*mut c_void);
 
-#[link(name = "CoreGraphics", kind = "framework")]
-unsafe extern "C" {
-    static kCGColorSpaceSRGB: *const c_void;
-    fn CGColorSpaceCreateWithName(name: *const c_void) -> *mut c_void;
-    fn CGColorSpaceRelease(space: *mut c_void);
-}
+    unsafe impl objc2::Encode for ColorSpaceRef {
+        const ENCODING: objc2::Encoding = objc2::Encoding::Pointer(&objc2::Encoding::Struct("CGColorSpace", &[]));
+    }
 
-/// Tags the layer sRGB, as the canvas bytes are. wgpu's configure leaves it
-/// untagged, and macOS then shows the bytes in the display's own gamut
-/// (Display P3 on Apple screens): more saturated than the export plays.
-fn tag_srgb(layer: usize) {
-    let obj = layer as *const objc2::runtime::AnyObject;
-    unsafe {
-        let space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
-        if space.is_null() {
-            return;
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        static kCGColorSpaceSRGB: *const c_void;
+        fn CGColorSpaceCreateWithName(name: *const c_void) -> *mut c_void;
+        fn CGColorSpaceRelease(space: *mut c_void);
+    }
+
+    /// Tags the layer sRGB, as the canvas bytes are. wgpu's configure leaves it
+    /// untagged, and macOS then shows the bytes in the display's own gamut
+    /// (Display P3 on Apple screens): more saturated than the export plays.
+    pub(super) fn tag_srgb(layer: usize) {
+        let obj = layer as *const objc2::runtime::AnyObject;
+        unsafe {
+            let space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+            if space.is_null() {
+                return;
+            }
+            let _: () = objc2::msg_send![&*obj, setColorspace: ColorSpaceRef(space)];
+            CGColorSpaceRelease(space);
         }
-        let _: () = objc2::msg_send![&*obj, setColorspace: ColorSpaceRef(space)];
-        CGColorSpaceRelease(space);
+    }
+
+    /// Commits layer changes made on this thread: without a run loop here, the
+    /// implicit Core Animation transaction holding them would never commit.
+    pub(super) fn flush_transaction() {
+        let Some(class) = objc2::runtime::AnyClass::get(c"CATransaction") else { return };
+        let _: () = unsafe { objc2::msg_send![class, flush] };
     }
 }
+#[cfg(target_os = "macos")]
+use core_animation::{flush_transaction, layer_pixels, tag_srgb};
 
-/// Commits layer changes made on this thread: without a run loop here, the
-/// implicit Core Animation transaction holding them would never commit.
-fn flush_transaction() {
-    let Some(class) = objc2::runtime::AnyClass::get(c"CATransaction") else { return };
-    let _: () = unsafe { objc2::msg_send![class, flush] };
+// Away from macOS there is no layer to draw on: the preview only renders offscreen (export, frames).
+#[cfg(not(target_os = "macos"))]
+fn layer_pixels(_: usize) -> (u32, u32) {
+    (0, 0)
 }
+#[cfg(not(target_os = "macos"))]
+fn tag_srgb(_: usize) {}
+#[cfg(not(target_os = "macos"))]
+fn flush_transaction() {}
