@@ -4076,6 +4076,30 @@ OrionEdits can't do: it hands back an MP4). Its parts, most built already:
 
 ## 16. Backlog (ideas parked, not scheduled)
 
+### Agents' feedback on Beacon's tools (the user, 2026-12-02; candidate, about a day)
+
+Firecrawl's MCP (`~/fc/firecrawl-mcp-server`, `src/alexandria-feedback.ts`) asks the agent, not the user, how a
+result served its task: `firecrawl_search_feedback` and `firecrawl_feedback` take a rating, the agent's objective,
+and above all what it needed and didn't get (`missingContent`), aggregated across teams to decide what to build.
+The pointer travels with the data: each result carries a `feedbackTool` block (the tool, when to call it, the
+arguments to fill), so the agent is asked when it knows the answer. A refund (1 credit, capped daily) is the
+incentive; an env variable unregisters the tools; fields are short and capped, never raw output.
+
+For Beacon, alongside `scripts/agent-gaps.ts` (what agents did; this adds why, and what was missing):
+- **One deferred tool, `feedback`**: `rating` (good, partial, bad), `objective`, `missing` ([{need, workaround}]),
+  `toolIssues` ([{tool, issue: wrong result | confusing | slow | error | missing option, why}]), all capped. Its
+  description says never to include transcript text, client names or file paths.
+- **Local first**: saved as JSON lines in Beacon's config folder with the client's name, Beacon's version and the
+  time; `agent-gaps.ts` reports it. Sending it to Orva only later, for beta testers: opt-in in Settings, showing
+  what would be sent.
+- **No refund to offer, so timing does the work**: once per task, not per call. The `feedbackTool` pointer goes on
+  replies at natural ends (an export done, a review applied) and on tool errors ("if this blocked you, say what you
+  needed"), and one line in the server's instructions: when a task is done, call `feedback` once.
+- Not MCP elicitation (a form asking the user mid-session): it interrupts.
+- **Gate**: two weeks of the user's own sessions show whether agents call it unprompted and whether what they say
+  is useful, before beta testers get it.
+
+
 ### A headless Beacon CLI for cloud agents (the user, 2026-11-26; built on `feat/cli`, Linux)
 Cloud agents, given the assets, make or edit a `.beproj` without the app, on macOS, Linux or Windows. Hand-written
 `project.json` is fragile: absolute asset paths, `derived` media facts Beacon measured, ticks rather than seconds,
