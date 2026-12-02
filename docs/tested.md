@@ -5,6 +5,21 @@ the real app; **headless** is an agent (UI-harness flows, renders, core queries)
 window. A change to something after its check moves it back to *Not checked yet*. Update this file when a
 feature lands and when it is checked.
 
+## Beta readiness: Relaunch after Screen Recording, Send Feedback (`feat/beta-ready`)
+
+### Checked headless only
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **Relaunch after Screen Recording is turned on** (the user, 2026-12-02): while the Record dialog shows Screen Recording refused, Beacon asks a new `beacon-recorder devices` every 2 s (the running one keeps its first answer); once on, "Screen Recording is on. Beacon needs to restart to use it." with Relaunch Beacon, which quits and opens Beacon again with the projects that were open (a shell waits for both of Beacon's processes to go) | 2026-12-02 | this branch | UI flow (`Screen Recording refused…`); the one-shot check run against the real recorder (true, 0.3 s); the waiting shell run with stand-in processes (waited for both, paths with spaces kept) |
+| **Help › Send Feedback…** (the user, 2026-12-02): a message (Send needs words), an optional reply email, diagnostics on with See what's sent, a screenshot of the window off (taken as the dialog opened, so the dialog isn't in it; can't be ticked without Screen Recording); sent to Better Stack as an `info` event tagged `feedback`, with error reports off too; the screenshot as an attachment | 2026-12-02 | this branch | unit test (`error-reports.test.ts`: the event, the capped diagnostics, the envelope with and without the attachment); UI flow (`Help › Send Feedback…`) |
+
+### Not checked yet
+
+- In the app: Help › Send Feedback… sent for real: does it arrive in Better Stack with the message, the reply email, the diagnostics and the screenshot? (Better Stack may not keep Sentry attachments.)
+- In the app: Screen Recording turned off, then on while the Record dialog is open: Relaunch Beacon appears, and Beacon comes back with its projects, able to record the screen
+- In the app: two projects open in two windows, both with thumbnails and waveforms (the bug PLAN lists as open since v0.18.0)
+
 ## Text outline and line spacing; motion graphics edit view; AI working marks; transitions; export header (`feat/text-outline`)
 
 ### Checked by hand

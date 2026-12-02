@@ -989,6 +989,10 @@ export class LocalCore implements BeaconCore {
     return this.#recording.devices();
   }
 
+  async recorderScreenAllowed() {
+    return this.#recording.screenAllowed();
+  }
+
   async recorderAccess(kind: "camera" | "microphone") {
     return this.#recording.access(kind);
   }

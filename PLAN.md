@@ -4177,6 +4177,15 @@ valid project; the rules can't drift from the app's.
   watch which process goes when. Whatever the cause, Beacon can offer its own Relaunch once a switch turns
   on (it reads the permissions without prompting), so nobody depends on macOS's button.
 
+**Beta readiness (the user, 2026-12-02: "I want more people to try it"; Themes on hold).** Decided:
+- **Relaunch after Screen Recording is turned on**: Beacon notices the switch and offers a Relaunch button (open
+  projects saved and reopened), never relaunching by itself. The drag-into-the-list panel above waits until a tester
+  gets stuck there.
+- **Help › Send Feedback…**: a message to Better Stack, beside the error reports (sent even with error reports off,
+  as the tester chose to), with the diagnostics report (on, what's sent can be seen), an optional reply email, and an
+  optional screenshot of the window (off: it can show their footage).
+- No fresh-Mac checklist for now.
+
 ### Relight the camera after the take (the user, 2026-11-04; a future feature)
 The camera's light changed after recording: a key moved to the side, warmer or
 cooler, brighter on a dull UK evening, or matched to a generated angle or a

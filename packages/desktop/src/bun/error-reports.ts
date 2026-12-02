@@ -239,3 +239,45 @@ export async function reportNewCrashes(reporter: Reporter, names: string[], seen
   await Promise.all(sends);
   return sends.length - unseen.size;
 }
+
+export interface FeedbackInput {
+  message: string;
+  /** Where to answer, if the tester wants an answer. */
+  email?: string;
+  /** Help › Save Diagnostics…'s report, already redacted. */
+  diagnostics?: string;
+}
+
+/** Feedback's message and diagnostics at most: an ingest refuses an event of a megabyte. */
+const MAX_FEEDBACK = 8000;
+const MAX_DIAGNOSTICS = 200_000;
+
+/** A tester's feedback as an event (Sentry's format), `info` and tagged `feedback`, beside the error reports. */
+export function feedbackEvent(input: FeedbackInput, ctx: ReportContext): Record<string, unknown> {
+  return {
+    event_id: hex(16),
+    timestamp: Date.now() / 1000,
+    platform: "node",
+    level: "info",
+    release: `beacon@${ctx.version}`,
+    environment: ctx.channel,
+    tags: { origin: "feedback", kind: "feedback" },
+    contexts: { os: { name: "macOS", version: ctx.macos }, device: { arch: ctx.arch }, app: { app_version: ctx.version } },
+    sdk: { name: "beacon.reports", version: "1", settings: { infer_ip: "never" } },
+    message: { formatted: input.message.slice(0, MAX_FEEDBACK) },
+    ...(input.email ? { user: { email: input.email.slice(0, 200) } } : {}),
+    ...(input.diagnostics ? { extra: { diagnostics: input.diagnostics.slice(-MAX_DIAGNOSTICS) } } : {}),
+  };
+}
+
+/** The envelope for feedback: the event and, when given, a screenshot of the window as an attachment. */
+export function feedbackEnvelope(event: Record<string, unknown>, screenshot?: Uint8Array, dsn = DSN): { url: string; headers: Record<string, string>; body: Uint8Array } {
+  const { url, headers, body } = envelope(event, dsn);
+  const enc = new TextEncoder();
+  if (!screenshot) return { url, headers, body: enc.encode(body) };
+  const head = enc.encode(`${body}\n${JSON.stringify({ type: "attachment", length: screenshot.length, filename: "window.jpg", content_type: "image/jpeg" })}\n`);
+  const all = new Uint8Array(head.length + screenshot.length);
+  all.set(head);
+  all.set(screenshot, head.length);
+  return { url, headers, body: all };
+}

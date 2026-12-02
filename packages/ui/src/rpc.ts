@@ -375,6 +375,12 @@ export type AppRPC = {
       startNarration: { params: { microphone: { id?: string }; hear: boolean }; response: RunReply };
       /** Ends the narration and places it, or throws it away (`discard`). */
       stopNarration: { params: { discard?: boolean }; response: RunReply };
+      /** The diagnostics report feedback would send, for the tester to read first. */
+      feedbackDiagnostics: { params: {}; response: string };
+      /** Sends feedback to Orva: the message, a reply email, and the diagnostics and the window's picture if ticked. */
+      sendFeedback: { params: { message: string; email?: string; diagnostics: boolean; screenshot: boolean }; response: { ok: boolean; error?: string } };
+      /** Whether Screen Recording is allowed now (turned on in System Settings after Beacon started: Beacon must relaunch to use it). */
+      screenAllowed: { params: {}; response: boolean };
       /** Asks macOS for the camera and microphone among the sources it hasn't been asked about: the permissions then. */
       recordAccess: { params: RecordSources; response: Pick<RecordSheet, "permissions"> & { error?: string } };
       /** Shows the sources in the Record dialog (levels as `recordPreview` messages, frames from `recordFrames`); with none, stops. */
@@ -500,6 +506,8 @@ export type AppRPC = {
       palette: {};
       /** Edit › Project Settings… (or ui_open): the project's own settings, in a dialog of their own. */
       projectSettings: {};
+      /** Help › Send Feedback…: its dialog; `screenshot`: the window's picture was taken for it. */
+      feedback: { screenshot: boolean };
       /** Keyboard shortcuts changed (in Settings or by an agent). */
       shortcuts: { shortcuts: ShortcutInfo[] };
       memory: { memory: MemoryState };

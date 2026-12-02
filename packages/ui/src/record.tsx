@@ -19,6 +19,8 @@ export interface RecordHost extends SyncCheckHost {
   narrationDevices(): Promise<RecordSheet>;
   /** Asks macOS for the camera and microphone among them it hasn't been asked about; the permissions then. */
   recordAccess(sources: RecordSources): Promise<Pick<RecordSheet, "permissions"> & { error?: string }>;
+  /** Whether Screen Recording is allowed now, though Beacon started without it. */
+  screenAllowed(): Promise<boolean>;
   /** Shows the sources (`recordPreviewEvent` gets their levels, `recordFrames` their frames); with none, stops. */
   recordPreview(sources: RecordSources): void;
   recordFrames(after: number): Promise<RecordFrames>;
@@ -37,9 +39,21 @@ const SETTINGS: Record<"screen" | "camera" | "microphone", string> = {
   microphone: "Microphone",
 };
 
-/** Where to give a permission that was refused, under its source, with a button to that page of System Settings. */
-function permission(host: RecordHost, kind: keyof typeof SETTINGS, status: string): ReactNode {
+/**
+ * Where to give a permission that was refused, under its source, with a button to that page of System Settings;
+ * `relaunch`: Screen Recording since turned on, which reaches Beacon only once it starts again.
+ */
+function permission(host: RecordHost, kind: keyof typeof SETTINGS, status: string, relaunch = false): ReactNode {
   if (status === "granted" || status === "not asked") return undefined;
+  if (relaunch)
+    return (
+      <span className="flex flex-wrap items-center gap-x-2 text-text" data-permission-relaunch>
+        Screen Recording is on. Beacon needs to restart to use it.
+        <button type="button" className="cursor-pointer text-accent underline-offset-2 hover:underline" onClick={() => host.app("app.relaunch")} data-relaunch>
+          Relaunch Beacon
+        </button>
+      </span>
+    );
   return (
     <span className="flex flex-wrap items-center gap-x-2 text-warning" data-permission={kind}>
       Allow Beacon in System Settings › Privacy & Security › {SETTINGS[kind]}
@@ -179,6 +193,14 @@ function RecordDialog({ sheet, host }: { sheet: RecordSheet; host: RecordHost })
   useEffect(() => {
     if (unasked.length && !checking) void host.recordAccess(Object.fromEntries(unasked.map((k) => [k, s[k]]))).then((r) => r.error && setError(r.error));
   }, [unasked.join(), checking]);
+  // Screen Recording turned on in System Settings while the dialog is open: asked again every two seconds.
+  const [screenOn, setScreenOn] = useState(false);
+  const screenRefused = sheet.permissions.screen !== "granted" && sheet.permissions.screen !== "not asked";
+  useEffect(() => {
+    if (!screenRefused || screenOn) return;
+    const t = setInterval(() => void host.screenAllowed().then((on) => on && setScreenOn(true), () => {}), 2000);
+    return () => clearInterval(t);
+  }, [screenRefused, screenOn]);
   // Only what Beacon may already use.
   const granted = (k: keyof RecordSheet["permissions"]) => sheet.permissions[k] === "granted";
   const screen = granted("screen") ? s.screen : undefined;
@@ -238,7 +260,7 @@ function RecordDialog({ sheet, host }: { sheet: RecordSheet; host: RecordHost })
         </div>
       )}
       <div className="flex flex-col gap-3" data-record {...(narration ? { "data-narration": true } : {})}>
-        <Source label="Screen" hint={permission(host, "screen", sheet.permissions.screen)} on={!!s.screen} setOn={(on) => setS({ ...s, screen: on ? { display: display(undefined)?.id, fps: 60 } : undefined })}>
+        <Source label="Screen" hint={permission(host, "screen", sheet.permissions.screen, screenOn)} on={!!s.screen} setOn={(on) => setS({ ...s, screen: on ? { display: display(undefined)?.id, fps: 60 } : undefined })}>
           <div className="w-56">
             <DeviceSelect devices={sheet.displays.map((d, i) => ({ id: d.id, name: displayName(i, d) }))} value={display(s.screen?.display)?.id} onChange={(id) => setS({ ...s, screen: { ...s.screen, display: id } })} />
           </div>

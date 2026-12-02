@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { redactor } from "@beacon/core";
-import { createReporter, envelope, errorEvent, inBundle, parseStack, reportNewCrashes, type ErrorInput } from "../src/bun/error-reports";
+import { createReporter, envelope, errorEvent, feedbackEnvelope, feedbackEvent, inBundle, parseStack, reportNewCrashes, type ErrorInput } from "../src/bun/error-reports";
 
 const ctx = { version: "0.17.3", channel: "stable", macos: "26.1", arch: "arm64", redact: redactor(new Map([["Acme Launch Video", "<project 1>"]])) };
 const home = homedir();
@@ -185,4 +185,24 @@ test("crash reports: the first run only notes those there; later, each new one o
   expect(await reportNewCrashes(reporter, all, seen, dir, bundle, write)).toBe(1);
   expect(sent).toEqual([{ origin: "native", mechanism: "crash", type: "beacon-worker crashed", message: "EXC_CRASH (SIGABRT)" }]);
   expect(await reportNewCrashes(reporter, all, seen, dir, bundle, write)).toBe(0);
+});
+
+test("feedback is an info event tagged feedback with the tester's words and reply email, the diagnostics capped; its screenshot an attachment after the event", () => {
+  const event = feedbackEvent({ message: "The export stalled at 80%", email: "tester@example.com", diagnostics: "x".repeat(300_000) }, ctx);
+  expect(event).toMatchObject({ level: "info", tags: { kind: "feedback" }, message: { formatted: "The export stalled at 80%" }, user: { email: "tester@example.com" }, release: "beacon@0.17.3" });
+  expect((event.extra as { diagnostics: string }).diagnostics.length).toBe(200_000);
+  const shot = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+  const { url, body } = feedbackEnvelope(event, shot);
+  expect(url).toContain("/envelope/");
+  const text = new TextDecoder().decode(body.subarray(0, body.length - shot.length));
+  const lines = text.split("\n");
+  expect(JSON.parse(lines[1]!)).toEqual({ type: "event", content_type: "application/json" });
+  expect(JSON.parse(lines[2]!).event_id).toBe(event.event_id);
+  expect(JSON.parse(lines[3]!)).toEqual({ type: "attachment", length: shot.length, filename: "window.jpg", content_type: "image/jpeg" });
+  expect([...body.subarray(body.length - shot.length)]).toEqual([...shot]);
+  // Without one, nothing after the event; without an email or diagnostics, neither field.
+  const bare = feedbackEvent({ message: "hi" }, ctx);
+  expect(bare.user).toBeUndefined();
+  expect(bare.extra).toBeUndefined();
+  expect(new TextDecoder().decode(feedbackEnvelope(bare).body).split("\n")).toHaveLength(3);
 });
