@@ -17,7 +17,7 @@ import {
   type Track,
 } from "@beacon/model";
 import { cuts, nearestCut, sharedCuts } from "./cuts";
-import { CLIP_TRANSITIONS } from "./label";
+import { across, CLIP_TRANSITIONS } from "./label";
 import wgsl from "./transitions.wgsl" with { type: "text" };
 
 export { cuts, nearestCut, sharedCuts, CLIP_TRANSITIONS };
@@ -194,7 +194,7 @@ export const transitions = defineFeature({
     defineAction({
       id: "edit.addTransition",
       description:
-        "Add a transition: zoom, whip, flash, shake, glitch, blur or dip, and select it. Without `clip`, at the cut nearest `time` (default the playhead) over the whole picture under its track, `duration` seconds (default the kind's own) centred on the cut; one already at that cut becomes this one (a cut is where one clip of media ends and the next on its track starts). With `clip`, on that clip only (its picture, not the clips linked to it), at its edge nearest `time`: going in at its start or out at its end, `duration` seconds from that edge (default half the kind's own); one already on that edge becomes this one",
+        "Add a transition: zoom, whip, flash, shake, glitch, blur or dip, and select it. Without `clip`, at the cut nearest `time` (default the playhead) over the whole picture under its track, `duration` seconds (default the kind's own) centred on the cut; one already at that cut becomes this one (a cut is where one clip of media ends and the next on its track starts). With `clip`, on that clip's picture (not the clips linked to it), at its edge nearest `time`: going in at its start or out at its end, `duration` seconds from that edge (default half the kind's own); where that edge meets the next or previous clip on its track (a cut), that clip gets the other half, so the transition runs across the cut; one already on an edge becomes this one",
       args: z.strictObject({
         kind: z.enum(TRANSITION_KINDS),
         time: z.number().nonnegative().optional(),
@@ -209,23 +209,25 @@ export const transitions = defineFeature({
           if (!ctx.registry.clipTypes.get(clip.type)?.traits.includes("visual")) throw new Error("a transition goes on a clip that is seen: a video, image, screen or annotation");
           const want = secondsToTicks(time ?? ctx.session.playhead);
           const edge = want < clip.start + clip.duration / 2 ? "start" : "end";
-          const type = CLIP_TRANSITIONS[edge];
-          const had = clip.effects.find((e) => e.type === type);
-          const was = had?.params as ClipTransition | undefined;
-          const seconds = Math.min(duration ?? was?.duration ?? TRANSITION_INFO[kind].seconds / 2, ticksToSeconds(clip.duration));
+          // At a cut on its track, the clip across it gets the other half: an Out before the cut and an In after.
+          const next = across(ctx.scope.tracks, clip, edge);
+          const other = next && ctx.registry.clipTypes.get(next.type)?.traits.includes("visual") ? next : undefined;
+          const halves: { clip: Clip; edge: "start" | "end" }[] = [{ clip, edge }, ...(other ? [{ clip: other, edge: edge === "start" ? ("end" as const) : ("start" as const) }] : [])];
+          const was = clip.effects.find((e) => e.type === CLIP_TRANSITIONS[edge])?.params as ClipTransition | undefined;
+          const room = Math.min(...halves.map((h) => ticksToSeconds(h.clip.duration)));
           const params: ClipTransition = {
             kind,
-            duration: seconds,
+            duration: Math.min(duration ?? was?.duration ?? TRANSITION_INFO[kind].seconds / 2, room),
             strength: was?.strength ?? 0.5,
             direction: was?.direction ?? "left",
             color: was?.kind === kind ? was.color : kind === "dip" ? BLACK : WHITE,
           };
           return {
             label: `Add ${TRANSITION_INFO[kind].name} Transition`,
-            steps: [{ command: "effect.add", args: { clip: clip.id, type, params } }],
+            steps: halves.map((h) => ({ command: "effect.add", args: { clip: h.clip.id, type: CLIP_TRANSITIONS[h.edge], params } })),
             after: (r) => [
               { command: "selection.set", args: { clips: [clip.id], linked: false } },
-              { command: "effect.select", args: { effects: [{ clip: clip.id, id: r[0] as string }] } },
+              { command: "effect.select", args: { effects: halves.map((h, i) => ({ clip: h.clip.id, id: r[i] as string })) } },
               { command: "inspector.tab", args: { tab: "effects" } },
             ],
           };

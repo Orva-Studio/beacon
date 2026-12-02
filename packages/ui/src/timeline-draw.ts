@@ -20,7 +20,7 @@ import {
   commentLabel,
   type SectionColor,
 } from "@beacon/model";
-import { clipLabel as featureLabel, transitionEdge } from "@beacon/features/ui";
+import { across, clipLabel as featureLabel, transitionEdge } from "@beacon/features/ui";
 import type { PanelItem } from "./drop";
 import { drawIcon, type IconName } from "./controls";
 import { clipBox, cornerButtons, maxTop, rowTop, shownSpan, drawArrow, drawFxBadge, headerIcons, shownName, HEIGHT_SLIDER, PIN_H, PIN_W, RANGE_TAB, RULER, BAND, COMMENTS_TOP, LANE, TRACKS_TOP, volumeY } from "./timeline-layout";
@@ -39,7 +39,7 @@ export type Drag =
   | { kind: "height" }
   | { kind: "track"; track: string; from: number; to: number }
   | { kind: "anim"; clip: string; anim: string; part: "start" | "end" | "body"; x0: number; a: number; b: number; key: string }
-  | { kind: "transition"; clip: string; effect: string; edge: "start" | "end"; x0: number; seconds: number; max: number; key: string }
+  | { kind: "transition"; effects: { clip: string; effect: string }[]; edge: "start" | "end"; x0: number; seconds: number; max: number; key: string }
   | { kind: "volume"; clip: string; index: number | null; x0: number; y0: number; points: { time: number; value: number }[]; base: number; key: string; at?: [number, number] }
   | { kind: "range"; anchor: number }
   | { kind: "rangeEdge"; edge: "in" | "out"; other: number }
@@ -561,14 +561,20 @@ export function drawTimeline(t: TimelineDrawing) {
     const over = latest.current.dragging;
     const drop = over && dropHit(over.x, over.y, over.item);
     if (over?.item.cut && drop) {
-      // A transition dropped on a clip: a block at the edge it would go on, half the kind's length (as added).
+      // A transition dropped on a clip: a block at the edge it would go on, half the kind's length (as added), and
+      // at a cut the other half on the clip across it.
       const { y, h: ch } = clipBox(drop.row, TRACK, TOP);
       const [cs, ce] = [ticksToSeconds(drop.clip.start), ticksToSeconds(drop.clip.start + drop.clip.duration)];
-      const len = Math.min(ce - cs, over.item.cut.seconds / 2);
       const edge = drop.time < (cs + ce) / 2 ? "start" : "end";
-      const [a, b] = edge === "start" ? [cs, cs + len] : [ce - len, ce];
+      const other = across(tracks, drop.clip, edge);
+      const len = Math.min(ce - cs, other ? ticksToSeconds(other.duration) : Infinity, over.item.cut.seconds / 2);
+      const cut = edge === "start" ? cs : ce;
       ctx.globalAlpha = 0.75;
-      drawTransitionBlock(ctx, edge, x(a), x(b), y, ch, true, true);
+      drawTransitionBlock(ctx, edge, x(edge === "start" ? cut : cut - len), x(edge === "start" ? cut + len : cut), y, ch, true, true);
+      if (other && clipTypes[other.type]?.includes("visual")) {
+        const flip = edge === "start" ? "end" : "start";
+        drawTransitionBlock(ctx, flip, x(flip === "start" ? cut : cut - len), x(flip === "start" ? cut + len : cut), y, ch, true, true);
+      }
       ctx.globalAlpha = 1;
     } else if (over && drop) {
       const y = rowTop(drop.row, TRACK, TOP) + 3;

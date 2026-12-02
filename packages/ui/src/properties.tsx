@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Clip, EffectInstance, Project, Session } from "@beacon/model";
+import type { Clip, EffectInstance, Project, Session, Track } from "@beacon/model";
+import { transitionPartner } from "@beacon/features/ui";
 import { assetName, clipSpeed, EASINGS, formatColor, inspectorTabs, KeptLooksSchema, rationalToNumber, ticksToSeconds, wordsInWindow } from "@beacon/model";
 import type { Host } from "./app";
 import { boxGroup, cameraTurn, contentSize, valueAt } from "./canvas-clips";
@@ -194,7 +195,7 @@ function ClipProperties({
         </Section>
       )}
       {tab?.id === "effects" && clip.effects.map((e) => (
-          <Effect key={e.id} clip={clip} effect={e} targets={effectTargets(selected, e)} host={host} def={init?.effects.find((x) => x.id === e.type)} selected={session.effects.some((x) => x.clip === clip.id && x.id === e.id)} />
+          <Effect key={e.id} clip={clip} effect={e} targets={effectTargets(selected, e, project.tracks)} partner={transitionPartner(project.tracks, clip, e)} host={host} def={init?.effects.find((x) => x.id === e.type)} selected={session.effects.some((x) => x.clip === clip.id && x.id === e.id)} />
         ))}
       <ClipId ids={selected.map((c) => c.id)} host={host} />
     </>
@@ -767,15 +768,21 @@ type JsonSchema = {
   slider?: { min?: number; max: number }; percent?: boolean; degrees?: boolean; hue?: boolean; color?: boolean; minimum?: number; maximum?: number; exclusiveMinimum?: number; enum?: unknown[]; properties?: Record<string, JsonSchema>; pattern?: string };
 
 /** The effect of `fx`'s type on each selected clip that has one, the shown clip's first: what a change in its section applies to. */
-function effectTargets(selected: Clip[], fx: EffectInstance): { clip: string; effect: string }[] {
-  return selected.flatMap((c) => {
+function effectTargets(selected: Clip[], fx: EffectInstance, tracks: Track[]): { clip: string; effect: string }[] {
+  const out = new Map<string, { clip: string; effect: string }>();
+  for (const c of selected) {
     const own = c.effects.find((e) => e.type === fx.type);
-    return own ? [{ clip: c.id, effect: own.id }] : [];
-  });
+    if (!own) continue;
+    out.set(own.id, { clip: c.id, effect: own.id });
+    // A transition across a cut is two halves, set together.
+    const partner = transitionPartner(tracks, c, own);
+    if (partner) out.set(partner.fx.id, { clip: partner.clip.id, effect: partner.fx.id });
+  }
+  return [...out.values()];
 }
 
 /** An effect's params as controls generated from its schema (PLAN §2.6), with on/off and remove; params change on every clip in `targets`. */
-function Effect({ clip, effect, targets, host, def, selected }: { clip: Clip; effect: EffectInstance; targets: { clip: string; effect: string }[]; host: Host; def?: Init["effects"][number]; selected: boolean }) {
+function Effect({ clip, effect, targets, partner, host, def, selected }: { clip: Clip; effect: EffectInstance; targets: { clip: string; effect: string }[]; partner?: { clip: Clip; fx: EffectInstance }; host: Host; def?: Init["effects"][number]; selected: boolean }) {
   const fields = (def?.schema as JsonSchema | undefined)?.properties ?? {};
   const name = def?.title ?? effect.type;
   const setOn = (params: Record<string, unknown>, label: string, key?: string) => host.run("effect.set", { effects: targets, params }, label, key);
@@ -838,7 +845,13 @@ function Effect({ clip, effect, targets, host, def, selected }: { clip: Clip; ef
       selectHint="Select to copy (⌘C) or delete"
       onSelect={(e) => host.run("effect.select", { effects: [{ clip: clip.id, id: effect.id }], add: e.shiftKey || e.metaKey })}
       action={keep ? { icon: "floppy-disk", label: "Save as a look", run: () => setNaming(nextName()), disabled: preset ? `Already ${preset.title}` : undefined } : undefined}
-      remove={{ label: "Remove Effect", run: () => host.run("effect.remove", { clip: clip.id, effect: effect.id }, `Remove ${name}`) }}
+      remove={{
+        label: "Remove Effect",
+        run: () => {
+          host.run("effect.remove", { clip: clip.id, effect: effect.id }, `Remove ${name}`, `remove-${effect.id}`);
+          if (partner) host.run("effect.remove", { clip: partner.clip.id, effect: partner.fx.id }, `Remove ${name}`, `remove-${effect.id}`);
+        },
+      }}
       enabled={effect.enabled}
       onEnable={(on) => host.run("effect.set", { clip: clip.id, effect: effect.id, enabled: on }, on ? `Enable ${name}` : `Disable ${name}`)}
     >

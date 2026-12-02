@@ -4042,6 +4042,10 @@ at frame by frame; preview playback holds its frame rate through a transition; e
   block with a grip inside the clip's start or end, clicked to select it (its fx section), its inner edge dragged
   for its length; it stays on its edge when the clip is trimmed. A double-click (or a drop on no clip) is the
   whole-picture one at the nearest cut. `edit.addTransition` takes `clip` for this.
+  At a cut on the clip's track (the user, 2026-12-02): both sides, an Out at the end of the clip before and an In at
+  the start of the one after, the same kind and length, drawn as one block across the cut; clicking selects both,
+  dragging either's inner edge sizes both, the fx section sets and removes both. The pair isn't stored: it is the
+  opposite edges' transitions on two clips that meet.
 - Left: Apply to All for clip transitions (every clip edge at a shared cut?), the gate's Short and preview frame rate
   checks, by hand.
 

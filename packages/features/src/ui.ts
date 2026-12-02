@@ -12,7 +12,7 @@ import { transitionLabel } from "./transitions/label";
 export { POP_TERMS, type PopKind } from "./music/pops";
 export { styleFromFile, type CustomStyle } from "./text-file";
 export { nearestCut } from "./transitions/cuts";
-export { transitionEdge } from "./transitions/label";
+export { across, transitionEdge, transitionPartner } from "./transitions/label";
 
 /** A clip's label on the timeline from the feature it belongs to, when it has no media to be named after. */
 export const clipLabel = (clip: Clip): string | undefined => calloutLabel(clip) ?? captionLabel(clip) ?? brollLabel(clip) ?? regionLabel(clip) ?? transitionLabel(clip);

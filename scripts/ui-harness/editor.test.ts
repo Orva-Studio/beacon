@@ -7056,28 +7056,33 @@ test.skipIf(skip)("Transitions: a panel of tiles previewed on hover; double-clic
   const zoom = transitions().find((c) => (c.props.transition as { kind: string }).kind === "zoom")!;
   expect(ticksToSeconds(zoom.start + zoom.duration / 2)).toBe(4);
 
-  // Dragged onto a clip, near its start: on that clip only (not its linked camera or audio), as Camtasia does,
-  // drawn as a block at that edge; clicked, it's selected in the fx tab; its inner edge dragged, it lasts longer.
+  // Dragged onto a clip near its start, at a cut: going into that clip and out of the one before (not their linked
+  // camera or audio), drawn as a block either side of the cut; clicked, both halves are selected in the fx tab; one's
+  // inner edge dragged, both last longer.
   // The recording's bottom track scrolled into view: other tests leave more tracks than fit. The timeline clamps
   // the offset to its tracks' height a moment later, so it's measured once that has come back.
   await run("timeline.scroll", { top: 10_000 });
   for (let k = 0; k < 100 && ((await session()).timeline.top ?? 0) >= 10_000; k++) await Bun.sleep(20);
   ({ box, xAt, y, h } = await timelinePlaces(piece.id));
+  const before = clips().find((c) => c.assetId === screen.assetId && c.start + c.duration === piece.start)!;
   await page.drag(await centre('[data-item="transition:whip"]'), [box.x + xAt(4.2), box.y + y + h / 2], undefined, 20);
   await arrived(() => clip(piece.id).effects.some((e) => e.type === "transition-in"));
   const fx = clip(piece.id).effects.find((e) => e.type === "transition-in")!;
+  const out = clip(before.id).effects.find((e) => e.type === "transition-out")!;
   expect(fx.params).toMatchObject({ kind: "whip", duration: 0.15 });
-  expect(clips().filter((c) => c.linkId === piece.linkId && c.id !== piece.id).every((c) => !c.effects.some((e) => e.type.startsWith("transition-")))).toBe(true);
+  expect(out.params).toMatchObject({ kind: "whip", duration: 0.15 });
+  expect(clips().filter((c) => (c.linkId === piece.linkId || c.linkId === before.linkId) && c.id !== piece.id && c.id !== before.id).every((c) => !c.effects.some((e) => e.type.startsWith("transition-")))).toBe(true);
   expect((await session()).inspector).toBe("effects");
-  await page.until(`${timelinePixel(xAt(4.03), y + h - 6)} === "39,160,140"`);
+  await page.until(`${timelinePixel(xAt(4.03), y + h - 6)} === "39,160,140" && ${timelinePixel(xAt(3.97), y + h - 6)} === "39,160,140"`);
   await run("selection.clear");
   await run("effect.select", { effects: [] });
   await page.click(box.x + xAt(4.07), box.y + y + h / 2);
-  for (let k = 0; k < 100 && (await session()).effects.length !== 1; k++) await Bun.sleep(20);
-  expect((await session()).effects).toEqual([{ clip: piece.id, id: fx.id }]);
+  for (let k = 0; k < 100 && (await session()).effects.length !== 2; k++) await Bun.sleep(20);
+  expect((await session()).effects).toEqual([{ clip: piece.id, id: fx.id }, { clip: before.id, id: out.id }]);
   await page.drag([box.x + xAt(4.15), box.y + y + h / 2], [box.x + xAt(4.65), box.y + y + h / 2], undefined, 12);
   await arrived(() => Number(clip(piece.id).effects.find((e) => e.id === fx.id)!.params.duration) > 0.5);
   expect(Number(clip(piece.id).effects.find((e) => e.id === fx.id)!.params.duration)).toBeCloseTo(0.65, 1);
+  expect(Number(clip(before.id).effects.find((e) => e.id === out.id)!.params.duration)).toBeCloseTo(0.65, 1);
 
   await run("timeline.scroll", { top: 0 });
   while ((await ui.core.history(ui.handle)).undo.length > steps) await ui.core.undo(ui.handle);

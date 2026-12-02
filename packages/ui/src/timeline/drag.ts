@@ -227,10 +227,11 @@ export function timelineDrag(c: DrawingContext, hits: TimelineHits, { trackMenu,
     // A clip transition's block: selected (its fx section shown); its inner edge dragged for its length.
     const block = transitionAt(e.clientX, e.clientY);
     if (block) {
+      const halves = [{ clip: block.clip.id, effect: block.fx.id }, ...(block.partner ? [{ clip: block.partner.clip.id, effect: block.partner.fx.id }] : [])];
       run("selection.set", { clips: [block.clip.id], linked: false });
-      run("effect.select", { effects: [{ clip: block.clip.id, id: block.fx.id }] });
+      run("effect.select", { effects: halves.map((h) => ({ clip: h.clip, id: h.effect })) });
       run("inspector.tab", { tab: "effects" });
-      if (block.part === "edge") dragState.current = { kind: "transition", clip: block.clip.id, effect: block.fx.id, edge: block.edge, x0: x, seconds: block.seconds, max: block.max, key: `transition-${Date.now()}` };
+      if (block.part === "edge") dragState.current = { kind: "transition", effects: halves, edge: block.edge, x0: x, seconds: block.seconds, max: block.max, key: `transition-${Date.now()}` };
       return;
     }
     const arrow = arrowAt(e.clientX, e.clientY);
@@ -308,7 +309,7 @@ export function timelineDrag(c: DrawingContext, hits: TimelineHits, { trackMenu,
       const dt = (x - d.x0) * spp();
       const frame = 1 / rationalToNumber(project.settings.fps);
       const seconds = Math.min(d.max, Math.max(frame, d.edge === "start" ? d.seconds + dt : d.seconds - dt));
-      throttled("effect.set", { clip: d.clip, effect: d.effect, params: { duration: seconds } }, "Transition Duration", d.key);
+      throttled("effect.set", { effects: d.effects, params: { duration: seconds } }, "Transition Duration", d.key);
       return;
     }
     if (d.kind === "anim") {

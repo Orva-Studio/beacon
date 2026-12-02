@@ -1,5 +1,5 @@
 import { secondsToTicks, snapOffset, snapTargets, ticksToSeconds, type Clip, type Track } from "@beacon/model";
-import { nearestCut, transitionEdge } from "@beacon/features/ui";
+import { nearestCut, transitionEdge, transitionPartner } from "@beacon/features/ui";
 import { takes, type PanelItem } from "../drop";
 import { arrowHalfHeight, clipBox, shownSpan, EDGE, headerIcons, rowAt, RULER, COMMENTS_TOP, SECTION_EDGE, SNAP, TRACKS_TOP, volumeY } from "../timeline-layout";
 import { arrows, stretched, transitionSpan, volumeAt, volumePoints } from "../timeline-draw";
@@ -194,7 +194,9 @@ export function timelineHits({ canvas, latest, size, snapLine, HEADER, TRACK, TO
         const [lo, hi] = xb - xa < 10 ? (edge === "start" ? [xa, xa + 10] : [xb - 10, xb]) : [xa, xb];
         if (px < lo - 3 || px > hi + 3) continue;
         const inner = edge === "start" ? hi : lo;
-        return { clip, fx, edge, part: Math.abs(px - inner) <= 5 ? ("edge" as const) : ("body" as const), seconds: span[1] - span[0], max: ce - cs };
+        const partner = transitionPartner(tracks, clip, fx);
+        const max = Math.min(ce - cs, partner ? ticksToSeconds(partner.clip.duration) : Infinity);
+        return { clip, fx, partner, edge, part: Math.abs(px - inner) <= 5 ? ("edge" as const) : ("body" as const), seconds: span[1] - span[0], max };
       }
     }
     return undefined;

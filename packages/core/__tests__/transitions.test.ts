@@ -97,7 +97,7 @@ test("a transition at a cut works on the whole picture: Dip is black at the cut,
   await core.close(h);
 }, 120_000);
 
-test("a transition on a clip's edge works on that clip only: out at its end, in at its start, its length from that edge", async () => {
+test("a transition on a clip's edge: at a cut, out of the clip before and into the one after, the two halves set together; alone, on that clip only", async () => {
   const core = new LocalCore({ cacheDir: join(dir, "cache-clip") });
   const h = await core.create({ path: join(dir, "clip.beproj") });
   const [red, blue] = [await solid("red2", [255, 0, 0]), await solid("blue2", [0, 0, 255])];
@@ -110,14 +110,15 @@ test("a transition on a clip's edge works on that clip only: out at its end, in 
   const bb = (await core.run(h, "clip.add", { track, type: "image", assetId: b, start: 2, duration: 2 })).results[0] as string;
   const clip = (id: string) => all().find((c) => c.id === id)!;
 
-  // Near the red clip's end: a Dip going out of it, half the kind's length, selected in its fx tab; no track made.
+  // Near the red clip's end, at the cut: a Dip going out of red and into blue, half the kind's length each, both
+  // selected in red's fx tab; no track made.
   await core.run(h, "edit.addTransition", { kind: "dip", clip: ra, time: 1.8 });
   expect(clip(ra).effects).toMatchObject([{ type: "transition-out", params: { kind: "dip", duration: 0.3, color: [0, 0, 0, 1] } }]);
-  expect(clip(bb).effects).toEqual([]);
+  expect(clip(bb).effects).toMatchObject([{ type: "transition-in", params: { kind: "dip", duration: 0.3, color: [0, 0, 0, 1] } }]);
   expect(core.doc(h).tracks.some((t) => t.name === "Transitions")).toBe(false);
   const s = await core.session(h);
-  expect(s.selection).toEqual([ra]);
-  expect(s.effects).toEqual([{ clip: ra, id: clip(ra).effects[0]!.id }]);
+  expect(s.selection).toEqual([ra, bb]);
+  expect(s.effects).toEqual([{ clip: ra, id: clip(ra).effects[0]!.id }, { clip: bb, id: clip(bb).effects[0]!.id }]);
   expect(s.inspector).toBe("effects");
 
   const { width, height, fps } = core.doc(h).settings;
@@ -133,22 +134,24 @@ test("a transition on a clip's edge works on that clip only: out at its end, in 
   const near = (got: number[], want: number[], by = 12) => expect(got.every((v, i) => Math.abs(v - want[i]!) <= by), `${got} ≈ ${want}`).toBe(true);
   near(await middle(1.5), [255, 0, 0]);
   near(await middle(1.95), [0, 0, 0], 30);
-  // The clip after the cut has none: it starts as it is.
-  near(await middle(2), [0, 0, 255]);
+  near(await middle(2), [0, 0, 0], 30);
+  near(await middle(2.5), [0, 0, 255]);
 
-  // Near the blue clip's start: a Flash coming into it, white at its first frame; the one going out of red is kept.
+  // From the blue clip's start: a Flash across the same cut, both halves changed, white at the cut.
   await core.run(h, "edit.addTransition", { kind: "flash", clip: bb, time: 2.1, duration: 0.4 });
   expect(clip(bb).effects).toMatchObject([{ type: "transition-in", params: { kind: "flash", duration: 0.4, color: [1, 1, 1, 1] } }]);
+  expect(clip(ra).effects).toMatchObject([{ type: "transition-out", params: { kind: "flash", duration: 0.4 } }]);
   near(await middle(2), [255, 255, 255], 20);
   near(await middle(3), [0, 0, 255]);
 
-  // Trimmed, the transition stays on its edge.
+  // Trimmed, each half stays on its edge.
   await core.run(h, "clip.trim", { clip: ra, end: 1.5 });
-  near(await middle(1.45), [0, 0, 0], 30);
+  expect((await middle(1.48))[1]).toBeGreaterThan(120);
   near(await middle(1), [255, 0, 0]);
 
-  // Again on the same edge: that one changes, keeping its length.
+  // With no clip across its edge now, a transition there goes on that clip only, keeping its length.
   await core.run(h, "edit.addTransition", { kind: "zoom", clip: ra, time: 1.4 });
-  expect(clip(ra).effects).toMatchObject([{ type: "transition-out", params: { kind: "zoom", duration: 0.3 } }]);
+  expect(clip(ra).effects).toMatchObject([{ type: "transition-out", params: { kind: "zoom", duration: 0.4 } }]);
+  expect(clip(bb).effects).toMatchObject([{ type: "transition-in", params: { kind: "flash" } }]);
   await core.close(h);
 }, 120_000);
