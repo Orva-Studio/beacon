@@ -4017,7 +4017,8 @@ they're dropped on a cut rather than a clip, and each tile needs a moving previe
 highlights the nearest cut; a transition shows as a chip across the cut, its edges dragged for the duration,
 selected to set its type, duration and options in the properties panel, ⌫ to delete. Added the way effects are
 (dragged from its panel, or from the command palette), with no key for a default transition (the user,
-2026-12-02); an **Apply to All** button puts the selected one on every cut. Agents: `transition_add` (at a time, or every cut in a
+2026-12-02); an **Apply to All** button puts the selected one on every cut where all tracks cut together (as Remove
+Silences leaves them), not where only one track cuts (the user, 2026-12-02). Agents: `transition_add` (at a time, or every cut in a
 range), `transition_set`, `transition_remove`, and `project_describe` lists them.
 
 **First version: a handful.** Zoom, Whip, Flash, Shake, Glitch, Dip, Crossfade (held frame). Each with a duration
@@ -4025,7 +4026,6 @@ range), `transition_set`, `transition_remove`, and `project_describe` lists them
 (direction, strength, colour). Gate: each type rendered across a real cut in a Short and a long recording, looked
 at frame by frame; preview playback holds its frame rate through a transition; export matches the preview.
 
-**Question for the user.** Whether Apply to All includes every track's cuts or only where all tracks cut together.
 
 ### Phase 17 — Themes (the user, 2026-12-02; after Phase 16)
 
