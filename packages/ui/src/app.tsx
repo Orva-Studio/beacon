@@ -27,7 +27,7 @@ import { clock } from "./time";
 import { reviewOf, SilenceReviewPanel, useSilences } from "./remove-silences";
 import { AuphonicPanel, auphonicReviewOf, TaskToasts } from "./auphonic";
 import { AgentActivity } from "./agent-activity";
-import { newComment } from "./comment-editor";
+import { clipComment, newComment } from "./comment-editor";
 import { LearnedToasts } from "./learned";
 import { MusicPanel, musicReviewOf, popInMarks, suggestionMarks, usePopIns } from "./music";
 import { goTo } from "./review";
@@ -204,6 +204,10 @@ export function App({ host }: { host: Host }) {
       if (b.command === "edit.delete" && reviews?.silences?.selected.length) return host.run("silences.apply");
       // ⇧M: the comment's text is typed first, so an empty one isn't left behind.
       if (b.command === "edit.addComment") return newComment();
+      if (b.command === "edit.commentOnClip") {
+        const first = replica.get().session?.selection[0];
+        return first ? clipComment(first) : replica.status("Select a clip to comment on");
+      }
       runAction(host, b);
     };
     // ⌘X/⌘C/⌘V arrive as clipboard events, from the keys or the Edit menu's roles alike; text fields keep theirs.

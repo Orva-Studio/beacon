@@ -44,6 +44,15 @@
     },
     {
       "keys": {
+        "key": "m",
+        "modifiers": [
+          "option"
+        ]
+      },
+      "command": "edit.commentOnClip"
+    },
+    {
+      "keys": {
         "key": "l",
         "modifiers": [
           "option",

@@ -2176,8 +2176,8 @@ test.skipIf(skip)("Settings › Shortcuts lists every action, searchable; pressi
   // An agent's change shows in the open list; Reset All puts every key back.
   ui.send("settingsSheet", { exportColorSpace: "bt709", autoProxy: { recording: true, video: true }, proxyMode: "quiet", tab: "shortcuts" });
   await page.until("!!document.querySelector('[data-shortcuts]')");
-  await ui.core.shortcutSet("edit.addComment", [{ key: "m", modifiers: ["option"] }]);
-  await page.until(`document.querySelector('${row("edit.addComment")} [data-shortcut-keys]')?.textContent === "⌥M"`);
+  await ui.core.shortcutSet("edit.addComment", [{ key: "j", modifiers: ["option"] }]);
+  await page.until(`document.querySelector('${row("edit.addComment")} [data-shortcut-keys]')?.textContent === "⌥J"`);
   await page.screenshot(join(dir, "shortcuts.png"));
   await page.click(...(await centre("[data-shortcuts-reset-all]")));
   await page.until(`document.querySelector('${row("edit.split")} [data-shortcut-keys]').textContent === "⌘T"`);
@@ -6739,6 +6739,21 @@ test.skipIf(skip)("Comment on Clip (the clip menu) writes a comment over the cli
     await page.key("Escape", "Escape");
     await page.until("!document.querySelector('[data-comment-editor]')");
     expect(comments()).toHaveLength(2);
+
+    // ⌥M does the same on the selection, and the clip menu shows it.
+    await select([callout.id]);
+    await Bun.sleep(200);
+    await page.evaluate("document.activeElement?.blur()");
+    await page.key("m", "KeyM", ["alt"]);
+    await page.until("document.activeElement?.hasAttribute('data-comment-text')", 5000);
+    expect(await page.evaluate<string>("document.activeElement.value")).toBe(`[${callout.id}] `);
+    await page.key("Escape", "Escape");
+    await page.until("!document.querySelector('[data-comment-editor]')");
+    expect((await ui.core.shortcuts()).find((x) => x.id === "edit.commentOnClip")!.keys.map(keysLabel)).toEqual(["⌥M"]);
+    // As an agent's action: the comment over the selection, its text their ids.
+    await run("edit.commentOnClip");
+    await arrived(() => comments().length === 3);
+    expect(comments().find((x) => x.text === `[${callout.id}]`)?.end).toBe(clip(callout.id).start + clip(callout.id).duration);
   } finally {
     while ((await ui.core.history(ui.handle)).undo.length > steps) await ui.core.undo(ui.handle);
   }

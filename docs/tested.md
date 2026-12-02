@@ -15,6 +15,7 @@ feature lands and when it is checked.
 | **Line spacing** (the user, 2026-12-01): a text annotation's Spacing slider (between lines; the field was there, unshown) and captions' Spacing, in pixels between lines, below 0 to close them up | 2026-12-01 | this branch | core test (`text-outline.test.ts`: a callout's lines 40 px further apart; caption boxes 50 px taller per gap, classic and word by word); UI flow (the slider sets it, one undo step) |
 | **Captions v7**: a saved caption style gains the outline (off) and line spacing (0), so it draws as before | 2026-12-01 | this branch | migration test (`captions v4 to v7…`) |
 | **Motion graphics: made ones are edited, not made again** (the user, 2026-12-02): once a take is shown, the tab is "What should change?" and Revise, the Take menu, and Edit Code… / Draw Again / Show in Finder; Look, Skill, Prompt, Reference Image and Make Again go (Look and Words stay for Apple's templates; with Apple, which can't Revise, the prompt and Make Again stay). Empty, it's the full form as before | 2026-12-02 | this branch | UI flow (`motion graphics…`: Skill and Reference Image before the first Make, the edit layout with Apple and with OpenAI); screenshots looked at by the agent |
+| **Comment on Clip on ⌥M** (the user, 2026-12-02): an action with a key, so the clip menu shows "Comment on Clip (⌥M)" and the key opens the comment over the selected clips with their ids (Edit menu too); agents get it as `edit.commentOnClip` through `transaction` | 2026-12-02 | this branch | UI flow (`Comment on Clip…`: ⌥M on a selected clip opens the editor with its id, the default key, the action adding the comment) |
 | **AI working marks** (the user, 2026-12-02): an agent's toast shows its own animated mark (Claude Code orbiting dots, Codex a turning arc, others Beacon's green pulse) and a shimmer across what it's doing, still once it stops or with Reduce Motion; the motion tab shows the model's mark while Making | 2026-12-02 | this branch | UI flow (`an agent working from a terminal…`: Claude Code's mark, an unknown agent's pulse, the shimmer running); screenshot looked at by the agent |
 
 ### Not checked yet
@@ -22,6 +23,7 @@ feature lands and when it is checked.
 - In the app: a text annotation's Outline colour and Thickness, and Spacing, in the inspector and on the canvas
 - In the app: captions' Outline fold and Spacing, in a classic look and in Word Pop
 - In the app: a made motion graphic's tab (Revise first, nothing for making a new one), and an empty one's full form
+- In the app: right-click a clip, "Comment on Clip (⌥M)"; ⌥M with clips selected
 - In the app: the agent toast's animated mark and shimmer while Claude Code works, and the mark while a motion graphic is Made
 
 ## Editing round: safe areas, Record permissions, Paste Properties over a run, Comment on Clip, the DMG window (`feat/no-youtube-safe-areas`)
