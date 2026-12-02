@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { agentName } from "@beacon/model";
-import { Toast } from "./controls";
+import { AiWorking, Toast } from "./controls";
 import { replica, useView } from "./store";
 
 export { agentName };
@@ -22,9 +22,18 @@ function ActivityToast({ agent, text, at }: { agent: string; text: string; at: n
     return () => clearTimeout(t);
   }, [at]);
   return (
-    <Toast title={quiet ? `${agent} stopped` : `${agent} is working`} done={quiet} onDismiss={() => replica.dismissActivity(agent)}>
+    <Toast
+      title={
+        <span className="flex items-center gap-2">
+          <AiWorking who={agent} working={!quiet} />
+          {quiet ? `${agent} stopped` : `${agent} is working`}
+        </span>
+      }
+      done={quiet}
+      onDismiss={() => replica.dismissActivity(agent)}
+    >
       <div className="truncate text-label text-text-muted" data-agent-activity={agent} data-agent-quiet={quiet || undefined}>
-        {text}
+        <span className={quiet ? undefined : "ai-shimmer"}>{text}</span>
       </div>
     </Toast>
   );

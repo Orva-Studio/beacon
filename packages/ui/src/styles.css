@@ -199,3 +199,66 @@ body {
 .electrobun-webkit-app-region-drag :is(button, input, select, a) {
   --electrobun-app-region: no-drag;
 }
+
+/* AiWorking's marks, and the shimmer across what a working agent is doing. */
+.ai-working :is(.ai-spin, .ai-ring, .ai-bloom) {
+  transform-box: view-box;
+  transform-origin: 8px 8px;
+}
+.ai-spin {
+  animation: ai-spin 1.1s linear infinite;
+}
+.ai-ring {
+  animation: ai-ring 1.2s ease-out infinite;
+}
+.ai-bloom {
+  animation: ai-bloom 1.2s ease-in-out infinite alternate;
+}
+.ai-shimmer {
+  background: linear-gradient(90deg, currentColor 35%, var(--color-text-strong) 50%, currentColor 65%) 0 0 / 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: ai-shimmer 2s linear infinite;
+}
+@keyframes ai-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes ai-ring {
+  from {
+    transform: scale(0.8);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+@keyframes ai-bloom {
+  from {
+    opacity: 0.3;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes ai-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+.ai-working-idle * {
+  animation: none !important;
+  opacity: 0.5;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-working *,
+  .ai-shimmer {
+    animation: none !important;
+  }
+}

@@ -211,6 +211,32 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     await page.until("document.querySelector('[data-motion-prompt]')?.tagName === 'TEXTAREA'");
     await page.evaluate("document.querySelector('textarea[data-motion-prompt]').focus()");
     await type("Sarah Chen, head of design");
+    // Before it's made, a reference image picked in Finder is copied into the project's media and named on the tab; Remove takes it away.
+    const png = join(dir, "reference.png");
+    writeFileSync(png, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"));
+    ui.chooseFile(png);
+    await page.evaluate("document.querySelector('[data-motion-reference-add]').click()");
+    await arrived(() => !!(motion().props.motion as { reference?: string }).reference);
+    expect(ui.menus).toContain("chooseFile:png,jpg,jpeg,webp,gif");
+    await page.until("(document.querySelector('[data-motion-reference]')?.textContent ?? '') === 'reference.png'");
+    await page.evaluate("document.querySelector('[data-motion-reference-remove]').click()");
+    await arrived(() => !(motion().props.motion as { reference?: string }).reference);
+    // A skill: Import Skill… reads a SKILL.md picked in Finder into the list kept for every project, picks it on the
+    // clip and for new ones; None takes it off.
+    const skillDir = join(dir, "paper-cutout");
+    mkdirSync(skillDir, { recursive: true });
+    writeFileSync(join(skillDir, "SKILL.md"), "---\nname: paper-cutout\n---\n\n# Paper Cutout\n\nCream torn-paper cards on a dark ground.");
+    const skillTo = (v: string) => page.evaluate(`(() => { const s = document.querySelector('[data-motion-skill]'); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    ui.chooseFile(join(skillDir, "SKILL.md"));
+    await skillTo("\u0000import");
+    await arrived(() => !!(motion().props.motion as { skill?: string }).skill);
+    expect(ui.menus).toContain("chooseFile:md,markdown,txt");
+    const skillId = (motion().props.motion as { skill: string }).skill;
+    expect(JSON.parse((await ui.core.preferences()).find((p) => p.id === "motionSkills")!.value)).toEqual([{ id: skillId, name: "paper-cutout", text: "# Paper Cutout\n\nCream torn-paper cards on a dark ground." }]);
+    await page.until(`document.querySelector('[data-motion-skill]').value === ${JSON.stringify(skillId)}`);
+    await arrived(() => ui.menus.includes(`setPreference:motionSkill=${JSON.stringify(skillId)}`));
+    await skillTo("");
+    await arrived(() => !(motion().props.motion as { skill?: string }).skill);
     const before = (await ui.core.history(ui.handle)).undo.length;
     await page.evaluate("document.querySelector('[data-motion-make]').scrollIntoView({ block: 'center' })");
     await page.click(...(await centre("[data-motion-make]")));
@@ -218,6 +244,9 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     await page.until("!!document.querySelector('[data-motion-making-note]')", 10_000);
     await page.until("(document.querySelector('[data-motion-make]')?.textContent ?? '') === 'Make Again · Free'", 20_000);
     await page.until("!document.querySelector('[data-motion-making-note]')");
+    // Made, the tab edits it: Apple's templates have no Revise, so the prompt and Make Again stay, with Look and Words.
+    await page.until("document.querySelector('[data-motion-tab]').dataset.motionMode === 'edit'");
+    expect(await page.evaluate<boolean>("!document.querySelector('[data-motion-skill]') && !document.querySelector('[data-motion-reference-add]') && !document.querySelector('[data-motion-revise]') && !!document.querySelector('[data-motion-look]')")).toBe(true);
     type Takes = { manual: string; look: string; timing: string; takes: { prompt: string; html: string; assetId?: string }[]; shown: number };
     const m = () => motion().props.motion as Takes;
     expect(m().manual).toBe("Sarah Chen, head of design");
@@ -249,32 +278,6 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     await arrived(() => ui.menus.includes("setPreference:motionLook=tech"));
     await page.evaluate(`[...document.querySelectorAll('[data-motion-timing] button')].find((b) => b.textContent === 'All at Once').click()`);
     await arrived(() => m().timing === "together");
-    // A reference image picked in Finder: copied into the project's media, named on the tab; Remove takes it away.
-    const png = join(dir, "reference.png");
-    writeFileSync(png, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"));
-    ui.chooseFile(png);
-    await page.evaluate("document.querySelector('[data-motion-reference-add]').click()");
-    await arrived(() => !!(motion().props.motion as { reference?: string }).reference);
-    expect(ui.menus).toContain("chooseFile:png,jpg,jpeg,webp,gif");
-    await page.until("(document.querySelector('[data-motion-reference]')?.textContent ?? '') === 'reference.png'");
-    await page.evaluate("document.querySelector('[data-motion-reference-remove]').click()");
-    await arrived(() => !(motion().props.motion as { reference?: string }).reference);
-    // A skill: Import Skill… reads a SKILL.md picked in Finder into the list kept for every project, picks it on the
-    // clip and for new ones; None takes it off.
-    const skillDir = join(dir, "paper-cutout");
-    mkdirSync(skillDir, { recursive: true });
-    writeFileSync(join(skillDir, "SKILL.md"), "---\nname: paper-cutout\n---\n\n# Paper Cutout\n\nCream torn-paper cards on a dark ground.");
-    const skillTo = (v: string) => page.evaluate(`(() => { const s = document.querySelector('[data-motion-skill]'); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-    ui.chooseFile(join(skillDir, "SKILL.md"));
-    await skillTo("\u0000import");
-    await arrived(() => !!(motion().props.motion as { skill?: string }).skill);
-    expect(ui.menus).toContain("chooseFile:md,markdown,txt");
-    const skillId = (motion().props.motion as { skill: string }).skill;
-    expect(JSON.parse((await ui.core.preferences()).find((p) => p.id === "motionSkills")!.value)).toEqual([{ id: skillId, name: "paper-cutout", text: "# Paper Cutout\n\nCream torn-paper cards on a dark ground." }]);
-    await page.until(`document.querySelector('[data-motion-skill]').value === ${JSON.stringify(skillId)}`);
-    await arrived(() => ui.menus.includes(`setPreference:motionSkill=${JSON.stringify(skillId)}`));
-    await skillTo("");
-    await arrived(() => !(motion().props.motion as { skill?: string }).skill);
     // The page it was drawn from, shown in Finder (beside its movie, in the project), to open in any editor.
     const revealed: (string | undefined)[] = [];
     const reveal = ui.core.reveal;
@@ -286,10 +289,7 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     expect(revealed[0]).toBe(ui.core.doc(ui.handle).assets[take.assetId!]!.path.replace(/\.mov$/, ".html"));
     expect(readFileSync(revealed[0]!, "utf8")).toContain(take.html.split("\n")[0]!);
     await expect(ui.core.reveal(ui.handle, "/etc/hosts")).rejects.toThrow("only files in the project's folder");
-    // Edit: Revise needs OpenAI or Claude (Apple's model here); Edit Code… shows the code beside a live preview, and
-    // Save draws it as a new take, made by you.
-    await page.until("(document.querySelector('[data-motion-revise]')?.textContent ?? '') === 'Revise · Needs OpenAI or Claude'");
-    await page.until("document.querySelector('[data-motion-revise]').disabled");
+    // Edit Code… shows the code beside a live preview, and Save draws it as a new take, made by you.
     // The timing change above draws it again 600 ms after (restyle's wait): let that run first, or Save is refused.
     await Bun.sleep(700);
     await motionIdle();
@@ -348,6 +348,14 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     await page.until("!document.querySelector('[data-motion-code-dialog]')");
     // No Use for All: each graphic's Look is its own.
     expect(await page.evaluate<boolean>("!document.querySelector('[data-motion-look-all]')")).toBe(true);
+    // With OpenAI, a made graphic is edited by asking: Revise first, no Make Again, and a design of its own hides Look.
+    await ui.core.setPreference("motionPlanner", "openai");
+    await page.until("(document.querySelector('[data-motion-revise]')?.textContent ?? '') === 'Revise · ~$0.15'");
+    expect(await page.evaluate<boolean>("document.querySelector('[data-motion-revise]').disabled && !document.querySelector('[data-motion-make]') && !document.querySelector('[data-motion-look]') && !document.querySelector('[data-motion-prompt]')")).toBe(true);
+    await page.evaluate("document.querySelector('[data-motion-note]').focus()");
+    await type("slower");
+    await page.until("!document.querySelector('[data-motion-revise]').disabled");
+    await ui.core.setPreference("motionPlanner", "apple");
     await motionIdle();
     for (let n = (await ui.core.history(ui.handle)).undo.length - steps; n > 0; n--) await ui.core.undo(ui.handle);
     expect(clips().some((c) => c.type === "motion")).toBe(false);
@@ -5881,6 +5889,14 @@ test.skipIf(skip)("an agent working from a terminal says what it is doing in a t
   await asAuthor("claude-code", () => ui.core.agentStatus(ui.handle, "Reading the transcript"));
   await page.until("document.querySelector('[data-agent-activity]')?.textContent === 'Reading the transcript'");
   expect(await page.evaluate<string>("document.querySelector('[data-agent-activity]').closest('[data-toast]').textContent")).toContain("Claude Code is working");
+  // Each agent its own animated mark (Claude Code's orbiting dots); one Beacon doesn't know pulses in its green.
+  expect(await page.evaluate<string>("document.querySelector('[data-agent-activity]').closest('[data-toast]').querySelector('[data-ai-working]').dataset.aiWorking")).toBe("orbit");
+  expect(await page.evaluate<string>("getComputedStyle(document.querySelector('[data-agent-activity] .ai-shimmer')).animationName")).toBe("ai-shimmer");
+  await asAuthor("some-agent", () => ui.core.agentStatus(ui.handle, "Looking"));
+  await page.until("!!document.querySelector('[data-agent-activity=some-agent]')");
+  expect(await page.evaluate<string>("document.querySelector('[data-agent-activity=some-agent]').closest('[data-toast]').querySelector('[data-ai-working]').dataset.aiWorking")).toBe("pulse");
+  await page.evaluate("document.querySelector('[data-agent-activity=some-agent]').closest('[data-toast]').querySelector('button[title=Dismiss]').click()");
+  await page.until("!document.querySelector('[data-agent-activity=some-agent]')");
   await asAuthor("claude-code", () => ui.core.agentStatus(ui.handle, "Capturing hackertube.org, about a minute"));
   await page.until("document.querySelector('[data-agent-activity]')?.textContent === 'Capturing hackertube.org, about a minute'");
   expect(await page.evaluate<number>("document.querySelectorAll('[data-agent-activity]').length")).toBe(1);
