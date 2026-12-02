@@ -325,6 +325,11 @@
       "command": "edit.addComment"
     },
     {
+      "id": "edit.commentOnClip",
+      "name": "Comment on Clip",
+      "command": "edit.commentOnClip"
+    },
+    {
       "id": "edit.addAnimation",
       "name": "Add Animation",
       "command": "edit.addAnimation"

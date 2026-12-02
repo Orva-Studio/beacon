@@ -196,7 +196,7 @@ export class AppConfig {
   #items(): Map<string, ItemAction> {
     const out = new Map<string, ItemAction>();
     for (const i of this.registry.panelItems) out.set(i.id, { item: i.id, name: i.label, command: i.command, args: i.args });
-    for (const e of this.registry.effects.values()) if (isPanelEffect(e.traits)) out.set(`effect:${e.id}`, { item: `effect:${e.id}`, name: e.title, command: "edit.addEffect", args: { type: e.id } });
+    for (const e of this.registry.effects.values()) if (isPanelEffect(e.traits) && !e.hidden) out.set(`effect:${e.id}`, { item: `effect:${e.id}`, name: e.title, command: "edit.addEffect", args: { type: e.id } });
     return out;
   }
 

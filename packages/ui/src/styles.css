@@ -96,6 +96,10 @@
   --color-clip-audio-edge: #5a3f20;
   --color-clip-annotation: #2e2246;
   --color-clip-annotation-edge: #45336a;
+  --color-clip-transition: #14363a;
+  --color-clip-transition-edge: #1f5157;
+  --color-transition-block: #27a08c;
+  --color-transition-grip: rgba(255, 255, 255, 0.75);
   --color-clip-ghost: rgba(37, 43, 40, 0.85);
   --color-wave: #e8964a;
   --color-clip-badge: rgba(13, 15, 14, 0.8);
@@ -198,4 +202,273 @@ body {
 /* Electrobun moves the window from a mousedown anywhere in a drag region; its controls must still click. */
 .electrobun-webkit-app-region-drag :is(button, input, select, a) {
   --electrobun-app-region: no-drag;
+}
+
+/* AiWorking's marks, and the shimmer across what a working agent is doing. */
+.ai-working :is(.ai-spin, .ai-ring, .ai-bloom) {
+  transform-box: view-box;
+  transform-origin: 8px 8px;
+}
+.ai-spin {
+  animation: ai-spin 1.1s linear infinite;
+}
+.ai-ring {
+  animation: ai-ring 1.2s ease-out infinite;
+}
+.ai-bloom {
+  animation: ai-bloom 1.2s ease-in-out infinite alternate;
+}
+.ai-shimmer {
+  background: linear-gradient(90deg, currentColor 35%, var(--color-text-strong) 50%, currentColor 65%) 0 0 / 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: ai-shimmer 2s linear infinite;
+}
+@keyframes ai-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes ai-ring {
+  from {
+    transform: scale(0.8);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+@keyframes ai-bloom {
+  from {
+    opacity: 0.3;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes ai-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+.ai-working-idle * {
+  animation: none !important;
+  opacity: 0.5;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-working *,
+  .ai-shimmer {
+    animation: none !important;
+  }
+}
+
+/* A transition tile's preview: two shots, the transition played between them while the pointer is on the tile. */
+.tp {
+  --tp-a: radial-gradient(circle at 70% 62%, #ffb347 0 13%, transparent 14%), linear-gradient(to bottom, #6d4bd8 0%, #e0679a 58%, #2a8c8c 59%, #1f5f6b 100%);
+  --tp-b: radial-gradient(circle at 30% 40%, #d9f99d 0 11%, transparent 12%), linear-gradient(to bottom, #0f766e 0%, #34d399 55%, #14532d 56%, #0b3b24 100%);
+}
+.tp-shot {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+}
+.tp-a {
+  background-image: var(--tp-a);
+}
+.tp-b {
+  background-image: var(--tp-b);
+  opacity: 0;
+}
+.tp-veil {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+button:hover .tp-a {
+  animation: tp-a 2.4s infinite;
+}
+button:hover .tp-b {
+  animation: tp-b 2.4s infinite;
+}
+@keyframes tp-a {
+  0%,
+  49.9% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes tp-b {
+  0%,
+  49.9% {
+    opacity: 0;
+  }
+  50%,
+  100% {
+    opacity: 1;
+  }
+}
+button:hover .tp-zoom .tp-a {
+  animation: tp-a 2.4s infinite, tp-zoom-out 2.4s infinite;
+}
+button:hover .tp-zoom .tp-b {
+  animation: tp-b 2.4s infinite, tp-zoom-in 2.4s infinite;
+}
+@keyframes tp-zoom-out {
+  0%,
+  35% {
+    transform: scale(1);
+    filter: blur(0);
+  }
+  50% {
+    transform: scale(2.6);
+    filter: blur(3px);
+  }
+}
+@keyframes tp-zoom-in {
+  50% {
+    transform: scale(2.6);
+    filter: blur(3px);
+  }
+  65%,
+  100% {
+    transform: scale(1);
+    filter: blur(0);
+  }
+}
+button:hover .tp-whip .tp-a {
+  animation: tp-a 2.4s infinite, tp-whip-out 2.4s infinite;
+}
+button:hover .tp-whip .tp-b {
+  animation: tp-b 2.4s infinite, tp-whip-in 2.4s infinite;
+}
+@keyframes tp-whip-out {
+  0%,
+  38% {
+    transform: translateX(0);
+    filter: blur(0);
+  }
+  50% {
+    transform: translateX(-100%);
+    filter: blur(4px);
+  }
+}
+@keyframes tp-whip-in {
+  50% {
+    transform: translateX(100%);
+    filter: blur(4px);
+  }
+  62%,
+  100% {
+    transform: translateX(0);
+    filter: blur(0);
+  }
+}
+button:hover .tp-flash .tp-veil {
+  background: #fff;
+  animation: tp-veil 2.4s infinite;
+}
+button:hover .tp-dip .tp-veil {
+  background: #000;
+  animation: tp-dip 2.4s infinite;
+}
+@keyframes tp-veil {
+  0%,
+  42%,
+  58%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes tp-dip {
+  0%,
+  30%,
+  70%,
+  100% {
+    opacity: 0;
+  }
+  45%,
+  55% {
+    opacity: 1;
+  }
+}
+button:hover .tp-shake .tp-frame {
+  animation: tp-shake 2.4s infinite;
+}
+@keyframes tp-shake {
+  0%,
+  40%,
+  60%,
+  100% {
+    transform: none;
+  }
+  44% {
+    transform: translate(-6%, 4%) rotate(-4deg) scale(1.12);
+  }
+  48% {
+    transform: translate(5%, -5%) rotate(3deg) scale(1.12);
+  }
+  52% {
+    transform: translate(-4%, -3%) rotate(-2deg) scale(1.1);
+  }
+  56% {
+    transform: translate(3%, 3%) rotate(1deg) scale(1.05);
+  }
+}
+button:hover .tp-glitch .tp-frame {
+  animation: tp-glitch 2.4s infinite steps(1);
+}
+@keyframes tp-glitch {
+  0%,
+  42%,
+  58%,
+  100% {
+    transform: none;
+    filter: none;
+  }
+  44% {
+    transform: translateX(6%) skewX(8deg);
+    filter: hue-rotate(90deg) saturate(2);
+  }
+  48% {
+    transform: translateX(-8%);
+    filter: hue-rotate(-60deg) contrast(1.6);
+  }
+  52% {
+    transform: translateX(4%) skewX(-10deg);
+    filter: hue-rotate(160deg);
+  }
+  55% {
+    transform: translateX(-3%);
+    filter: saturate(3);
+  }
+}
+button:hover .tp-blur .tp-frame {
+  animation: tp-blur 2.4s infinite;
+}
+@keyframes tp-blur {
+  0%,
+  30%,
+  70%,
+  100% {
+    filter: blur(0);
+  }
+  50% {
+    filter: blur(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tp * {
+    animation: none !important;
+  }
 }

@@ -46,7 +46,7 @@ function RecentCard({ project, host }: { project: RecentProject; host: StartHost
   );
 }
 
-/** Opened without a project: New Project, the last four projects, and Open…; opening or creating one closes it. */
+/** Opened without a project: New Project, the last eight projects (two rows shown, the rest scrolled to), and Open…; opening or creating one closes it. */
 export function StartScreen({ host }: { host: StartHost }) {
   const show = useView((v) => !!v.init && !v.opened && !v.newProject && !v.settings && !v.resource);
   const recent = useView((v) => v.init?.recent);
@@ -76,8 +76,8 @@ export function StartScreen({ host }: { host: StartHost }) {
       </div>
       <div className="mt-5 mb-1 text-label text-text-faint">Recent</div>
       {recent?.length ? (
-        <div className="-mx-1.5 grid grid-cols-2 gap-1">
-          {recent.slice(0, 4).map((p) => (
+        <div className="-mx-1.5 grid max-h-[23rem] grid-cols-2 gap-1 overflow-y-auto pr-1" data-recent-list>
+          {recent.slice(0, 8).map((p) => (
             <RecentCard key={p.path} project={p} host={host} />
           ))}
         </div>

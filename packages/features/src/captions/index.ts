@@ -24,6 +24,8 @@ import {
   type TextSpec,
   type Track,
   type VisualLayer,
+  type RGBA,
+  textPad,
 } from "@beacon/model";
 import { textLayout, type TextLine } from "@beacon/media";
 import { timelineWords, type TimelineWord } from "../transcript";
@@ -56,6 +58,12 @@ const styleSchema = z.strictObject({
   /** Widest a line runs, as a fraction of the canvas width. */
   maxWidth: z.number().min(0.2).max(1),
   uppercase: z.boolean(),
+  /** A line round the outside of the letters; transparent for none. */
+  outline: RgbaSchema,
+  /** Canvas pixels out from the letters. */
+  outlineWidth: z.number().nonnegative().max(60),
+  /** Canvas pixels added between lines (less than 0 to close them up). */
+  lineSpacing: z.number().min(-200).max(400),
   ...dynamicFields,
 });
 export type CaptionStyle = z.infer<typeof styleSchema>;
@@ -81,9 +89,13 @@ function defaultStyle(height = 1080): CaptionStyle {
     highlight: [1, 0.84, 0.2, 1],
     maxWidth: 0.8,
     uppercase: false,
+    ...outlineDefaults(height),
     ...dynamicDefaults(height),
   };
 }
+
+/** The outline off (a thin line once it is given a colour), lines at the font's own spacing. */
+const outlineDefaults = (height: number) => ({ outline: [0, 0, 0, 0] as RGBA, outlineWidth: Math.max(1, Math.round(4 * (height / 1080))), lineSpacing: 0 });
 
 /** `style` over `base`, the emphasis look merged field by field. */
 function withStyle(base: CaptionStyle, style: Partial<Omit<CaptionStyle, "emphasis">> & { emphasis?: Partial<CaptionStyle["emphasis"]> } | undefined): CaptionStyle {
@@ -135,8 +147,9 @@ function captionGeometry(words: CaptionWord[], style: CaptionStyle, canvas: { wi
   }
   const text = captionText(words, style);
   const width = Math.max(1, Math.round(canvas.width * style.maxWidth));
-  const spec: TextSpec = { text, font: style.font, weight: style.weight, italic: false, size: style.size, color: style.color, tracking: 0, lineSpacing: 0, align: style.anchorX, valign: "top", width, height: canvas.height, scale: 1 };
+  const spec: TextSpec = { text, font: style.font, weight: style.weight, italic: false, size: style.size, color: style.color, tracking: 0, lineSpacing: style.lineSpacing, align: style.anchorX, valign: "top", width, height: canvas.height, scale: 1 };
   const lines = layout(spec);
+  if (style.outline[3] > 0 && style.outlineWidth > 0) spec.outline = { color: style.outline, width: style.outlineWidth };
   if (!lines.length) return undefined;
   const left = Math.min(...lines.map((l) => l.carets[0]!));
   const right = Math.max(...lines.map((l) => l.carets.at(-1)!));
@@ -179,11 +192,12 @@ function evaluateCaption(e: ClipEval, ctx: EvalContext) {
   const { box, origin, lines } = g;
   const spec = g.spec!;
   if (style.background[3] > 0) e.layers.push(solidLayer(style.background, [box.width, box.height], Math.min(style.cornerRadius, box.height / 2), [box.x, box.y]));
+  const pad = textPad(spec);
   const main: VisualLayer = {
     kind: "visual",
     content: { type: "source", source: ctx.source({ kind: "text", ...spec, height: g.height }) },
-    size: [spec.width, g.height],
-    transform: [1, 0, 0, 1, ...origin],
+    size: [spec.width + 2 * pad, g.height + 2 * pad],
+    transform: [1, 0, 0, 1, origin[0] - pad, origin[1] - pad],
   };
   e.layers.push(main);
   e.main = main;
@@ -202,8 +216,8 @@ function evaluateCaption(e: ClipEval, ctx: EvalContext) {
   e.layers.push({
     kind: "visual",
     content: { type: "source", source: ctx.source({ kind: "text", ...one }) },
-    size: [one.width, one.height],
-    transform: [1, 0, 0, 1, origin[0] + x0, origin[1] + line.top],
+    size: [one.width + 2 * pad, one.height + 2 * pad],
+    transform: [1, 0, 0, 1, origin[0] + x0 - pad, origin[1] + line.top - pad],
   });
 }
 
@@ -295,6 +309,16 @@ function shadowPlace(doc: unknown): unknown {
   return doc;
 }
 
+/** v7: the letters' outline, off, and spacing between lines, none. */
+function outlineStyle(doc: unknown): unknown {
+  const height = (doc as { settings?: { height?: number } }).settings?.height ?? 1080;
+  eachRawTrack(doc, (t) => {
+    const style = t.props?.captionStyle as Record<string, unknown> | undefined;
+    if (style) t.props.captionStyle = { ...outlineDefaults(height), ...style };
+  });
+  return doc;
+}
+
 /** v5: stretched lines, words per line, numbers counting up, drawn behind the person. */
 function editorialStyle(doc: unknown): unknown {
   eachRawTrack(doc, (t) => {
@@ -376,7 +400,7 @@ const StyleArgs = styleSchema.partial().extend({ emphasis: emphasisSchema.partia
 /** Captions: phrases from the transcript as caption clips on their own track, burned into the export, with an `.srt` beside it when the Export sheet asks. */
 export const captions = defineFeature({
   id: "captions",
-  version: 6,
+  version: 7,
   // Captions behind the person need the matte of the camera under them.
   needs: (doc) => {
     const out: { asset: string; analyzer: string }[] = [];
@@ -396,6 +420,7 @@ export const captions = defineFeature({
     { version: 4, migrate: dynamicStyle },
     { version: 5, migrate: editorialStyle },
     { version: 6, migrate: shadowPlace },
+    { version: 7, migrate: outlineStyle },
   ],
   clipTypes: [
     {
@@ -486,7 +511,7 @@ export const captions = defineFeature({
     defineCommand({
       id: "captions.style",
       description:
-        "Change how every caption looks, one undo step: font, weight, size in canvas pixels, colours, background box, highlight of the spoken word, max width, uppercase, and where the box sits: `anchorY` top/middle/bottom with `offsetY` canvas pixels in from it (down from the middle), `anchorX` left/center/right with `offsetX` in from it (right of the centre). Transparent colours turn the box or the highlight off. Dynamic Captions: `reveal` (word: each word appears as it is said), `enter` (none, pop, fade, rise), `upcoming` (colour of words not yet said, with phrase reveal), `exit` (fade), `shadow` and `shadowBlur` (a soft outline), `layout` (headline: keywords on big lines of their own) and `emphasis` (how keywords look: colour, scale, font, weight, italic, glow, a decoration drawn on: underline, ellipse, box or highlighter). `track`: one caption track (a Headlines track); else every track of the captions' line",
+        "Change how every caption looks, one undo step: font, weight, size in canvas pixels, colours, background box, highlight of the spoken word, max width, uppercase, and where the box sits: `anchorY` top/middle/bottom with `offsetY` canvas pixels in from it (down from the middle), `anchorX` left/center/right with `offsetX` in from it (right of the centre). Transparent colours turn the box or the highlight off. Dynamic Captions: `reveal` (word: each word appears as it is said), `enter` (none, pop, fade, rise), `upcoming` (colour of words not yet said, with phrase reveal), `exit` (fade), `outline` and `outlineWidth` (a crisp line round the letters, any look), `lineSpacing` (canvas pixels added between lines), `shadow` and `shadowBlur` (a soft shadow), `layout` (headline: keywords on big lines of their own) and `emphasis` (how keywords look: colour, scale, font, weight, italic, glow, a decoration drawn on: underline, ellipse, box or highlighter). `track`: one caption track (a Headlines track); else every track of the captions' line",
       args: z.strictObject({ style: StyleArgs, track: z.string().optional() }),
       apply(doc, { style, track: only }) {
         // One change per Captions track, however many captions it holds: a drag's step stays small.

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { RgbaSchema, solidLayer, type ClipEval, type EvalContext, type Layer, type RGBA, type TextSpec, type VisualLayer } from "@beacon/model";
+import { RgbaSchema, solidLayer, textPad, type ClipEval, type EvalContext, type Layer, type RGBA, type TextSpec, type VisualLayer } from "@beacon/model";
 import { textLayout, type TextLine } from "@beacon/media";
 import { trimLines } from "../callouts/svg-path";
 import { shadowParams } from "../drop-shadow";
@@ -74,6 +74,9 @@ export interface DynamicStyle {
   highlight: RGBA;
   maxWidth: number;
   uppercase: boolean;
+  outline: RGBA;
+  outlineWidth: number;
+  lineSpacing: number;
   reveal: "phrase" | "word";
   enter: "none" | "pop" | "fade" | "rise";
   upcoming: RGBA;
@@ -236,7 +239,7 @@ export function dynamicGeometry(words: CaptionWord[], shown: string[], style: Dy
     const first = l[0]!;
     const last = l.at(-1)!;
     textLines.push({ start: offsets[first]!, end: offsets[last]! + shown[last]!.length, top: y, bottom: y + lineHeight, carets });
-    y += lineHeight;
+    y += lineHeight + (li < lines.length - 1 ? style.lineSpacing : 0);
   }
   const pad: [number, number] = [style.size * 0.45, style.size * 0.2];
   const size: [number, number] = [blockWidth + 2 * pad[0], y + 2 * pad[1]];
@@ -314,6 +317,7 @@ export function evaluateDynamic(e: ClipEval, ctx: EvalContext, words: CaptionWor
   const ox = g.origin[0] - gx;
   const oy = g.origin[1] - gy;
   const layers: Layer[] = [];
+  const outline = style.outline[3] > 0 && style.outlineWidth > 0 ? { color: style.outline, width: style.outlineWidth } : undefined;
   const exit = style.exit === "fade" ? clamp01((span[1] - t) / EXIT) : style.exit === "blur" ? clamp01((span[1] - t) / BLUR_OUT) : 1;
   const phraseIn = style.reveal === "phrase" && style.enter !== "none" ? clamp01((t - span[0]) / ENTER[style.enter]) : 1;
   const current = words.findLastIndex((w) => w.start <= t);
@@ -389,14 +393,16 @@ export function evaluateDynamic(e: ClipEval, ctx: EvalContext, words: CaptionWor
           : style.color;
     // A number counting up is drawn against its right end, where the final figure ends, so it doesn't jump.
     const count = style.countUp ? counted(p.text, easeOut(clamp01((t - appear) / COUNT))) : undefined;
-    const spec = count !== undefined && count !== p.text ? { ...p.spec, color, text: count, align: "right" as const, width: Math.ceil(p.width / p.sx) + 1 } : { ...p.spec, color };
+    const base: TextSpec = { ...p.spec, color, ...(outline && { outline }) };
+    const spec = count !== undefined && count !== p.text ? { ...base, text: count, align: "right" as const, width: Math.ceil(p.width / p.sx) + 1 } : base;
     const cx = ox + p.x + (spec.width * p.sx) / 2;
     const cy = oy + p.y + p.height / 2;
+    const pad = textPad(spec);
     const layer: VisualLayer = {
       kind: "visual",
       content: { type: "source", source: ctx.source({ kind: "text", ...spec }) },
-      size: [spec.width, spec.height],
-      transform: [scale * p.sx, 0, 0, scale, cx - ((spec.width * p.sx) / 2) * scale, cy - (p.height / 2) * scale + dy],
+      size: [spec.width + 2 * pad, spec.height + 2 * pad],
+      transform: [scale * p.sx, 0, 0, scale, cx - ((spec.width * p.sx) / 2 + pad * p.sx) * scale, cy - (p.height / 2 + pad) * scale + dy],
       opacity,
     };
     if (p.em && em.glow[3] > 0) layer.passes = [{ pass: "drop-shadow", params: shadowParams({ angle: 0, offset: 0, blur: p.spec.size * 0.5, opacity: 1, color: em.glow }) }];

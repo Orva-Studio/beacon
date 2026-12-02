@@ -449,6 +449,20 @@ export const actions = [
     },
   }),
   defineAction({
+    id: "edit.commentOnClip",
+    duplicates: "comment.add",
+    description: "Comment on the selected clips: a comment from the first's start to the last's end, its text starting with their ids (⌥M); in the app, the rest is typed first",
+    args: none,
+    resolve: (_, ctx) => {
+      mainTimelineOnly(ctx, "add a comment");
+      const clips = selectedClips(ctx);
+      if (!clips.length) throw new Error("select a clip first");
+      const start = Math.min(...clips.map((c) => c.start));
+      const end = Math.max(...clips.map((c) => c.start + c.duration));
+      return { label: "Add Comment", steps: [{ command: "comment.add", args: { start: ticksToSeconds(start), end: ticksToSeconds(end), text: `[${clips.map((c) => c.id).join(", ")}]` } }] };
+    },
+  }),
+  defineAction({
     id: "edit.copyProperties",
     duplicates: "properties.copy",
     description: "Copy the selected clip's properties and effects (⇧⌘C)",
