@@ -292,7 +292,7 @@ export function CanvasOverlay({
     const r = box.current?.getBoundingClientRect();
     if (!r || cx < r.left || cx > r.right || cy < r.top || cy > r.bottom) return undefined;
     // Media dropped on the canvas goes on the timeline at the playhead.
-    if (item.media) return { time: session.playhead };
+    if (item.media || item.cut) return { time: session.playhead };
     const hit = pickable.find((p) => inside([cx - r.left, cy - r.top], p.corners) && takes(item, clipTypes[p.clip.type]));
     return hit && { clip: hit.clip.id, time: session.playhead };
   };

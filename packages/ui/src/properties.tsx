@@ -14,6 +14,7 @@ import { copiedIds } from "./clip-ids";
 import { BrollTab } from "./broll";
 import { AngleTab } from "./angles";
 import { MotionTab } from "./motion";
+import { TransitionTab } from "./transition";
 import { SIDE_PANEL } from "./side-panel";
 
 /**
@@ -161,6 +162,7 @@ function ClipProperties({
       {tab?.id === "caption" && <CaptionProps key={clip.id} clip={clip} selected={selected} project={project} host={host} />}
       {tab?.id === "broll" && <BrollTab key={clip.id} clip={clip} project={project} session={session} host={host} />}
       {tab?.id === "angle" && <AngleTab key={clip.id} clip={clip} project={project} session={session} host={host} />}
+      {tab?.id === "transition" && <TransitionTab key={clip.id} clip={clip} host={host} />}
       {tab?.id === "motion" && <MotionTab key={clip.id} clip={clip} project={project} session={session} host={host} />}
       {tab?.id === "audio" && (
         <Section>
@@ -432,7 +434,7 @@ function CalloutProps({ clip, edit, host, at }: { clip: Clip; edit: Edit; host: 
           />
           <Slider unit="" label="Size" value={text.size} min={8} max={400} onChange={(v, key) => setText({ size: Math.max(8, v) }, "Font Size", key)} />
           <ColorRow label="Color" color={text.color} onChange={(color, key) => setText({ color }, "Text Color", key)} />
-          <Slider unit="" label="Spacing" title="Space added between lines, in pixels (below 0 closes them up)" value={text.lineSpacing} min={-100} max={200} onChange={(v, key) => setText({ lineSpacing: v }, "Line Spacing", key)} />
+          <Slider unit="" label="Line Spacing" wrap title="Space added between lines, in pixels (below 0 closes them up)" value={text.lineSpacing} min={-100} max={200} onChange={(v, key) => setText({ lineSpacing: v }, "Line Spacing", key)} />
           <ColorRow label="Outline" color={text.outline?.color ?? [0, 0, 0, 0]} onChange={(color, key) => setText({ outline: { width: text.outline?.width ?? 4, color } }, "Text Outline", key)} />
           {text.outline && text.outline.color[3] > 0 && (
             <Slider unit="" label="Thickness" value={text.outline.width} max={40} onChange={(width, key) => setText({ outline: { color: text.outline!.color, width: Math.min(100, Math.max(0, width)) } }, "Text Outline", key)} />
@@ -573,7 +575,7 @@ function CaptionProps({ clip, selected, project, host }: { clip: Clip; selected:
         <FontRows font={style.font} weight={style.weight} installed={installed} set={set} preview={(font) => host.previewEffect(font === null ? null : { command: "captions.style", args: { style: { font }, track: track.id } })} label="Caption Font" />
         <Slider unit="" label="Size" value={style.size} min={12} max={200} onChange={(v, key) => set({ size: Math.max(12, v) }, "Caption Size", key)} />
         <ColorRow label="Color" color={style.color} onChange={(color, key) => set({ color }, "Caption Color", key)} />
-        <Slider unit="" label="Spacing" title="Space added between lines, in pixels (below 0 closes them up)" value={style.lineSpacing} min={-100} max={200} onChange={(v, key) => set({ lineSpacing: Math.min(400, Math.max(-200, v)) }, "Caption Line Spacing", key)} />
+        <Slider unit="" label="Line Spacing" wrap title="Space added between lines, in pixels (below 0 closes them up)" value={style.lineSpacing} min={-100} max={200} onChange={(v, key) => set({ lineSpacing: Math.min(400, Math.max(-200, v)) }, "Caption Line Spacing", key)} />
         <div className="mt-3 ml-[92px]">
           <Check label="All capitals" checked={style.uppercase} onChange={(uppercase) => set({ uppercase }, "Caption Capitals")} />
         </div>
@@ -760,7 +762,7 @@ type JsonSchema = {
   asset?: string;
   /** For a file asset: the extensions it takes, and a Choose… button that imports one. */
   extensions?: string[];
-  /** Shown only while the other params named have these values (Remove Background's blur with background "blur"). */
+  /** Shown only while the other params named have these values, or one of a list (Remove Background's blur with background "blur"). */
   when?: Record<string, unknown>;
   slider?: { min?: number; max: number }; percent?: boolean; degrees?: boolean; hue?: boolean; color?: boolean; minimum?: number; maximum?: number; exclusiveMinimum?: number; enum?: unknown[]; properties?: Record<string, JsonSchema>; pattern?: string };
 
@@ -903,7 +905,7 @@ function Effect({ clip, effect, targets, host, def, selected }: { clip: Clip; ef
           {[...Object.keys(fields).filter((k) => k in effect.params), ...Object.keys(effect.params).filter((k) => !(k in fields))].map((k) => {
             const v = effect.params[k];
             const f = fields[k] ?? {};
-            if (f.when && Object.entries(f.when).some(([o, want]) => effect.params[o] !== want)) return null;
+            if (f.when && Object.entries(f.when).some(([o, want]) => (Array.isArray(want) ? !want.includes(effect.params[o]) : effect.params[o] !== want))) return null;
             const label = k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
             if (typeof v === "boolean") return <div key={k} className="mb-2 ml-[92px]"><Check label={label} checked={v} onChange={(on) => set({ [k]: on })} /></div>;
             if (typeof v === "number") {

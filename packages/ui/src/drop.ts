@@ -17,6 +17,11 @@ export interface PanelItem {
    * to `args`. `layers`: the clips it makes, bottom track first (a recording's screen, camera and audio), once known.
    */
   media?: { seconds: number; layers?: { label: string; seconds: number }[] };
+  /**
+   * A transition: dropped on a clip, on that clip's edge nearest the drop (`clip` and `time` added to `args`);
+   * elsewhere over the timeline, over the whole picture at the cut nearest the drop (`time`).
+   */
+  cut?: { seconds: number };
 }
 
 /** Where a drop at a point lands: the clip (or for media, the track; none makes new tracks) and the timeline time (seconds) there. */
@@ -61,7 +66,8 @@ export function pressItem(e: ReactPointerEvent, item: PanelItem, run: (command: 
     if (!moved) return on.click?.();
     const hit = dropAt(ev.clientX, ev.clientY, item);
     if (!hit) return;
-    if (item.media) run(item.command, { ...item.args, time: hit.time, ...(hit.track ? { track: hit.track } : {}) });
+    if (item.cut) run(item.command, { ...item.args, time: hit.time, ...(hit.clip ? { clip: hit.clip } : {}) });
+    else if (item.media) run(item.command, { ...item.args, time: hit.time, ...(hit.track ? { track: hit.track } : {}) });
     else run(item.command, { ...item.args, clip: hit.clip, ...(item.timed ? { time: hit.time } : {}) });
   };
   const cancel = () => {

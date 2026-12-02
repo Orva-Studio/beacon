@@ -143,17 +143,17 @@ test.skipIf(skip)("value boxes clamp: typing past 100% or stepping past it stays
   await page.key("Escape", "Escape");
 });
 
-test.skipIf(skip)("a text annotation's Spacing (between lines) and Outline: the Spacing slider sets it, Thickness shows once the outline has a colour, each change one undo step", async () => {
+test.skipIf(skip)("a text annotation's Line Spacing and Outline: the Line Spacing slider sets it, Thickness shows once the outline has a colour, each change one undo step", async () => {
   await select([callout.id]);
   await run("inspector.tab", { tab: "callout" });
   const text = () => (clip(callout.id).props.callout as { text: { lineSpacing: number; outline?: { color: number[]; width: number } } }).text;
   const label = (name: string) => `[...document.querySelectorAll('span')].some((s) => s.textContent === '${name}')`;
   const farRight = (name: string) =>
     page.evaluate<{ x: number; y: number }>(`(() => { const hit = [...document.querySelectorAll('[data-slider-hit]')].find((h) => { for (let e = h.parentElement; e; e = e.parentElement) if (e.firstElementChild?.tagName === 'SPAN' && e.firstElementChild.textContent === '${name}') return true; return false; }); hit.scrollIntoView({ block: 'center' }); const b = hit.getBoundingClientRect(); return { x: b.x + b.width - 2, y: b.y + b.height / 2 }; })()`);
-  await page.until(label("Spacing"));
+  await page.until(label("Line Spacing"));
   expect(await page.evaluate<boolean>(label("Thickness"))).toBe(false);
   const steps = (await ui.core.history(ui.handle)).undo.length;
-  const spacing = await farRight("Spacing");
+  const spacing = await farRight("Line Spacing");
   await page.click(spacing.x, spacing.y);
   await arrived(() => text().lineSpacing > 150);
   await run("clip.set", { clips: [callout.id], props: { callout: { text: { ...text(), outline: { color: [0, 0, 0, 1], width: 4 } } } } });
@@ -754,7 +754,7 @@ test.skipIf(skip)("New Project starts Standalone ticked when the last project wa
   await page.until("!document.body.innerText.includes('New Project')");
 });
 
-test.skipIf(skip)("opened without a project, the start screen offers New Project, the last four projects with when each was opened, and Open…", async () => {
+test.skipIf(skip)("opened without a project, the start screen offers New Project, the last eight projects (two rows, then scrolled) with when each was opened, and Open…", async () => {
   const path = join(dir, "start.beproj");
   const core = new LocalCore();
   await core.close(await core.create({ path }));
@@ -764,7 +764,7 @@ test.skipIf(skip)("opened without a project, the start screen offers New Project
     { path: "/Users/someone/Movies/Beacon/Launch.beproj", name: "Launch", opened: now - 3 * 3_600_000, thumb: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" },
     { path: "/Users/someone/Movies/Beacon/Tutorial.beproj", name: "Tutorial", opened: now - 26 * 3_600_000 },
     { path: "/Users/someone/Movies/Beacon/Old.beproj", name: "Old", opened: new Date(2025, 2, 3, 12).getTime() },
-    { path: "/Users/someone/Movies/Beacon/Fifth.beproj", name: "Fifth", opened: new Date(2025, 1, 1).getTime() },
+    ...[5, 6, 7, 8, 9, 10].map((n) => ({ path: `/Users/someone/Movies/Beacon/P${n}.beproj`, name: `P${n}`, opened: new Date(2025, 1, 12 - n).getTime() })),
   ];
   const start = await serveUi(path, { closed: true, recent });
   const view = await openPage(start.url);
@@ -774,9 +774,16 @@ test.skipIf(skip)("opened without a project, the start screen offers New Project
     const shown = await view.evaluate<string[]>(rows);
     expect(shown.slice(0, 3)).toEqual(["start 5 minutes ago", "Launch 3 hours ago", "Tutorial yesterday"]);
     // Each shows the project as it was last left, when the app has a picture of it.
-    expect(await view.evaluate<boolean[]>(`[...document.querySelectorAll('[data-recent]')].map((r) => !!r.querySelector('img'))`)).toEqual([false, true, false, false]);
+    expect(await view.evaluate<boolean[]>(`[...document.querySelectorAll('[data-recent]')].map((r) => !!r.querySelector('img'))`)).toEqual([false, true, false, false, false, false, false, false]);
     // Older ones by date, in the Mac's format.
     expect(shown[3]).toMatch(/^Old .*\b3\b.*2025$/);
+    // The last eight, two rows in view and the rest scrolled to.
+    expect(shown.length).toBe(8);
+    expect(shown.at(-1)).toStartWith("P8 ");
+    const list = await view.evaluate<{ scroll: number; client: number; first: number }>(`(() => { const l = document.querySelector('[data-recent-list]'); return { scroll: l.scrollHeight, client: l.clientHeight, first: document.querySelector('[data-recent]').getBoundingClientRect().height }; })()`);
+    expect(list.scroll).toBeGreaterThan(list.client);
+    expect(list.client).toBeGreaterThanOrEqual(list.first * 2);
+    expect(list.client).toBeLessThan(list.first * 3);
     // A right-click asks for the project's menu (Open, Show in Finder, Remove from Recent Projects, Move to Trash…).
     const [lx, ly] = await view.evaluate<[number, number]>(`(() => { const r = document.querySelectorAll('[data-recent]')[1].getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
     await view.rightClick(lx, ly);
@@ -808,7 +815,7 @@ test.skipIf(skip)("opened without a project, the start screen offers New Project
     await start.core.shortcutReset("app.new");
     // The list follows Open Recent as the app changes it.
     start.send("recent", recent.slice(1));
-    await view.until(`${rows}.length === 4 && ${rows}[0].startsWith('Launch')`);
+    await view.until(`${rows}.length === 8 && ${rows}[0].startsWith('Launch')`);
     start.send("recent", recent);
     await view.until(`${rows}[0].startsWith('start ')`);
     await view.evaluate(`[...document.querySelectorAll('button')].find((b) => b.textContent === 'Open…').click()`);
@@ -1233,7 +1240,12 @@ test.skipIf(skip)("⌘E with clips selected exports only those: just audio clips
   await page.key("e", "KeyE", ["meta"]);
   await page.until("!!document.querySelector('[data-export-only]')");
   expect(await title()).toContain("Export Selection");
-  expect(await page.evaluate<string>("document.querySelector('[data-export-only]').getAttribute('aria-label')")).toStartWith("Export the selected clips only (1 clip, ");
+  expect(await page.evaluate<string>("document.querySelector('[data-export-only]').getAttribute('aria-label')")).toBe("Selected Clip");
+  expect(await page.evaluate<string>("document.querySelector('[data-export-only]').textContent")).toStartWith("Selected Clip1 clip · ");
+  // Which one is going out is said at the top and on the button, so a selection isn't exported by mistake.
+  expect(await page.evaluate<string>("document.querySelector('[data-export-only]').getAttribute('aria-checked')")).toBe("true");
+  expect(await page.evaluate<string>("document.querySelector('[data-export-whole]').getAttribute('aria-checked')")).toBe("false");
+  expect(await page.evaluate<string>("document.querySelector('[data-export-go]').textContent")).toBe("Export Selection");
   expect(await page.evaluate<string | null>(label("Audio only"))).toBe("true");
   expect(await page.evaluate<boolean>("document.body.innerText.includes('.wav')")).toBe(true);
   await page.key("Enter", "Enter");
@@ -1241,11 +1253,12 @@ test.skipIf(skip)("⌘E with clips selected exports only those: just audio clips
   await arrived(() => existsSync(out), 60_000);
   expect(existsSync(out)).toBe(true);
   rmSync(out, { force: true });
-  // Unticked, the project's usual video format; Audio only then still goes back to audio.
+  // The whole video: the project's usual video format; Audio only then still goes back to audio.
   await page.key("e", "KeyE", ["meta"]);
   await page.until("!!document.querySelector('[data-export-only]')");
-  await page.evaluate("document.querySelector('[data-export-only]').click()");
+  await page.evaluate("document.querySelector('[data-export-whole]').click()");
   await page.until(`${label("Audio only")} === "false"`);
+  expect(await page.evaluate<string>("document.querySelector('[data-export-go]').textContent")).toBe("Export");
   await page.evaluate(`[...document.querySelectorAll('[role=checkbox]')].find((b) => b.getAttribute('aria-label') === 'Audio only').click()`);
   await page.until(`${label("Audio only")} === "true"`);
   await page.key("Escape", "Escape");
@@ -1260,8 +1273,8 @@ test.skipIf(skip)("⌘E with clips selected exports only those: just audio clips
   expect(await disabled("Audio only")).toBe(true);
   await page.evaluate("[...document.querySelectorAll('button')].find((b) => /^Options/.test(b.textContent ?? ''))?.click()");
   await page.until(`${label("Encode audio")} === "false"`);
-  // Unticked, it's the whole project again, with its sound.
-  await page.evaluate("document.querySelector('[data-export-only]').click()");
+  // The whole video again, with its sound.
+  await page.evaluate("document.querySelector('[data-export-whole]').click()");
   await page.until(`${label("Encode audio")} === "true"`);
   expect(await disabled("Audio only")).toBe(false);
   await page.key("Escape", "Escape");
@@ -1273,7 +1286,7 @@ test.skipIf(skip)("⌘E with clips selected exports only those: just audio clips
   await select([camera.id]);
   await page.key("e", "KeyE", ["meta"]);
   await page.until("!!document.querySelector('[data-export-only]')");
-  expect(await page.evaluate<string>("document.querySelector('[data-export-only]').getAttribute('aria-label')")).toStartWith("Export the selected clips only (1 clip, ");
+  expect(await page.evaluate<string>("document.querySelector('[data-export-only]').getAttribute('aria-label')")).toBe("Selected Clip");
   await page.key("Escape", "Escape");
   await page.until("!document.querySelector('[data-export-only]')");
   await run("group.close", {});
@@ -1283,6 +1296,7 @@ test.skipIf(skip)("⌘E with clips selected exports only those: just audio clips
   await page.key("e", "KeyE", ["meta"]);
   await page.until("[...document.querySelectorAll('[role=checkbox]')].some((b) => b.getAttribute('aria-label') === 'Audio only')");
   expect(await has("[data-export-only]")).toBe(false);
+  expect(await has("[data-export-whole]")).toBe(false);
   expect(await page.evaluate<string | null>(label("Audio only"))).toBe("false");
   expect(await disabled("Audio only")).toBe(false);
   await page.key("Escape", "Escape");
@@ -1368,7 +1382,7 @@ test.skipIf(skip)("Audio only lists just .wav, .m4a and .mp3, comes back to each
   await page.until(`!!document.querySelector('input[data-rate]')`);
   expect(await shown()).toEqual([false, false, true]);
   await page.screenshot(join(dir, "export-audio-only.png"));
-  await page.evaluate(`[...document.querySelectorAll('button')].find((b) => b.textContent === 'Export').click()`);
+  await page.evaluate(`document.querySelector('[data-export-go]').click()`);
   await arrived(() => existsSync(join(dir, "Voice.mp3")), 20000);
   expect(existsSync(join(dir, "Voice.mp3"))).toBe(true);
 }, 30000);
@@ -6997,3 +7011,75 @@ test.skipIf(skip)("the project shown again (the reply to init) keeps the picture
   await Bun.sleep(300);
   expect(await page.evaluate<boolean>(shown)).toBe(true);
 });
+
+test.skipIf(skip)("Transitions: a panel of tiles previewed on hover; double-clicking one puts it on the nearest cut (every track cut there) on a Transitions track, with its own tab; changing the kind keeps the clip; Apply to All covers the other cut where every track cuts", async () => {
+  const steps = (await ui.core.history(ui.handle)).undo.length;
+  await run("clip.split", { at: 2 });
+  await run("clip.split", { at: 4 });
+  await run("playhead.set", { time: 2.2 });
+  await run("panel.show", { tool: "transitions" });
+  await page.until(`!!document.querySelector('[data-item="transition:dip"]')`);
+  expect(await page.evaluate<string[]>("[...document.querySelectorAll('[data-transition-preview]')].map((e) => e.dataset.transitionPreview)")).toEqual(["zoom", "whip", "flash", "shake", "glitch", "blur", "dip"]);
+  expect(await page.evaluate<boolean>(`document.body.innerText.includes(${JSON.stringify("Drag onto a clip's edge, or double-click for the whole picture at the nearest cut")})`)).toBe(true);
+  await page.dblclick(...(await centre('[data-item="transition:dip"]')));
+  const transitions = () => clips().filter((c) => c.type === "transition");
+  await arrived(() => transitions().length === 1);
+  const t = transitions()[0]!;
+  expect(ticksToSeconds(t.start + t.duration / 2)).toBe(2);
+  expect(ui.core.doc(ui.handle).tracks.find((k) => k.clips.some((c) => c.id === t.id))!.name).toBe("Transitions");
+  await page.until("!!document.querySelector('[data-transition-tab]')");
+  expect((await session()).inspector).toBe("transition");
+
+  // Another kind from the tab: the same clip, now a Flash in white.
+  await page.evaluate(`(() => { const s = document.querySelector('[data-transition-kind]'); s.value = 'flash'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await arrived(() => (transitions()[0]?.props.transition as { kind: string }).kind === "flash");
+  expect(transitions().map((c) => c.id)).toEqual([t.id]);
+  expect((transitions()[0]!.props.transition as { color: number[] }).color).toEqual([1, 1, 1, 1]);
+
+  // Apply to All: the cut at 4 s gets it too (and any other where every track cuts), as one undo step.
+  await page.click(...(await centre("[data-transition-all]")));
+  await arrived(() => transitions().length >= 2);
+  const centres = transitions().map((c) => ticksToSeconds(c.start + c.duration / 2));
+  expect(centres).toContain(2);
+  expect(centres).toContain(4);
+  expect(transitions().every((c) => (c.props.transition as { kind: string }).kind === "flash")).toBe(true);
+  await ui.core.undo(ui.handle);
+  expect(transitions().length).toBe(1);
+
+  await run("timeline.view", { start: 0, end: 8 });
+  // Dragged where no clip takes it (the Transitions track's empty time), over the whole picture at the cut nearest the drop.
+  const piece = clips().find((c) => c.assetId === screen.assetId && ticksToSeconds(c.start) === 4)!;
+  let { box, xAt, y, h } = await timelinePlaces(piece.id);
+  const row = await timelinePlaces(transitions()[0]!.id);
+  await page.drag(await centre('[data-item="transition:zoom"]'), [box.x + xAt(4.4), box.y + row.y + row.h / 2], undefined, 20);
+  await arrived(() => transitions().length === 2);
+  const zoom = transitions().find((c) => (c.props.transition as { kind: string }).kind === "zoom")!;
+  expect(ticksToSeconds(zoom.start + zoom.duration / 2)).toBe(4);
+
+  // Dragged onto a clip, near its start: on that clip only (not its linked camera or audio), as Camtasia does,
+  // drawn as a block at that edge; clicked, it's selected in the fx tab; its inner edge dragged, it lasts longer.
+  // The recording's bottom track scrolled into view: other tests leave more tracks than fit. The timeline clamps
+  // the offset to its tracks' height a moment later, so it's measured once that has come back.
+  await run("timeline.scroll", { top: 10_000 });
+  for (let k = 0; k < 100 && ((await session()).timeline.top ?? 0) >= 10_000; k++) await Bun.sleep(20);
+  ({ box, xAt, y, h } = await timelinePlaces(piece.id));
+  await page.drag(await centre('[data-item="transition:whip"]'), [box.x + xAt(4.2), box.y + y + h / 2], undefined, 20);
+  await arrived(() => clip(piece.id).effects.some((e) => e.type === "transition-in"));
+  const fx = clip(piece.id).effects.find((e) => e.type === "transition-in")!;
+  expect(fx.params).toMatchObject({ kind: "whip", duration: 0.15 });
+  expect(clips().filter((c) => c.linkId === piece.linkId && c.id !== piece.id).every((c) => !c.effects.some((e) => e.type.startsWith("transition-")))).toBe(true);
+  expect((await session()).inspector).toBe("effects");
+  await page.until(`${timelinePixel(xAt(4.03), y + h - 6)} === "39,160,140"`);
+  await run("selection.clear");
+  await run("effect.select", { effects: [] });
+  await page.click(box.x + xAt(4.07), box.y + y + h / 2);
+  for (let k = 0; k < 100 && (await session()).effects.length !== 1; k++) await Bun.sleep(20);
+  expect((await session()).effects).toEqual([{ clip: piece.id, id: fx.id }]);
+  await page.drag([box.x + xAt(4.15), box.y + y + h / 2], [box.x + xAt(4.65), box.y + y + h / 2], undefined, 12);
+  await arrived(() => Number(clip(piece.id).effects.find((e) => e.id === fx.id)!.params.duration) > 0.5);
+  expect(Number(clip(piece.id).effects.find((e) => e.id === fx.id)!.params.duration)).toBeCloseTo(0.65, 1);
+
+  await run("timeline.scroll", { top: 0 });
+  while ((await ui.core.history(ui.handle)).undo.length > steps) await ui.core.undo(ui.handle);
+  expect(transitions().length).toBe(0);
+}, 30_000);

@@ -2,7 +2,8 @@ import { memo, useEffect, useState, type ReactNode } from "react";
 import type { Project, Session } from "@beacon/model";
 import type { Host } from "./app";
 import { pressItem } from "./drop";
-import { AI_TOOLS, annotations, audioEffects, visualEffects, type Item } from "./panel-items";
+import { AI_TOOLS, annotations, audioEffects, transitions, visualEffects, type Item } from "./panel-items";
+import { TransitionPreview } from "./transition";
 import type { Init, RecordSheet } from "./rpc";
 import { Button, Check, DeviceSelect, Icon, ItemTile, LevelMeter, RailButton, type IconName } from "./controls";
 import { HEADPHONES, useCountdown, useNarrationSpan, useRecordLevels } from "./record";
@@ -17,6 +18,7 @@ export const TOOLS: { id: string; label: string; icon: IconName }[] = [
   { id: "media", label: "Media", icon: "film-strip" },
   { id: "annotations", label: "Annotations", icon: "chat-centered-text" },
   { id: "visualEffects", label: "Visual Effects", icon: "magic-wand" },
+  { id: "transitions", label: "Transitions", icon: "intersect" },
   { id: "audioEffects", label: "Audio Effects", icon: "waveform" },
   { id: "narration", label: "Narration", icon: "microphone" },
   { id: "ai", label: "AI", icon: "sparkle" },
@@ -58,7 +60,7 @@ export const ToolPanel = memo(function ToolPanel({
   if (tool === "ai") return <AiPanel host={host} />;
   if (tool === "narration") return <NarrationPanel host={host} />;
   const effects = visualEffects(init);
-  const items: Record<string, Item[]> = { annotations: annotations(init), visualEffects: effects, audioEffects: audioEffects(init) };
+  const items: Record<string, Item[]> = { annotations: annotations(init), visualEffects: effects, transitions: transitions(init), audioEffects: audioEffects(init) };
   if (items[tool]) return <ItemsPanel key={tool} title={label} items={items[tool]} host={host} />;
   return (
     <Panel title={label}>
@@ -73,26 +75,29 @@ export const ToolPanel = memo(function ToolPanel({
  */
 function ItemsPanel({ title, items, host }: { title: string; items: Item[]; host: Host }) {
   const [selected, setSelected] = useState<string>();
+  const cut = items.some((it) => it.command === "edit.addTransition");
+  const hint = cut ? "Drag onto a clip's edge, or double-click for the whole picture at the nearest cut" : "Drag onto a clip, or double-click";
   const use = (it: Item, command: string, args: unknown) => {
     host.run(command, args);
     host.itemUsed(it.item);
   };
   return (
     <Panel title={title}>
-      <div className="mb-3 text-center text-label text-text-faint">Drag onto a clip, or double-click</div>
+      <div className="mb-3 text-center text-label text-text-faint">{hint}</div>
       <div className="grid grid-cols-2 gap-2">
         {items.map((it) => (
           <ItemTile
             key={it.item}
-            art={it.art}
-            title={`${it.title}. Drag onto a clip, or double-click`}
+            art={cut ? undefined : it.art}
+            picture={cut ? <TransitionPreview kind={it.art!} /> : undefined}
+            title={`${it.title}. ${hint}`}
             data-item={it.item}
             selected={selected === it.item}
             onPointerDown={(e) => pressItem(e, it, (command, args) => use(it, command, args), { click: () => setSelected(it.item) })}
             onDoubleClick={() => use(it, it.command, it.args)}
             onContextMenu={(e) => {
               e.preventDefault();
-              host.tileMenu({ item: it.item, add: it.command === "edit.addAnnotation" ? "Add at Playhead" : "Add to Selected Media", command: it.command, args: it.args });
+              host.tileMenu({ item: it.item, add: it.command === "edit.addAnnotation" ? "Add at Playhead" : cut ? "Add at Nearest Cut" : "Add to Selected Media", command: it.command, args: it.args });
             }}
           >
             {it.label}

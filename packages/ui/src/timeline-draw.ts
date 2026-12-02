@@ -20,7 +20,7 @@ import {
   commentLabel,
   type SectionColor,
 } from "@beacon/model";
-import { clipLabel as featureLabel } from "@beacon/features/ui";
+import { clipLabel as featureLabel, transitionEdge } from "@beacon/features/ui";
 import type { PanelItem } from "./drop";
 import { drawIcon, type IconName } from "./controls";
 import { clipBox, cornerButtons, maxTop, rowTop, shownSpan, drawArrow, drawFxBadge, headerIcons, shownName, HEIGHT_SLIDER, PIN_H, PIN_W, RANGE_TAB, RULER, BAND, COMMENTS_TOP, LANE, TRACKS_TOP, volumeY } from "./timeline-layout";
@@ -39,6 +39,7 @@ export type Drag =
   | { kind: "height" }
   | { kind: "track"; track: string; from: number; to: number }
   | { kind: "anim"; clip: string; anim: string; part: "start" | "end" | "body"; x0: number; a: number; b: number; key: string }
+  | { kind: "transition"; clip: string; effect: string; edge: "start" | "end"; x0: number; seconds: number; max: number; key: string }
   | { kind: "volume"; clip: string; index: number | null; x0: number; y0: number; points: { time: number; value: number }[]; base: number; key: string; at?: [number, number] }
   | { kind: "range"; anchor: number }
   | { kind: "rangeEdge"; edge: "in" | "out"; other: number }
@@ -94,6 +95,46 @@ export function arrows(c: Clip): { anim: Animation; a: number; b: number }[] {
     .map((anim) => ({ anim, a: onTimeline(c, anim.end - anim.duration), b: onTimeline(c, anim.end) }));
 }
 
+/** Where on the timeline a clip's transition effect is (seconds): from its edge, as long as it lasts there. */
+export function transitionSpan(clip: Clip, fx: { type: string; params: Record<string, unknown> }): [number, number] | undefined {
+  const edge = transitionEdge(fx.type);
+  if (!edge) return undefined;
+  const [cs, ce] = [ticksToSeconds(clip.start), ticksToSeconds(clip.start + clip.duration)];
+  const len = Math.min(ce - cs, Math.max(0, Number(fx.params.duration) || 0));
+  return edge === "start" ? [cs, cs + len] : [ce - len, ce];
+}
+
+/** A clip transition's block (Camtasia's): teal across its span, a grip in the middle, outlined while selected. */
+function drawTransitionBlock(ctx: CanvasRenderingContext2D, edge: "start" | "end", xa: number, xb: number, y: number, h: number, enabled: boolean, selected: boolean) {
+  // At least 10 points wide, from its edge.
+  const wdt = Math.max(10, xb - xa);
+  const left = edge === "start" ? xa : xb - wdt;
+  ctx.save();
+  ctx.globalAlpha *= enabled ? 1 : 0.45;
+  ctx.beginPath();
+  ctx.roundRect(left + 1, y + 3, wdt - 2, h - 6, 5);
+  ctx.fillStyle = color("transition-block");
+  ctx.fill();
+  if (selected) {
+    ctx.strokeStyle = color("text-bright");
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+  if (wdt >= 14 && h >= 18) {
+    ctx.strokeStyle = color("transition-grip");
+    ctx.lineWidth = 1.5;
+    const cx = Math.round(left + wdt / 2) + 0.5;
+    const gh = Math.min(10, h / 3);
+    ctx.beginPath();
+    for (const dx of [-3, 0, 3]) {
+      ctx.moveTo(cx + dx, y + h / 2 - gh / 2);
+      ctx.lineTo(cx + dx, y + h / 2 + gh / 2);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 /** How long a clip's fx badge flashes after an effect is added to it. */
 const FLASH_MS = 1600;
 
@@ -124,7 +165,7 @@ function fit(ctx: CanvasRenderingContext2D, text: string, max: number): string {
 
 /** Clips are coloured by kind; selection adds an accent border, and brightens audio. */
 const CLIP = { text: () => color("text-bright"), wave: () => color("wave"), badge: () => color("clip-badge") };
-const KIND: Record<string, string> = { broll: "clip-screen", screen: "clip-screen", video: "clip-screen", image: "clip-screen", still: "clip-screen", audio: "clip-audio", callout: "clip-annotation", region: "clip-annotation", caption: "clip-annotation" };
+const KIND: Record<string, string> = { broll: "clip-screen", screen: "clip-screen", video: "clip-screen", image: "clip-screen", still: "clip-screen", audio: "clip-audio", callout: "clip-annotation", region: "clip-annotation", caption: "clip-annotation", transition: "clip-transition" };
 
 /**
  * A clip's colour token: a recording's camera blue, other visual media (screen recordings, imported video
@@ -227,11 +268,12 @@ export interface TimelineDrawing {
   redraw: () => void;
   dropHit: (clientX: number, clientY: number, item: PanelItem) => { clip: Clip; row: number; time: number } | undefined;
   mediaHit: (clientX: number, clientY: number, seconds: number) => { row?: number; track?: string; time: number; bad: boolean } | undefined;
+  cutHit: (clientX: number, clientY: number) => { time: number } | undefined;
 }
 
 /** Draws the timeline: everything but the playhead into a cached layer, redrawn only when what it shows changes. */
 export function drawTimeline(t: TimelineDrawing) {
-  const { canvas, latest, size, staticLayer, dragState, settling, snapLine, pickedDiamond, loaded, flashes, HEADER, nested, clipTypes, label, dropHit, mediaHit } = t;
+  const { canvas, latest, size, staticLayer, dragState, settling, snapLine, pickedDiamond, loaded, flashes, HEADER, nested, clipTypes, label, dropHit, mediaHit, cutHit } = t;
   const drawRef = { current: t.redraw };
     const c = canvas.current;
     if (!c) return;
@@ -499,11 +541,18 @@ export function drawTimeline(t: TimelineDrawing) {
           const on = session.animation?.clip === clip.id && session.animation.id === anim.id;
           drawArrow(ctx, x(a), x(b), y + ch / 2, ch, on, on && pickedDiamond.current?.anim === anim.id ? pickedDiamond.current.part : undefined);
         }
-        // Effects are edited in the properties panel; the timeline marks the clip with Photoshop's "fx".
-        if (clip.effects.length) {
+        for (const fx of clip.effects) {
+          const span = transitionSpan(clip, fx);
+          if (!span) continue;
+          const at = (t: number) => x(trim || shifted ? t : stretched(t, cs, ce, sa, sb));
+          drawTransitionBlock(ctx, transitionEdge(fx.type)!, at(span[0]), at(span[1]), y, ch, fx.enabled, session.effects.some((e) => e.clip === clip.id && e.id === fx.id));
+        }
+        // Effects are edited in the properties panel; the timeline marks the clip with Photoshop's "fx" (a transition shows as its block).
+        const marked = clip.effects.filter((fx) => !transitionEdge(fx.type));
+        if (marked.length) {
           const age = flashes.current.get(clip.id);
           const pulse = age === undefined ? undefined : 0.55 + 0.45 * Math.abs(Math.sin(((now - age) / 400) * Math.PI));
-          drawFxBadge(ctx, Math.min(x(right), w) - 6, y + 4, clip.effects.some((fx) => fx.enabled), pulse);
+          drawFxBadge(ctx, Math.min(x(right), w) - 6, y + 4, marked.some((fx) => fx.enabled), pulse);
         }
         ctx.restore();
       }
@@ -511,7 +560,17 @@ export function drawTimeline(t: TimelineDrawing) {
     // A panel item dragged over a clip that takes it: the clip is outlined (and where an animation would go).
     const over = latest.current.dragging;
     const drop = over && dropHit(over.x, over.y, over.item);
-    if (over && drop) {
+    if (over?.item.cut && drop) {
+      // A transition dropped on a clip: a block at the edge it would go on, half the kind's length (as added).
+      const { y, h: ch } = clipBox(drop.row, TRACK, TOP);
+      const [cs, ce] = [ticksToSeconds(drop.clip.start), ticksToSeconds(drop.clip.start + drop.clip.duration)];
+      const len = Math.min(ce - cs, over.item.cut.seconds / 2);
+      const edge = drop.time < (cs + ce) / 2 ? "start" : "end";
+      const [a, b] = edge === "start" ? [cs, cs + len] : [ce - len, ce];
+      ctx.globalAlpha = 0.75;
+      drawTransitionBlock(ctx, edge, x(a), x(b), y, ch, true, true);
+      ctx.globalAlpha = 1;
+    } else if (over && drop) {
       const y = rowTop(drop.row, TRACK, TOP) + 3;
       const [cs, ce] = [ticksToSeconds(drop.clip.start), ticksToSeconds(drop.clip.start + drop.clip.duration)];
       ctx.beginPath();
@@ -597,6 +656,16 @@ export function drawTimeline(t: TimelineDrawing) {
       ctx.beginPath();
       ctx.moveTo(Math.round(x(snapLine.current)) + 0.5, RULER);
       ctx.lineTo(Math.round(x(snapLine.current)) + 0.5, h);
+      ctx.stroke();
+    }
+    const cut = over?.item.cut && !drop && cutHit(over.x, over.y);
+    if (cut) {
+      // The cut a transition will go on, across every track.
+      ctx.strokeStyle = SELECTED();
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(Math.round(x(cut.time)) + 0.5, RULER);
+      ctx.lineTo(Math.round(x(cut.time)) + 0.5, h);
       ctx.stroke();
     }
     const media = over?.item.media && mediaHit(over.x, over.y, over.item.media.seconds);

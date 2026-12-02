@@ -6,6 +6,7 @@ import { cursor } from "./cursor";
 import { groups } from "./groups";
 import { labels } from "./labels";
 import { regions } from "./regions";
+import { transitions } from "./transitions";
 import { crtMonitor } from "./crt-monitor";
 import { dropShadow } from "./drop-shadow";
 import { deviceFrame } from "./device-frame";
@@ -53,13 +54,14 @@ export * from "./broll";
 export * from "./angles";
 export { styleFromFile, type CustomStyle } from "./text-file";
 export * from "./motion";
+export * from "./transitions";
 
 /**
  * Every feature, in evaluation order: clip content and cursor are drawn in
  * content space, `transform` maps them to the canvas, then effects.
  * Editing-only features come last.
  */
-export const FEATURES: Feature[] = [media, callouts, captions, regions, groups, stitching, cursor, removeBackground, transform, lut, filmLook, roundCorners, border, crtMonitor, dropShadow, motionBlur, deviceFrame, timeline, volume, noise, polish, auphonic, music, zoom, transcript, broll, angles, motion, toggles, labels, safeAreas];
+export const FEATURES: Feature[] = [media, callouts, captions, regions, transitions, groups, stitching, cursor, removeBackground, transform, lut, filmLook, roundCorners, border, crtMonitor, dropShadow, motionBlur, deviceFrame, timeline, volume, noise, polish, auphonic, music, zoom, transcript, broll, angles, motion, toggles, labels, safeAreas];
 
 export function createRegistry(): FeatureRegistry {
   return new FeatureRegistry(FEATURES);

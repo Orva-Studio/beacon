@@ -4026,6 +4026,25 @@ range), `transition_set`, `transition_remove`, and `project_describe` lists them
 (direction, strength, colour). Gate: each type rendered across a real cut in a Short and a long recording, looked
 at frame by frame; preview playback holds its frame rate through a transition; export matches the preview.
 
+**Built (2026-12-02, `feat/text-outline`).** Changed from the above while building:
+- A transition is a **clip** (type `transition`, `transition` props: kind, strength, direction, colour) on a
+  **Transitions** track (made on top, under the captions), drawing a full-canvas backdrop pass over everything under
+  its track, rather than a new timeline item: ripple edits, ⌫, edge drags, undo, copy and the clip's tab came free,
+  and no schema bump. It is centred on its cut, a whole number of frames each side.
+- Seven: Zoom, Whip, Flash, Shake, Glitch, **Blur** (added), Dip. **Crossfade waits for 16b**: it needs both sides
+  of the cut at once, and a held frame looked wrong for anything but a still.
+- Agents: `edit.addTransition` (kind, time, duration: the nearest cut) and `edit.transitionToAll` through
+  `transaction`; `clip.set` / `clip.remove` for the rest. Tile previews are CSS (two shots, the transition on
+  hover), not generated art.
+- **On a clip, as Camtasia does** (the user, 2026-12-02, after seeing the first version): a tile dragged onto a
+  clip goes on that clip's edge nearest the drop, on its picture only and not its linked clips: hidden effects
+  `transition-in` / `transition-out` (kind, duration from the edge, strength, direction, colour), drawn as a teal
+  block with a grip inside the clip's start or end, clicked to select it (its fx section), its inner edge dragged
+  for its length; it stays on its edge when the clip is trimmed. A double-click (or a drop on no clip) is the
+  whole-picture one at the nearest cut. `edit.addTransition` takes `clip` for this.
+- Left: Apply to All for clip transitions (every clip edge at a shared cut?), the gate's Short and preview frame rate
+  checks, by hand.
+
 
 ### Phase 17 — Themes (the user, 2026-12-02; after Phase 16)
 
