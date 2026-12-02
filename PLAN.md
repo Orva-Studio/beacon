@@ -4046,8 +4046,9 @@ at frame by frame; preview playback holds its frame rate through a transition; e
   the start of the one after, the same kind and length, drawn as one block across the cut; clicking selects both,
   dragging either's inner edge sizes both, the fx section sets and removes both. The pair isn't stored: it is the
   opposite edges' transitions on two clips that meet.
-- Left: Apply to All for clip transitions (every clip edge at a shared cut?), the gate's Short and preview frame rate
-  checks, by hand.
+- **Phase 16's first part is done** (the user, 2026-12-02: "perfect"). Left of its gate: each kind in a Short and a
+  long recording, the preview's frame rate through a transition, export matching the preview, by hand. Open: Apply
+  to All for clip transitions (every clip edge at a shared cut?).
 
 
 ### Phase 17 — Themes (the user, 2026-12-02; after Phase 16)

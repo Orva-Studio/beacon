@@ -7,6 +7,12 @@ feature lands and when it is checked.
 
 ## Text outline and line spacing; motion graphics edit view; AI working marks; transitions; export header (`feat/text-outline`)
 
+### Checked by hand
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **Clip transitions at a cut**: a tile dragged onto a clip's edge at a cut puts a block either side (an Out before, an In after), both selected, dragging one sizes both | 2026-12-02 | 4764fc0 | the user, in the app ("these are perfect") |
+
 ### Checked headless only
 
 | What | Date | Commit | How |
@@ -29,7 +35,7 @@ feature lands and when it is checked.
 - In the app: right-click a clip, "Comment on Clip (⌥M)"; ⌥M with clips selected
 - In the app: the agent toast's animated mark and shimmer while Claude Code works, and the mark while a motion graphic is Made
 - In the app: each transition at a cut in a Short and a long recording, playing in the preview (does it hold its frame rate?) and exported
-- In the app: the Transitions panel's hover previews; a tile dragged onto a clip's edge at a cut (a block either side, both selected, dragging one sizes both, removing in the fx tab removes both) and double-clicked (whole picture); Apply to All after Remove Silences
+- In the app: the Transitions panel's hover previews; removing a clip transition in the fx tab removes both halves; a tile double-clicked (whole picture); Apply to All after Remove Silences
 - In the app: ⌘E with a selection: the Whole Video / Selection choice at the top
 - In the app: the start screen with more than four recent projects, scrolled
 
