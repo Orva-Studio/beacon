@@ -3892,7 +3892,7 @@ At every gate: review `docs/shared-candidates.md` and decide what moves to
 ### After Phase 15 (the user, 2026-11-06)
 
 Beacon is feature-complete for the user: no Phase 16 (Films, narrated videos made from a brief, was proposed
-2026-10-26 and is dropped). Next it goes to beta testers; what follows is their feedback, small bug fixes and
+2026-10-26 and is dropped; Phase 16 is now Transitions, from 2026-12-02). Next it goes to beta testers; what follows is their feedback, small bug fixes and
 performance work, and keeping the repo tidy.
 
 **Bug still open: the second project shows no thumbnails or waveforms (the user, 2026-11-11, v0.18.0).** With two
@@ -3966,6 +3966,86 @@ much. Every string a user sees is cut to one short sentence: what it does and th
 offline or online, what Off means); how it works is dropped, not moved to a tooltip (the user chose "Lean" over
 Camtasia-style tooltips-only and over a light trim). Text only agents read (command and setting descriptions over
 MCP) is left as it is.
+
+### Phase 16 — Transitions (the user, 2026-12-02; first, then Phase 17's themes)
+
+A customer asked for themes with effects and transitions for short videos, as OrionEdits sells them (nine reel
+"skills", each the cut, type, motion graphics, sound and camera moves of one look). Beacon has every layer of that
+but transitions, so they come first; themes follow in Phase 17.
+
+**What other editors do (research 2026-12-02).**
+- **CapCut**: a Transitions tab above the media; a preset is dragged onto the cut between two clips (on mobile, the
+  white square at the cut); a duration slider; Apply to All. Built in: Fade, Dissolve, Slide, Zoom, Glitch, Blur,
+  then trending ones (Whip Pan, Lens Wipe, Cut Out, speed-ramp "velocity", beat-synced). Short clips limit the
+  duration: it uses the frames each side has.
+- **Premiere, Resolve, Final Cut**: transitions sit on the edit point (centred, or starting or ending on the cut)
+  and need **handles**, media past each clip's out and in points; without them the transition is shortened or
+  frames are frozen. One default transition with a key (Premiere's ⌘D) and apply to the selected edits at once.
+- **After Effects / Reels editors**: built by hand with Transform, Motion Tile, displacement and adjustment layers.
+  The five that short-form editors use most: **zoom in/out with motion blur, whip pan, glitch (RGB split, blocks,
+  2–6 frames), impact shake, and a 1–2 frame white flash**, often together; light leaks and film burns as overlays.
+  The editors' own advice: a plain cut is most edits; transitions are an accent.
+- **Camtasia** (Phase 15's export, and Beacon's users came from it): transitions are dropped on a clip's start, end
+  or both, also on text and annotations; the duration is dragged on the timeline; Fade for smooth changes, Slide,
+  Card Flip, Cube Rotate, Gradient Wipe, Glitch "sparingly".
+- **GL Transitions** (gl-transitions.com): 193 open transition shaders (MIT, two BSD), one spec (`getFromColor`,
+  `getToColor`, `progress`, params), already translated to WGSL with a Rust crate: a source of two-input shaders
+  for later, credited.
+
+**How it fits Beacon.** Beacon's cuts are usually across every track at once (a recording's screen, camera and
+audio, cut by Remove Silences or ripple deletes), not one clip meeting another on one track. So:
+1. **Cut transitions, first.** A transition at a cut on the timeline acts on the **whole frame**: everything
+   composited before the cut, then everything after it. Most short-form ones need no handles, because they are an
+   "out" half then an "in" half: **Zoom** (punch in to the cut, land zoomed and settle), **Whip** (four
+   directions, directional motion blur), **Flash** (white, or exposure), **Shake** (impact, rotation and blur),
+   **Glitch** (RGB split, blocks, scan lines), **Blur** (lens blur through), **Dip** (to black or white). The
+   renderer already has what these need: the scene is wrapped in a `Group` layer over the transition's span, with
+   its transform, `motion` samples for blur, opacity, solids and runtime WGSL passes. **Crossfade** needs both sides
+   at once: at first the outgoing frame is held under the incoming one (fine up to about half a second), real
+   handles come with clip transitions.
+2. **Clip transitions, later (16b).** Between two clips on one track and on a clip's start or end (Camtasia's
+   model, and for Phase 15), with handles: Crossfade, Slide, Push, Wipe, then GL Transitions. The renderer gets a
+   two-input pass: both sides drawn to textures, one shader mixing them.
+
+**Model.** A cut transition is a timeline item at a time, like comments: `{ id, at, type, duration, params }`,
+snapped to a cut, moved by ripple edits like everything after it, removed if its cut goes (schema bump, migration
+test). Centred on the cut by default. Optional whoosh/impact sound: Phase 17's themes put one on; v1 leaves it to
+the user.
+
+**UI.** Its own **Transitions** panel in the left sidebar, not inside Visual Effects: every editor keeps them apart,
+they're dropped on a cut rather than a clip, and each tile needs a moving preview. Dragging over the timeline
+highlights the nearest cut; a transition shows as a chip across the cut, its edges dragged for the duration,
+selected to set its type, duration and options in the properties panel, ⌫ to delete. Added the way effects are
+(dragged from its panel, or from the command palette), with no key for a default transition (the user,
+2026-12-02); an **Apply to All** button puts the selected one on every cut. Agents: `transition_add` (at a time, or every cut in a
+range), `transition_set`, `transition_remove`, and `project_describe` lists them.
+
+**First version: a handful.** Zoom, Whip, Flash, Shake, Glitch, Dip, Crossfade (held frame). Each with a duration
+(0.2–1 s, defaults about 0.3 s for short-form ones, 0.5 s for Dip and Crossfade) and one or two options
+(direction, strength, colour). Gate: each type rendered across a real cut in a Short and a long recording, looked
+at frame by frame; preview playback holds its frame rate through a transition; export matches the preview.
+
+**Question for the user.** Whether Apply to All includes every track's cuts or only where all tracks cut together.
+
+### Phase 17 — Themes (the user, 2026-12-02; after Phase 16)
+
+A theme is a finished look for a short, applied in one go and swapped later, kept editable on the timeline (what
+OrionEdits can't do: it hands back an MP4). Its parts, most built already:
+- **The Theme object.** One bundle: caption preset, motion graphics Look and Skill, colour (Film Look or a LUT),
+  transitions (Phase 16) and where they go, sound-effect set and music mood, zoom and shake rules, and the
+  "behind you" word style. `theme.apply` sets each feature's defaults and restyles what's there; another theme
+  restyles again; a gallery with before/after previews. Built-in themes are Beacon's own designs, not copies of
+  anyone's. Each also ships as an agent skill, so "make this a <theme> short" works from Claude Code.
+- **Behind Me.** A toggle on a text or motion graphics clip: Beacon adds the person cut-out (Remove Background's
+  matte) of the camera under it as a layer above, so the words sit behind the speaker's head. First check the
+  matte's quality and speed on phone footage.
+- **Camera shake.** An animation preset (and a theme rule): shakes on cuts and impacts, as Film Look already does
+  inside its look.
+- **Generators.** What makes a theme automatic: one keyword per phrase chosen by the AI and set big behind the
+  speaker ("billboard" words), and full-frame animated background scenes from motion graphics for the cut-out
+  person to stand in front of.
+- **Later.** Saving and sharing your own themes (a file to import), and learning a creator's style from their
+  reels (cut rate, caption style, colour, music) into a theme.
 
 ## 14. Risks
 
