@@ -4051,6 +4051,18 @@ at frame by frame; preview playback holds its frame rate through a transition; e
   to All for clip transitions (every clip edge at a shared cut?).
 
 
+**16b decided (the user, 2026-12-02, after v0.24.0).** Crossfade, Slide, Push and Wipe first, GL Transitions later:
+- **Centred on the cut, from media past it**: the clip before plays on past its out point and the one after starts
+  before its in point (after Remove Silences, the pause that was cut); where the file runs out its edge frame is
+  held. Nothing on the timeline moves.
+- **Both ways, like the seven**: dragged onto a clip, between it and the clip across its cut on that track;
+  double-clicked or Apply to All, the whole picture before the cut into the whole picture after it.
+- **Audio stays a hard cut**: only the picture blends.
+- **Apply to All for clip transitions**: the same pair on every other cut between two clips on that track, one
+  undo step.
+- Built without a two-input pass: the other side is evaluated at the same time (`evalClip` past a clip's edge) and
+  drawn over with opacity, an offset or a crop; the two-input pass comes with GL Transitions.
+
 ### Phase 17 — Themes (the user, 2026-12-02; after Phase 16)
 
 A theme is a finished look for a short, applied in one go and swapped later, kept editable on the timeline (what

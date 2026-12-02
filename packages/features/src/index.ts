@@ -61,7 +61,7 @@ export * from "./transitions";
  * content space, `transform` maps them to the canvas, then effects.
  * Editing-only features come last.
  */
-export const FEATURES: Feature[] = [media, callouts, captions, regions, transitions, groups, stitching, cursor, removeBackground, transform, lut, filmLook, roundCorners, border, crtMonitor, dropShadow, motionBlur, deviceFrame, timeline, volume, noise, polish, auphonic, music, zoom, transcript, broll, angles, motion, toggles, labels, safeAreas];
+export const FEATURES: Feature[] = [media, callouts, captions, regions, groups, stitching, cursor, removeBackground, transform, lut, filmLook, roundCorners, border, crtMonitor, dropShadow, motionBlur, deviceFrame, transitions, timeline, volume, noise, polish, auphonic, music, zoom, transcript, broll, angles, motion, toggles, labels, safeAreas];
 
 export function createRegistry(): FeatureRegistry {
   return new FeatureRegistry(FEATURES);

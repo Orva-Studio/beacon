@@ -10,10 +10,10 @@ import { LocalCore } from "../src";
 const dir = mkdtempSync(join(tmpdir(), "beacon-transitions-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-async function solid(name: string, rgb: [number, number, number]): Promise<string> {
+async function solid(name: string, rgb: [number, number, number], [w, h] = [320, 180]): Promise<string> {
   const path = join(dir, `${name}.png`);
-  const px = new Uint8Array(320 * 180 * 3).map((_, i) => rgb[i % 3]!);
-  const p = Bun.spawn([tool("ffmpeg"), "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "320x180", "-i", "-", "-frames:v", "1", path], { stdin: px });
+  const px = new Uint8Array(w * h * 3).map((_, i) => rgb[i % 3]!);
+  const p = Bun.spawn([tool("ffmpeg"), "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", `${w}x${h}`, "-i", "-", "-frames:v", "1", path], { stdin: px });
   expect(await p.exited).toBe(0);
   return path;
 }
@@ -153,5 +153,70 @@ test("a transition on a clip's edge: at a cut, out of the clip before and into t
   await core.run(h, "edit.addTransition", { kind: "zoom", clip: ra, time: 1.4 });
   expect(clip(ra).effects).toMatchObject([{ type: "transition-out", params: { kind: "zoom", duration: 0.4 } }]);
   expect(clip(bb).effects).toMatchObject([{ type: "transition-in", params: { kind: "flash" } }]);
+  await core.close(h);
+}, 120_000);
+
+test("two-sided transitions show both clips at once, from media past the cut: Crossfade mixes them, Slide, Push and Wipe split the frame; on a clip, over the whole picture, alone, and Apply to All on a track", async () => {
+  const core = new LocalCore({ cacheDir: join(dir, "cache-two") });
+  const h = await core.create({ path: join(dir, "two.beproj") });
+  const [red, blue] = [await solid("red3", [255, 0, 0], [1920, 1080]), await solid("blue3", [0, 0, 255], [1920, 1080])];
+  const a = await core.import(h, [red, blue, red]);
+  const all = () => core.doc(h).tracks.flatMap((t) => t.clips);
+  await core.run(h, "clip.remove", { clips: all().filter((c) => c.assetId).map((c) => c.id) });
+  const track = (await core.run(h, "track.add", { name: "Main", index: 0 })).results[0];
+  const ids: string[] = [];
+  // Red 0–2 s, blue 2–4 s, red 4–6 s: cuts at 2 s and 4 s.
+  for (const [i, asset] of (a.assets as string[]).entries()) ids.push((await core.run(h, "clip.add", { track, type: "image", assetId: asset, start: i * 2, duration: 2 })).results[0] as string);
+  const [r1, b1, r2] = ids as [string, string, string];
+  const clip = (id: string) => all().find((c) => c.id === id)!;
+
+  const { width, height, fps } = core.doc(h).settings;
+  let n = 0;
+  /** The pixels a quarter and three quarters across the middle row. */
+  const at = async (sec: number) => {
+    const name = `two${n++}`;
+    const f = Math.round((sec * fps.num) / fps.den);
+    await renderProject(core.doc(h), core.registry, { output: { kind: "png", dir: join(dir, name) }, frames: [f], cacheDir: core.cacheDir });
+    const px = await rgba(join(dir, name, `f${String(f).padStart(6, "0")}.png`));
+    const get = (x: number) => [...px.subarray(((height / 2) * width + x) * 4, ((height / 2) * width + x) * 4 + 3)];
+    return { left: get(Math.round(width / 4)), right: get(Math.round((width * 3) / 4)) };
+  };
+  const near = (got: number[], want: number[], by = 16) => expect(got.every((v, i) => Math.abs(v - want[i]!) <= by), `${got} ≈ ${want}`).toBe(true);
+  const [RED, BLUE, PURPLE] = [[255, 0, 0], [0, 0, 255], [128, 0, 128]];
+
+  // Crossfade on the red clip's end: half each side of the cut, an even mix at the cut, whole clips outside it.
+  await core.run(h, "edit.addTransition", { kind: "crossfade", clip: r1, time: 1.9 });
+  expect(clip(r1).effects).toMatchObject([{ type: "transition-out", params: { kind: "crossfade", duration: 0.25 } }]);
+  expect(clip(b1).effects).toMatchObject([{ type: "transition-in", params: { kind: "crossfade", duration: 0.25 } }]);
+  near((await at(2)).left, PURPLE, 24);
+  near((await at(1.5)).left, RED);
+  near((await at(2.5)).left, BLUE);
+
+  // Slide, Push and Wipe to the left at the cut: the next shot in the right half, the last in the left.
+  for (const kind of ["slide", "push", "wipe"]) {
+    await core.run(h, "edit.addTransition", { kind, clip: r1, time: 1.9 });
+    const { left, right } = await at(2);
+    near(left, RED, 24);
+    near(right, BLUE, 24);
+  }
+
+  // Apply to All from the clip's transition: the same pair at 4 s, one undo step.
+  const out = clip(r1).effects[0]!;
+  await core.run(h, "edit.transitionToAll", { clip: r1, effect: out.id });
+  expect(clip(b1).effects.map((e) => e.type).sort()).toEqual(["transition-in", "transition-out"]);
+  expect(clip(r2).effects).toMatchObject([{ type: "transition-in", params: { kind: "wipe" } }]);
+  await core.undo(h);
+  expect(clip(r2).effects).toEqual([]);
+
+  // Alone (no clip across the edge): the last red clip fades to nothing over its own length.
+  await core.run(h, "edit.addTransition", { kind: "crossfade", clip: r2, time: 5.9, duration: 1 });
+  near((await at(5.5)).left, [128, 0, 0], 24);
+
+  // Over the whole picture: everything before the cut mixed with everything after it.
+  for (const c of [r1, b1, r2]) for (const fx of clip(c).effects) await core.run(h, "effect.remove", { clip: c, effect: fx.id });
+  await core.run(h, "edit.addTransition", { kind: "crossfade", time: 4 });
+  expect(all().filter((c) => c.type === "transition")).toHaveLength(1);
+  near((await at(4)).left, PURPLE, 24);
+  near((await at(3)).left, BLUE);
   await core.close(h);
 }, 120_000);
