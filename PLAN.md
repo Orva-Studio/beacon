@@ -3895,7 +3895,7 @@ Beacon is feature-complete for the user: no Phase 16 (Films, narrated videos mad
 2026-10-26 and is dropped; Phase 16 is now Transitions, from 2026-12-02). Next it goes to beta testers; what follows is their feedback, small bug fixes and
 performance work, and keeping the repo tidy.
 
-**Bug still open: the second project shows no thumbnails or waveforms (the user, 2026-11-11, v0.18.0).** With two
+**Fixed (the user checked it 2026-12-03, v0.24.0): the second project shows no thumbnails or waveforms (the user, 2026-11-11, v0.18.0).** Both windows now show their pictures; no commit names the fix (each window's media is sent to its own project). With two
 projects open (one window each), the one opened first has its Media Bin thumbnails and timeline waveforms; the one
 opened second has neither: every Media Bin tile is the blank video icon, and the clips have no waveform. The user's
 screenshot: `claude-leak` (first, fine) beside `openai-meta` (second, all blank, though its preview plays). 99cb25d
@@ -4188,6 +4188,23 @@ valid project; the rules can't drift from the app's.
   may watch the one it asked to quit. To find out: quit the installed app with the same Apple Event and
   watch which process goes when. Whatever the cause, Beacon can offer its own Relaunch once a switch turns
   on (it reads the permissions without prompting), so nobody depends on macOS's button.
+
+**Beta readiness (the user, 2026-12-02: "I want more people to try it"; Themes on hold).** Decided:
+- **Relaunch after Screen Recording is turned on**: Beacon notices the switch and offers a Relaunch button (open
+  projects saved and reopened), never relaunching by itself. The drag-into-the-list panel above waits until a tester
+  gets stuck there.
+- **Help › Send Feedback…**: a message to Better Stack, beside the error reports (sent even with error reports off,
+  as the tester chose to), with the diagnostics report (on, what's sent can be seen), an optional reply email, and an
+  optional screenshot of the window (off: it can show their footage). The screenshot was removed 2026-12-03 (the user):
+  Better Stack drops Sentry attachments; it can come back with Beacon's own storage (Beacon Cloud).
+- No fresh-Mac checklist for now.
+
+### Beacon's user docs bundled into the MCP server (the user, 2026-12-03; when an agent without web access needs them)
+
+The server's instructions point agents at https://beaconedit.com/llms.txt for questions about using Beacon (added
+2026-12-03, `feat/beta-ready`). Agents that can't fetch web pages don't get them: bundle the site's Markdown docs as
+resources (`beacon://docs/help/<page>`), copied from `beacon-site` at build time so they match the app's version and
+work offline. Not before an agent is seen failing for want of them.
 
 ### Relight the camera after the take (the user, 2026-11-04; a future feature)
 The camera's light changed after recording: a key moved to the side, warmer or

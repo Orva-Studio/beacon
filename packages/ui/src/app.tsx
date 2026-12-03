@@ -34,12 +34,13 @@ import { goTo } from "./review";
 import { RetakeReviewPanel, retakeMarks, retakeReviewOf, useRetakes } from "./remove-retakes";
 import { SafeAreaPicker, useSafeAreas } from "./safe-areas";
 import { ProjectSettingsUi } from "./project-settings";
+import { FeedbackUi, type FeedbackHost } from "./feedback";
 import { useCaptionsPending } from "./captions";
 import { SettingsUi, type SettingsHost } from "./settings";
 import { StartScreen, type StartHost } from "./start-screen";
 import { Button, EyedropperContext, Icon, isFormField, isTextField, isTyping, NativeView, Select, Timecode, Toasts, type Eyedropper, type IconName, type NativeTag } from "./controls";
 
-export interface Host extends ActionHost, ExportHost, RecordHost, SettingsHost, ProjectHost, PreviewHost, ResourceHost, StartHost {
+export interface Host extends ActionHost, ExportHost, RecordHost, SettingsHost, ProjectHost, PreviewHost, ResourceHost, StartHost, FeedbackHost {
   /** `label` names the undo step ("Move Media"). */
   run(command: string, args?: unknown, label?: string, coalesce?: string): void;
   /** A read-only query of the open project (`callout.textLayout`, `callout.fonts`…), as agents run them. */
@@ -318,6 +319,7 @@ export function App({ host }: { host: Host }) {
         </Toasts>
         <SettingsUi host={host} />
         <ProjectSettingsUi host={host} />
+        <FeedbackUi host={host} />
         <StartScreen host={host} />
         <NewProjectUi host={host} />
         <SaveAsUi host={host} />

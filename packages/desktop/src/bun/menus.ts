@@ -236,7 +236,7 @@ export function createMenus(app: MenusApp) {
           { role: "bringAllToFront" },
         ],
       },
-      { label: "Help", submenu: [item("app.diagnostics")] },
+      { label: "Help", submenu: [item("app.feedback", { label: "Send Feedback…" }), item("app.diagnostics")] },
     ]);
   }
 

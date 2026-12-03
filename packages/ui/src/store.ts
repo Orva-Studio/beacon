@@ -81,6 +81,8 @@ export interface ViewState {
   /** The Export dialog, while open. */
   exportSheet?: ExportSheet;
   recordSheet?: RecordSheet;
+  /** Help › Send Feedback… open. */
+  feedback?: boolean;
   recordedSheet?: RecordedSheet;
   /** The narration being recorded, while it is. */
   narrating?: Narrating;
@@ -124,7 +126,7 @@ export type BinSort = "name" | "added" | "created" | "dimensions" | "duration";
 export type BinKind = "all" | "video" | "audio" | "image" | "recording";
 
 /** The main dialogs (Export, Record, Settings, Project Settings, New Project, the palette) all closed. */
-const NO_DIALOG: Partial<ViewState> = { settings: undefined, projectSettings: false, exportSheet: undefined, newProject: undefined, recordSheet: undefined, palette: false };
+const NO_DIALOG: Partial<ViewState> = { feedback: false, settings: undefined, projectSettings: false, exportSheet: undefined, newProject: undefined, recordSheet: undefined, palette: false };
 
 /** One main dialog at a time: one opening (⌘E then ⌘R) takes the place of whichever was open. */
 const opening = (opens: boolean, changes: Partial<ViewState>): Partial<ViewState> => (opens ? { ...NO_DIALOG, ...changes } : changes);
@@ -264,6 +266,9 @@ export const replica = {
   },
   exportSheet(exportSheet: ExportSheet | undefined) {
     set(opening(!!exportSheet && !state.exportSheet, { exportSheet }));
+  },
+  feedback(feedback: boolean) {
+    set(opening(feedback && !state.feedback, { feedback }));
   },
   recordSheet(recordSheet: RecordSheet | undefined) {
     set(opening(!!recordSheet && !state.recordSheet, { recordSheet }));

@@ -46,6 +46,10 @@ export class Recording {
     return this.#recorder.devices();
   }
 
+  screenAllowed() {
+    return this.#recorder.screenAllowed();
+  }
+
   access(kind: "camera" | "microphone") {
     return this.#recorder.access(kind);
   }

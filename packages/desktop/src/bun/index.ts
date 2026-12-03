@@ -7,7 +7,7 @@ import type { ProjectWindow } from "./app";
 import { patchInfoPlist } from "./info-plist";
 import { checkForUpdates, checkForUpdatesSoon } from "./updates";
 import { crashReports, log, logTail, startLog } from "./log";
-import { createReporter, reportNewCrashes } from "./error-reports";
+import { createReporter, envelope, feedbackEvent, reportNewCrashes } from "./error-reports";
 
 const appVersion = await Updater.localInfo.version().catch(() => "unknown");
 startLog(appVersion);
@@ -316,6 +316,26 @@ const projects = createProjects({
 /** Where the last diagnostics report went: the folder Save Diagnostics… opens on next time (the Desktop at first). */
 const diagnosticsFolderFile = () => join(core.configDir, "diagnostics-folder");
 
+/** The diagnostics report: this Mac, Beacon's setup, the permissions, the log's tail and crashes, redacted. */
+async function diagnosticsText() {
+  const devices = await core.recorderDevices().catch(() => undefined);
+  return core.diagnostics({ app: { version: appVersion }, ...(devices ? { permissions: devices.permissions } : {}), log: logTail(), crashes: crashReports() });
+}
+
+/** Sends a tester's feedback, even with error reports off: they chose to send it. */
+async function sendFeedback({ message, email, diagnostics }: { message: string; email?: string; diagnostics: boolean }) {
+  const ctx = { version: appVersion, channel, macos, arch: process.arch, redact: (text: string) => core.redact(text) };
+  const event = feedbackEvent({ message, ...(email?.trim() ? { email: email.trim() } : {}), ...(diagnostics ? { diagnostics: await diagnosticsText() } : {}) }, ctx);
+  const { url, headers, body } = envelope(event);
+  try {
+    const r = await fetch(url, { method: "POST", headers, body, signal: AbortSignal.timeout(20_000) });
+    if (!r.ok) return { ok: false, error: `It didn't send (HTTP ${r.status}). Try again in a moment.` };
+  } catch {
+    return { ok: false, error: "It didn't send: check your internet connection and try again." };
+  }
+  return { ok: true };
+}
+
 /** Help › Save Diagnostics…: the report saved in a folder the user picks, shown in Finder, for them to look over and send. */
 async function saveDiagnostics() {
   let start = join(homedir(), "Desktop");
@@ -327,8 +347,7 @@ async function saveDiagnostics() {
   }
   const [folder] = await Utils.openFileDialog({ canChooseFiles: false, canChooseDirectory: true, allowsMultipleSelection: false, startingFolder: start });
   if (!folder) return;
-  const devices = await core.recorderDevices().catch(() => undefined);
-  const text = await core.diagnostics({ app: { version: appVersion }, ...(devices ? { permissions: devices.permissions } : {}), log: logTail(), crashes: crashReports() });
+  const text = await diagnosticsText();
   const stamp = new Date().toISOString().slice(0, 16).replace("T", " ").replace(":", ".");
   const file = join(folder, `Beacon diagnostics ${stamp}.txt`);
   writeFileSync(file, text);
@@ -346,12 +365,29 @@ function openPrivacy(kind: string) {
   Bun.spawn(["/usr/bin/open", `x-apple.systempreferences:com.apple.preference.security?${pane}`], { stdio: ["ignore", "ignore", "ignore"] });
 }
 
+/** Waits for pids $1 and $2 to end, then opens app $3 with the rest (projects); deaf to the quit's signals. */
+const RELAUNCH = `trap '' HUP TERM INT; while kill -0 "$1" 2>/dev/null || kill -0 "$2" 2>/dev/null; do sleep 0.2; done; app="$3"; shift 3; exec /usr/bin/open -a "$app" "$@"`;
+
+/**
+ * Quits and opens Beacon again with the projects that were open: Screen Recording turned on in System Settings only
+ * reaches a Beacon started after it, and macOS's own Quit & Reopen doesn't start Beacon again. A shell left behind
+ * waits for both of Beacon's processes (Electrobun's launcher and this one) to go, then opens it.
+ */
+function relaunch() {
+  if (!bundle) return status("Quit Beacon and open it again to use Screen Recording");
+  const open = [...windows].map((w) => w.current?.path).filter((p): p is string => !!p);
+  Bun.spawn(["/bin/sh", "-c", `(${RELAUNCH}) >/dev/null 2>&1 &`, "relaunch", String(process.pid), String(process.ppid), bundle, ...open], { stdio: ["ignore", "ignore", "ignore"] });
+  Utils.quit();
+}
+
 /** The app's own actions, from their menu items, the command palette or keys a window matched, in that window. */
 function appAction(id: string, w: Win | undefined = focused): void {
   if (id === "app.open") return void projects.openDialog().catch(report);
   if (id === "app.checkUpdates") return void checkForUpdates({ status, stopped: () => stopped });
   if (id === "app.diagnostics") return void saveDiagnostics().catch(report);
   if (id.startsWith("app.privacy:")) return openPrivacy(id.slice(12));
+  if (id === "app.relaunch") return relaunch();
+  if (id === "app.feedback") return void (w ?? openWindow()).message("feedback", {});
   // With every window closed (the app stays up while the recorder's are open), one comes back for it.
   const target = w ?? openWindow();
   if (id === "app.new") return void projects.newProject(target);
@@ -477,6 +513,9 @@ function openWindow(): Win {
         openRecord: ({ mode }) => openRecord(w, mode),
         startNarration: (params) => (recordFor(w), reply(() => recorder.startNarration(params))),
         stopNarration: (params) => reply(() => recorder.stopNarration(params)),
+        screenAllowed: () => core.recorderScreenAllowed().catch(() => false),
+        feedbackDiagnostics: () => diagnosticsText(),
+        sendFeedback: (params) => sendFeedback(params),
         recordAccess: async (sources) => {
           // The permissions are sent whatever happened: one source asked about may have been answered before another failed.
           const error = await askFor(core, sources).then(() => undefined, (e: unknown) => errorText(e));

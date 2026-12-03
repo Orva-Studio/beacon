@@ -418,6 +418,8 @@ export interface BeaconCore {
   checkOutput(h: ProjectHandle, path: string, opts?: { overwrite?: boolean }): Promise<void>;
   /** Permissions, displays, cameras and microphones the recorder can use. */
   recorderDevices(): Promise<RecorderDevices>;
+  /** Whether Screen Recording is allowed now, even when it was turned on after Beacon started. */
+  recorderScreenAllowed(): Promise<boolean>;
   /** Asks macOS for the camera or microphone permission; the status after. */
   recorderAccess(kind: "camera" | "microphone"): Promise<string>;
   /** The Record dialog's preview of the sources, sent to `fn` until called again; with none, it stops. Only in the app. */
