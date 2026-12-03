@@ -12,6 +12,7 @@ import { transitionLabel } from "./transitions/label";
 export { POP_TERMS, type PopKind } from "./music/pops";
 export { styleFromFile, type CustomStyle } from "./text-file";
 export { nearestCut } from "./transitions/cuts";
+export { BUILTIN as TRANSITION_RECIPES } from "./transitions/recipe";
 export { across, transitionEdge, transitionPartner } from "./transitions/label";
 
 /** A clip's label on the timeline from the feature it belongs to, when it has no media to be named after. */

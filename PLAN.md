@@ -4090,6 +4090,10 @@ Resolve template previews the user recorded (Uppbeat: "Speed Ramp Transitions", 
   locally, nothing sent. Anonymous counts (a weekly batch of which kinds were added, no ids or project details,
   to Better Stack, behind a "Share anonymous usage" setting beside error reports) come once there are enough
   testers to mean something; first used to choose what to build, then perhaps to rank by everyone's use.
+- **A saved recipe used in a project is copied into it** (the user, 2026-12-03): the project renders the same on
+  another Mac, after an update, or with the saved one changed or deleted.
+- **Agents build and change recipes; the app gives a recipe transition the usual length, strength and direction
+  controls** (the user, 2026-12-03). A visual recipe editor later, if wanted.
 - Order (the user, 2026-12-03: 16c starts before v0.25.0 is cut): then the recipe format, primitives and built-ins remade (identical
   frames), the tabs; then Speed Ramp and glitch styles; then the MCP recipe tools and Yours; GL Transitions ports
   alongside. The user can record more Uppbeat previews as references (uppbeat.io/motion-graphics/category/transitions).
