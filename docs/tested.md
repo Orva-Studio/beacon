@@ -5,6 +5,23 @@ the real app; **headless** is an agent (UI-harness flows, renders, core queries)
 window. A change to something after its check moves it back to *Not checked yet*. Update this file when a
 feature lands and when it is checked.
 
+## Two-sided transitions: Crossfade, Slide, Push, Wipe; Apply to All on a clip (`feat/crossfade`, Phase 16b)
+
+### Checked headless only
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **Crossfade, Slide, Push, Wipe** (the user, 2026-12-02): both sides of a cut at once, centred on it, from each clip's media past its edit point (the edge frame held where the file runs out); picture only, the audio a hard cut. On a clip at a cut (Out before, In after); alone, it goes to or comes from nothing; over the whole picture (double-click, a Transitions track clip), everything under it before the cut into everything after. Direction for Slide, Push and Wipe; no Strength | 2026-12-02 | this branch | core test (`transitions.test.ts`: an even mix at the cut, the next shot in the right half for Slide, Push and Wipe left, a lone fade, the whole picture); frames of a real take across a ripple-deleted cut rendered for each kind both ways and looked at by the agent |
+| **Apply to All on a clip transition**: the fx section's button puts the pair on every other cut between two clips on that track, one undo step | 2026-12-02 | this branch | core test (with undo); UI flow (`Transitions: a panel of tiles…`: the button, the cut at 2 s getting the Crossfade pair) |
+| **Transitions apply after a clip's look**: the feature now runs after the visual effects (transform, film look, shadow, device frame), so a transition sees the finished clip | 2026-12-02 | this branch | full suite |
+
+### Not checked yet
+
+- In the app: the four new tiles' hover previews
+- In the app: a Crossfade, Slide, Push and Wipe dragged onto a clip at a cut and double-clicked (whole picture), in a Short and a long recording: playing in the preview (does it hold its frame rate with both sides decoding?) and exported
+- In the app: Apply to All in a clip transition's fx section after Remove Silences
+- In the app: a clip transition at the very start or end of a recording (the edge frame held)
+
 ## Beta readiness: Relaunch after Screen Recording, Send Feedback (`feat/beta-ready`)
 
 ### Checked by hand

@@ -467,6 +467,70 @@ button:hover .tp-blur .tp-frame {
     filter: blur(6px);
   }
 }
+/* Two-sided: both shots on screen at once. */
+button:hover .tp-crossfade .tp-a,
+button:hover .tp-slide .tp-a,
+button:hover .tp-wipe .tp-a {
+  animation: none;
+}
+button:hover .tp-crossfade .tp-b {
+  animation: tp-crossfade 2.4s infinite;
+}
+@keyframes tp-crossfade {
+  0%,
+  30% {
+    opacity: 0;
+  }
+  70%,
+  100% {
+    opacity: 1;
+  }
+}
+button:hover .tp-slide .tp-b {
+  opacity: 1;
+  animation: tp-slide-in 2.4s infinite;
+}
+@keyframes tp-slide-in {
+  0%,
+  35% {
+    transform: translateX(100%);
+  }
+  65%,
+  100% {
+    transform: translateX(0);
+  }
+}
+button:hover .tp-push .tp-a {
+  animation: tp-push-out 2.4s infinite;
+}
+button:hover .tp-push .tp-b {
+  opacity: 1;
+  animation: tp-slide-in 2.4s infinite;
+}
+@keyframes tp-push-out {
+  0%,
+  35% {
+    transform: translateX(0);
+  }
+  65%,
+  100% {
+    transform: translateX(-100%);
+  }
+}
+button:hover .tp-wipe .tp-b {
+  opacity: 1;
+  animation: tp-wipe 2.4s infinite;
+}
+@keyframes tp-wipe {
+  0%,
+  30% {
+    clip-path: inset(0 0 0 100%);
+  }
+  70%,
+  100% {
+    clip-path: inset(0 0 0 0);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .tp * {
     animation: none !important;

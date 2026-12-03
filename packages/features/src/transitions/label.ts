@@ -1,6 +1,6 @@
 import { clipEnd, type Clip, type EffectInstance, type Track } from "@beacon/model";
 
-const NAMES: Record<string, string> = { zoom: "Zoom", whip: "Whip", flash: "Flash", shake: "Shake", glitch: "Glitch", blur: "Blur", dip: "Dip" };
+const NAMES: Record<string, string> = { zoom: "Zoom", whip: "Whip", flash: "Flash", shake: "Shake", glitch: "Glitch", blur: "Blur", dip: "Dip", crossfade: "Crossfade", slide: "Slide", push: "Push", wipe: "Wipe" };
 
 /** The effects that are a transition on a clip's start or end (drawn as a block at that edge on the timeline). */
 export const CLIP_TRANSITIONS = { start: "transition-in", end: "transition-out" } as const;

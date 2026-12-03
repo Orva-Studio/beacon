@@ -7068,7 +7068,7 @@ test.skipIf(skip)("Transitions: a panel of tiles previewed on hover; double-clic
   await run("playhead.set", { time: 2.2 });
   await run("panel.show", { tool: "transitions" });
   await page.until(`!!document.querySelector('[data-item="transition:dip"]')`);
-  expect(await page.evaluate<string[]>("[...document.querySelectorAll('[data-transition-preview]')].map((e) => e.dataset.transitionPreview)")).toEqual(["zoom", "whip", "flash", "shake", "glitch", "blur", "dip"]);
+  expect(await page.evaluate<string[]>("[...document.querySelectorAll('[data-transition-preview]')].map((e) => e.dataset.transitionPreview)")).toEqual(["zoom", "whip", "flash", "shake", "glitch", "blur", "dip", "crossfade", "slide", "push", "wipe"]);
   expect(await page.evaluate<boolean>(`document.body.innerText.includes(${JSON.stringify("Drag onto a clip's edge, or double-click for the whole picture at the nearest cut")})`)).toBe(true);
   await page.dblclick(...(await centre('[data-item="transition:dip"]')));
   const transitions = () => clips().filter((c) => c.type === "transition");
@@ -7132,6 +7132,16 @@ test.skipIf(skip)("Transitions: a panel of tiles previewed on hover; double-clic
   await arrived(() => Number(clip(piece.id).effects.find((e) => e.id === fx.id)!.params.duration) > 0.5);
   expect(Number(clip(piece.id).effects.find((e) => e.id === fx.id)!.params.duration)).toBeCloseTo(0.65, 1);
   expect(Number(clip(before.id).effects.find((e) => e.id === out.id)!.params.duration)).toBeCloseTo(0.65, 1);
+
+  // A Crossfade from the fx section's kind menu keeps the pair; its Apply to All puts the pair on the track's other cut
+  // (the clip at 2 s), one undo step.
+  await run("effect.set", { effects: [{ clip: piece.id, effect: fx.id }, { clip: before.id, effect: out.id }], params: { kind: "crossfade" } });
+  await page.until("!!document.querySelector('[data-effect-tune-run]')");
+  await page.click(...(await centre("[data-effect-tune-run]")));
+  const first = clips().find((c) => c.assetId === screen.assetId && c.start + c.duration === before.start)!;
+  await arrived(() => clip(first.id).effects.some((e) => e.type === "transition-out"));
+  expect(clip(first.id).effects.find((e) => e.type === "transition-out")!.params).toMatchObject({ kind: "crossfade" });
+  expect(clip(before.id).effects.find((e) => e.type === "transition-in")!.params).toMatchObject({ kind: "crossfade" });
 
   await run("timeline.scroll", { top: 0 });
   while ((await ui.core.history(ui.handle)).undo.length > steps) await ui.core.undo(ui.handle);

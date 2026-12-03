@@ -3,7 +3,21 @@ import type { TransitionProps } from "@beacon/features";
 import type { Host } from "./app";
 import { Button, ColorRow, Section, Select, Slider } from "./controls";
 
-const KIND_NAMES: Record<TransitionProps["kind"], string> = { zoom: "Zoom", whip: "Whip", flash: "Flash", shake: "Shake", glitch: "Glitch", blur: "Blur", dip: "Dip" };
+const KIND_NAMES: Record<TransitionProps["kind"], string> = {
+  zoom: "Zoom",
+  whip: "Whip",
+  flash: "Flash",
+  shake: "Shake",
+  glitch: "Glitch",
+  blur: "Blur",
+  dip: "Dip",
+  crossfade: "Crossfade",
+  slide: "Slide",
+  push: "Push",
+  wipe: "Wipe",
+};
+const DIRECTED = new Set<TransitionProps["kind"]>(["whip", "slide", "push", "wipe"]);
+const TWO_SIDED = new Set<TransitionProps["kind"]>(["crossfade", "slide", "push", "wipe"]);
 const DIRECTIONS: { value: TransitionProps["direction"]; label: string }[] = [
   { value: "left", label: "Left" },
   { value: "right", label: "Right" },
@@ -56,11 +70,11 @@ export function TransitionTab({ clip, host }: { clip: Clip; host: Host }) {
           digits={2}
           onChange={(v, key) => v > 0 && host.run("clip.trim", { clip: clip.id, start: Math.max(0, mid - v / 2), end: mid + v / 2 }, "Transition Duration", key)}
         />
-        <Slider label="Strength" unit="%" value={Math.round(t.strength * 100)} max={100} onChange={(v, key) => set({ strength: Math.max(0, Math.min(100, v)) / 100 }, "Transition Strength", key)} />
-        {t.kind === "whip" && (
+        {!TWO_SIDED.has(t.kind) && <Slider label="Strength" unit="%" value={Math.round(t.strength * 100)} max={100} onChange={(v, key) => set({ strength: Math.max(0, Math.min(100, v)) / 100 }, "Transition Strength", key)} />}
+        {DIRECTED.has(t.kind) && (
           <label className="flex flex-col gap-1">
             <span className="text-label font-medium text-text-muted">Direction</span>
-            <Select value={t.direction} onChange={(e) => set({ direction: e.target.value as TransitionProps["direction"] }, "Whip Direction")} data-transition-direction>
+            <Select value={t.direction} onChange={(e) => set({ direction: e.target.value as TransitionProps["direction"] }, "Transition Direction")} data-transition-direction>
               {DIRECTIONS.map((d) => (
                 <option key={d.value} value={d.value}>
                   {d.label}
