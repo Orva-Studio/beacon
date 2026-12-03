@@ -322,3 +322,167 @@ fn fs_light_leak(v: VOut) -> @location(0) vec4<f32> {
   let l = clamp(light * k(), vec3(0.0), vec3(1.0)) * c.a;
   return vec4(c.rgb + l - c.rgb * l, c.a);
 }
+
+// ---- Masks and generators (Phase 16c, from the user's second batch of references). Masks run on the picture going
+// out, drawn over the one coming in (the `reveal` combine): they cut it away as `p` goes 0 → 1, so they read `p`,
+// not the envelope. Generators paint over the picture, strongest at the cut.
+
+fn vnoise(p: vec2<f32>) -> f32 {
+  let i = floor(p);
+  let f = fract(p);
+  let u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), u.x), mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+
+fn fbm(p: vec2<f32>) -> f32 {
+  var v = 0.0;
+  var a = 0.5;
+  var q = p;
+  for (var i = 0; i < 5; i++) {
+    v += a * vnoise(q);
+    q = q * 2.03 + vec2(17.0, 9.0);
+    a *= 0.5;
+  }
+  return v;
+}
+
+// Aspect-corrected position: x scaled so circles stay round.
+fn square(uv: vec2<f32>) -> vec2<f32> {
+  return vec2(uv.x * target_size().x / target_size().y, uv.y);
+}
+
+fn eased_p() -> f32 {
+  return ease(progress());
+}
+
+// Torn holes: the picture going out tears open in ragged holes that grow until it's gone, a band of paper (the colour)
+// round each tear. own: 0 hole size (default 2.5), 1 paper edge (default 0.035).
+@fragment
+fn fs_holes(v: VOut) -> @location(0) vec4<f32> {
+  let c = textureSampleLevel(src, samp, v.uv, 0.0);
+  let scale = select(own(0u), 2.5, own(0u) <= 0.0);
+  let edge = select(own(1u), 0.035, own(1u) <= 0.0);
+  let q = square(v.uv) * scale + vec2(param(10u) * 3.7, 0.0);
+  let field = fbm(q) * 0.85 + 0.15 * vnoise(q * 18.0);
+  // Kept where the field is above the threshold: from below the field's bottom (whole) to above its top (gone).
+  let t = mix(0.05, 0.95, eased_p());
+  if (field > t + edge) {
+    return c;
+  }
+  if (field > t) {
+    let paper = color().rgb;
+    return vec4(mix(paper * 0.92, paper, vnoise(q * 60.0)), 1.0);
+  }
+  // Just inside the tear, a soft shadow of the paper on what is under it.
+  return vec4(0.0, 0.0, 0.0, 0.35 * smoothstep(t - 0.04, t, field));
+}
+
+// Blob: a wobbly shape grows from a point until the picture going out is gone (ink, liquid). own: 0–1 the point
+// (default the bottom right), 2 wobble (default 0.35), 3 softness (default 0.01).
+@fragment
+fn fs_blob(v: VOut) -> @location(0) vec4<f32> {
+  let c = textureSampleLevel(src, samp, v.uv, 0.0);
+  let at = select(vec2(own(0u), own(1u)), vec2(1.0, 1.0), own(0u) == 0.0 && own(1u) == 0.0);
+  let wobble = select(own(2u), 0.35, own(2u) <= 0.0);
+  let soft = select(own(3u), 0.01, own(3u) <= 0.0);
+  let d = square(v.uv) - square(at);
+  let r = length(d);
+  let a = atan2(d.y, d.x);
+  let edge = 1.0 + wobble * (fbm(vec2(a * 2.5, param(10u)) + progress() * 1.5) - 0.5) * 2.0;
+  let reach = length(square(vec2(1.0))) * 1.3;
+  let hole = smoothstep(r - soft, r + soft, eased_p() * reach * edge);
+  return c * (1.0 - hole);
+}
+
+// Spikes: a burst of spikes from a point, growing until the picture going out is gone. own: 0–1 the point (default
+// the centre), 2 spikes (default 14).
+@fragment
+fn fs_spikes(v: VOut) -> @location(0) vec4<f32> {
+  let c = textureSampleLevel(src, samp, v.uv, 0.0);
+  let at = select(vec2(own(0u), own(1u)), vec2(0.5), own(0u) == 0.0 && own(1u) == 0.0);
+  let n = select(own(2u), 14.0, own(2u) <= 0.0);
+  let d = square(v.uv) - square(at);
+  let a = atan2(d.y, d.x) / 6.2832 + 0.5;
+  let jag = abs(fract(a * n + hash(floor(a * n) + param(10u)) * 0.3) - 0.5) * 2.0;
+  let spike = 0.45 + 0.55 * (1.0 - jag) * (0.6 + 0.8 * hash(floor(a * n) + 3.0));
+  let reach = length(square(vec2(1.0))) * 1.6;
+  return select(c, vec4(0.0), length(d) < eased_p() * reach * spike);
+}
+
+// Light wipe: a soft band of light in the colour sweeps across, the picture going out gone behind it. own: 0 angle in
+// turns (default 0.1), 1 band width (default 0.35).
+@fragment
+fn fs_light_wipe(v: VOut) -> @location(0) vec4<f32> {
+  let c = textureSampleLevel(src, samp, v.uv, 0.0);
+  let turn = select(own(0u), 0.1, own(0u) == 0.0) * 6.2832;
+  let width = select(own(1u), 0.35, own(1u) <= 0.0);
+  let axis = vec2(cos(turn), sin(turn));
+  let s = dot(square(v.uv) - square(vec2(0.5)), axis) / length(square(vec2(1.0)));
+  // The band's centre goes from past one side to past the other.
+  let front = mix(-0.6 - width, 0.6 + width, eased_p());
+  let x = (s - front) / width;
+  let glow = exp(-x * x * 3.0);
+  let kept = smoothstep(-0.15, 0.15, x);
+  let light = color().rgb * glow + vec3(1.0) * pow(glow, 6.0);
+  let base = c * kept;
+  return vec4(min(base.rgb + light * (1.0 - base.rgb * 0.5), vec3(1.0)), max(base.a, glow));
+}
+
+// Liquid bands: wavy bands of pure colour flow over the picture, covering it at the cut. own: 0 waviness (default 1),
+// 1 how many colours of red, yellow, green, cyan, blue, white (default 6).
+@fragment
+fn fs_liquid(v: VOut) -> @location(0) vec4<f32> {
+  let c = textureSampleLevel(src, samp, v.uv, 0.0);
+  let wavy = select(own(0u), 1.0, own(0u) <= 0.0);
+  let p = progress();
+  let q = square(v.uv);
+  let warp = (fbm(q * 2.0 * wavy + vec2(p * 3.0, param(10u))) - 0.5) * 0.6;
+  // Bands sweep down from the top through the cut and on out of the bottom.
+  let y = v.uv.y + warp - mix(-1.2, 1.2, p);
+  let cover = k();
+  if (abs(y) > cover * 0.9) {
+    return c;
+  }
+  let palette = array<vec3<f32>, 6>(vec3(1.0, 0.1, 0.15), vec3(1.0, 0.95, 0.1), vec3(0.2, 1.0, 0.25), vec3(0.2, 1.0, 1.0), vec3(0.2, 0.2, 1.0), vec3(1.0, 1.0, 1.0));
+  let count = u32(clamp(select(own(1u), 6.0, own(1u) <= 0.0), 2.0, 6.0));
+  let i = u32(floor(fract(y * 3.0 + warp * 2.0) * f32(count))) % count;
+  let band = palette[i];
+  // Near the bands' edges the picture shows through in the band's colour.
+  let edge = smoothstep(cover * 0.9, cover * 0.6, abs(y));
+  return vec4(mix(c.rgb * band * 1.4, band, edge), 1.0);
+}
+
+// Matte: flat shapes in the colour (and a grey under it) cover the picture by the cut and clear after it, the cut
+// hidden under them. own: 0 the shapes' scale (default 1.5).
+@fragment
+fn fs_matte(v: VOut) -> @location(0) vec4<f32> {
+  let c = textureSampleLevel(src, samp, v.uv, 0.0);
+  let scale = select(own(0u), 1.5, own(0u) <= 0.0);
+  let p = progress();
+  let q = square(v.uv) * scale;
+  let field = fbm(q + vec2(param(10u), (0.5 - p) * 1.2));
+  // Whole cover at the cut: the threshold falls below the field's bottom there.
+  let cover = smoothstep(0.0, 0.8, 1.0 - abs(p * 2.0 - 1.0));
+  let thr = mix(1.0, 0.12, cover);
+  let grey = smoothstep(thr - 0.1, thr - 0.09, field);
+  let top = smoothstep(thr, thr + 0.01, field);
+  let shade = mix(c.rgb, color().rgb * 0.62, grey);
+  return vec4(mix(shade, color().rgb, top), max(c.a, max(grey, top)));
+}
+
+// Flare: a long streak of light (the colour) crossing the frame with a burst at the cut. own: 0 height of the
+// streak (default 0.5), 1 how long (default 1).
+@fragment
+fn fs_flare(v: VOut) -> @location(0) vec4<f32> {
+  let c = textureSampleLevel(src, samp, v.uv, 0.0);
+  let y0 = select(own(0u), 0.5, own(0u) <= 0.0);
+  let len = select(own(1u), 1.0, own(1u) <= 0.0);
+  let p = progress();
+  let x0 = mix(1.3, -0.3, p);
+  let d = square(v.uv) - square(vec2(x0, y0));
+  let streak = exp(-abs(d.y) * 40.0) * exp(-abs(d.x) / (0.35 * len));
+  let burst = exp(-dot(d, d) * 6.0) * pow(1.0 - abs(p * 2.0 - 1.0), 2.0);
+  let light = (color().rgb * streak * 1.2 + vec3(1.0, 0.95, 0.85) * (pow(streak, 3.0) + burst * 1.4)) * k();
+  let l = clamp(light, vec3(0.0), vec3(1.0)) * c.a;
+  return vec4(c.rgb + l - c.rgb * l, c.a);
+}

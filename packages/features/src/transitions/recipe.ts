@@ -7,8 +7,12 @@ import type { PassUse, RGBA } from "@beacon/model";
  * built-in kinds are recipes too; recipes saved by the user or an agent are copied into each transition using them.
  */
 
-/** How the two sides meet: a cut at the middle (each half processed on its own), or both drawn together. */
-export const COMBINES = ["cut", "crossfade", "slide", "push", "wipe"] as const;
+/**
+ * How the two sides meet: a cut at the middle (each half processed on its own), or both drawn together; `reveal`
+ * draws the picture coming in under the one going out, for `leaving` passes (masks) to cut away; `flicker` jumps
+ * between the two around the cut.
+ */
+export const COMBINES = ["cut", "crossfade", "slide", "push", "wipe", "reveal", "flicker"] as const;
 export type Combine = (typeof COMBINES)[number];
 
 /** The shape of a pass's strength over the transition, `p` 0 → 1 with the cut at 0.5. */
@@ -43,6 +47,13 @@ export const PRIMITIVE_INFO = {
   move: { about: "Scaled, turned and shifted along the direction", params: ["scale added (0)", "turn in turns (0)", "shift, fraction of the frame (0)"] },
   exposure: { about: "Brighter or darker", params: ["stops (2)"] },
   "light-leak": { about: "Warm light washing across, in the colour", params: ["size (0.8)", "drift (0.5)"] },
+  holes: { about: "Mask (on: leaving, with reveal): ragged torn holes grow until the picture is gone, a paper edge in the colour", params: ["hole size (2.5)", "paper edge (0.035)"] },
+  blob: { about: "Mask (on: leaving, with reveal): a wobbly shape grows from a point, as ink or liquid", params: ["point x, 0–1 (1)", "point y (1)", "wobble (0.35)", "softness (0.01)"] },
+  spikes: { about: "Mask (on: leaving, with reveal): a burst of spikes grows from a point", params: ["point x, 0–1 (0.5)", "point y (0.5)", "spikes (14)"] },
+  "light-wipe": { about: "Mask (on: leaving, with reveal): a soft band of light in the colour sweeps across", params: ["angle in turns (0.1)", "band width (0.35)"] },
+  liquid: { about: "Wavy bands of pure colour flow over the picture, covering it at the cut", params: ["waviness (1)", "colours, 2–6 (6)"] },
+  matte: { about: "Flat shapes in the colour (a grey under them) cover the picture by the cut and clear after it", params: ["shape scale (1.5)"] },
+  flare: { about: "A long streak of light in the colour crossing the frame, a burst at the cut", params: ["height, 0–1 (0.5)", "length (1)"] },
 } as const satisfies Record<string, { about: string; params: readonly string[] }>;
 export type Primitive = keyof typeof PRIMITIVE_INFO;
 export const PRIMITIVES = Object.keys(PRIMITIVE_INFO) as [Primitive, ...Primitive[]];
@@ -60,6 +71,8 @@ export const PassStepSchema = z.strictObject({
   seed: z.number().optional(),
   /** The primitive's own settings, in its order. */
   params: z.array(z.number()).max(20).optional(),
+  /** What it runs on: the picture (default), or only the picture going out (`reveal`'s masks). */
+  on: z.enum(["picture", "leaving"]).optional(),
 });
 export type PassStep = z.infer<typeof PassStepSchema>;
 
@@ -145,6 +158,96 @@ export const BUILTIN = {
     ],
     controls: ["strength", "direction"],
   },
+  "ripped-paper": {
+    name: "Ripped Paper",
+    title: "The shot tears open in ragged holes, the next one behind it",
+    tab: "stylised",
+    seconds: 0.8,
+    combine: "reveal",
+    passes: [{ primitive: "holes", on: "leaving" }],
+    controls: ["color"],
+    color: [0.96, 0.95, 0.9, 1],
+  },
+  ink: {
+    name: "Ink",
+    title: "A wobbly blob of ink spreads from the corner, the next shot inside it",
+    tab: "stylised",
+    seconds: 0.7,
+    combine: "reveal",
+    passes: [{ primitive: "blob", on: "leaving", params: [1, 1, 0.45, 0.004] }],
+    controls: [],
+  },
+  burst: {
+    name: "Burst",
+    title: "A spiky burst from the middle opens on the next shot",
+    tab: "stylised",
+    seconds: 0.5,
+    combine: "reveal",
+    passes: [{ primitive: "spikes", on: "leaving" }, { primitive: "shake", amount: 0.6 }],
+    controls: [],
+  },
+  "light-sweep": {
+    name: "Light Sweep",
+    title: "A band of projector light sweeps across, the next shot behind it",
+    tab: "stylised",
+    seconds: 0.8,
+    combine: "reveal",
+    passes: [{ primitive: "light-wipe", on: "leaving" }],
+    controls: ["color"],
+    color: [0.25, 0.4, 1, 1],
+  },
+  liquid: {
+    name: "RGB Liquid",
+    title: "Wavy bands of bright colour flow over the cut",
+    tab: "stylised",
+    seconds: 1,
+    combine: "cut",
+    passes: [{ primitive: "liquid", envelope: "peak", ease: "out", amount: 1.3 }, { primitive: "rgb-split", rate: 15, amount: 0.8 }],
+    controls: ["strength"],
+  },
+  splat: {
+    name: "Splat",
+    title: "Flat shapes splash over the shot and clear off the next",
+    tab: "stylised",
+    seconds: 0.8,
+    combine: "cut",
+    passes: [{ primitive: "matte" }],
+    controls: ["color"],
+    color: [1, 1, 1, 1],
+  },
+  "film-burn": {
+    name: "Film Burn",
+    title: "A streak of light crosses the frame and burns out at the cut",
+    tab: "stylised",
+    seconds: 0.9,
+    combine: "cut",
+    passes: [
+      { primitive: "flare", amount: 1.6, params: [0.45, 1.2] },
+      { primitive: "exposure", params: [2.2], ease: "in" },
+      { primitive: "light-leak", amount: 1.2, seed: 7, params: [0.6, 0.6] },
+    ],
+    controls: ["strength", "color"],
+    color: [1, 0.55, 0.2, 1],
+  },
+  flicker: {
+    name: "Flicker",
+    title: "The two shots flicker back and forth at the cut",
+    tab: "stylised",
+    seconds: 0.5,
+    combine: "flicker",
+    passes: [{ primitive: "exposure", params: [0.8], rate: 15 }],
+    controls: [],
+  },
+  "whip-pan": {
+    name: "Whip Pan",
+    title: "A fast pan: the shot smears away and the next one swings in, settling",
+    tab: "stylised",
+    seconds: 0.6,
+    combine: "cut",
+    time: { speed: 6, blend: 6 },
+    passes: [{ primitive: "dir-blur", ease: "in", amount: 2.2, params: [0.3] }, { primitive: "move", params: [0.15, 0, 0.12], amount: 1 }],
+    controls: ["strength", "direction"],
+  },
   "speed-ramp": {
     name: "Speed Ramp",
     title: "Speeds up hard into the cut and slows down after it, blurred at speed: best on footage that moves",
@@ -162,8 +265,9 @@ export const BUILTIN = {
     seconds: 0.8,
     combine: "cut",
     passes: [
-      { primitive: "light-leak", amount: 1.8, seed: 3, params: [0.7, 0.9] },
-      { primitive: "exposure", params: [0.6], amount: 0.6 },
+      { primitive: "exposure", params: [2.5], envelope: "peak", ease: "in" },
+      { primitive: "light-leak", amount: 3, seed: 3, params: [1.1, 0.9] },
+      { primitive: "strips", rate: 12, amount: 0.4 },
     ],
     controls: ["strength", "color"],
     color: [1, 0.45, 0.1, 1],
@@ -211,8 +315,8 @@ export interface PassInput {
  * The render passes a recipe runs at one moment. Params: p, strength × amount, direction x and y, colour (straight),
  * then the envelope's value, the jump's number, the seed, then the primitive's own settings.
  */
-export function recipePasses(recipe: Recipe, at: PassInput): PassUse[] {
-  return recipe.passes.map((s) => {
+export function recipePasses(recipe: Recipe, at: PassInput, on: "picture" | "leaving" = "picture"): PassUse[] {
+  return recipe.passes.filter((s) => (s.on ?? "picture") === on).map((s) => {
     const jump = s.rate ? Math.floor(at.seconds * s.rate) : -1;
     return {
       pass: `transition-${s.primitive}`,

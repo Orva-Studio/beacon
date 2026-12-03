@@ -4101,7 +4101,15 @@ Resolve template previews the user recorded (Uppbeat: "Speed Ramp Transitions", 
 - **16c progress (2026-12-03, `feat/transition-recipes`)**: recipes and the first primitives are in; the eleven kinds
   draw identical frames as built-in recipes; Blocks, VHS, RGB Split and Light Leak added; Simple / Stylised tabs with
   Stylised sorted by the user's own use; transitions data version 2; Speed Ramp (a recipe's `time`: each side on its
-  own clock, frame blending). Next: the two-input pass and GL Transitions ports, then the MCP recipe tools and Yours.
+  own clock, frame blending). From the user's second batch of Uppbeat references (film leaks and burns, projector
+  flow, analogue light leaks, RGB liquid, vertical liquid, glitter ink, whip pan, ripped paper; on their Desktop):
+  two more ways for the sides to meet (`reveal`: the incoming shot under the outgoing one, which `on: "leaving"`
+  passes cut away; `flicker`), masks (holes, blob, spikes, light wipe) and generators (liquid bands, matte shapes,
+  flare), and Ripped Paper, Ink, Burst, Light Sweep, RGB Liquid, Splat, Film Burn, Flicker and Whip Pan; Light Leak
+  stronger (an exposure bloom, strips); data version 3. Not attempted: the references' 3D film strips and frames
+  sliding past (projector flow, film leaks), the glitter in the ink ones, real paper texture (they're filmed or
+  rendered overlays; the two-input pass and an overlay import would get closer). Next: the two-input pass and GL
+  Transitions ports, then the MCP recipe tools and Yours.
 
 ### Phase 17 — Themes (the user, 2026-12-02; after Phase 16)
 
@@ -4151,6 +4159,28 @@ OrionEdits can't do: it hands back an MP4). Its parts, most built already:
 ---
 
 ## 16. Backlog (ideas parked, not scheduled)
+
+### Smart zoom from the cursor (the user, 2026-12-03; candidate)
+
+Like Screen Studio's auto zoom: while the user moves about the screen explaining something, Beacon zooms in on the
+part they're working in, follows it, and zooms back out when they move on; every zoom can then be adjusted. The parts
+are already here: the cursor log (positions, clicks; `docs/formats/trec.md`, the same in `.brec`), the zoom feature
+(`zoom_to`), and the `zoom-pass` workflow agents follow by hand today. What's missing is the primitive: one command
+(`zoom.auto`) that reads the cursor over a range and places ordinary zoom clips, opened as a review like Remove
+Silences, with how close, how long a zoom holds and how calm the following is as its settings. Agents call it instead
+of working the zooms out themselves; the result is plain zooms the user can move, trim or delete. Also
+*Recording metadata features* below (clicks, focused window).
+
+### Camera and screen layouts (the user, 2026-12-03; candidate)
+
+A take with camera and screen gets layouts to pick from in one click, per section or for the whole video: the face
+in a circle bottom left or bottom right, the person a third and the screen two thirds side by side, the camera full
+with the screen small, the screen full with no camera. A layout is data (the camera's and screen's frames, the
+camera's shape, its border and shadow), applied as ordinary transform, crop and round-corner settings so everything
+stays editable, with a short move when the layout changes mid-video. Agents get the same layouts by name. Shorts
+(9:16) get their own set: the person on top, the screen below. Others do it: Screen Studio, Loom, and Screendrop
+(github.com/fayazara/screendrop: camera layouts, background removal and an MCP server for agents, so it competes
+with Beacon directly).
 
 ### Agents' feedback on Beacon's tools (the user, 2026-12-02; candidate, about a day)
 

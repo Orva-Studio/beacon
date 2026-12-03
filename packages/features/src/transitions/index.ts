@@ -112,7 +112,7 @@ const shifted = (k: number, [mx, my]: readonly [number, number], w: number, h: n
  * canvas-sized group over `background`: a crossfade, a slide in over it, a push out of the frame, or a wipe.
  * Either side may be empty (a clip with nothing across its cut fades, slides or wipes to nothing).
  */
-export function between(kind: Combine, p: number, direction: keyof typeof MOVES, from: Layer[], to: Layer[], canvas: { width: number; height: number }, background: RGBA): Layer[] {
+export function between(kind: Combine, p: number, direction: keyof typeof MOVES, from: Layer[], to: Layer[], canvas: { width: number; height: number }, background: RGBA, leaving: PassUse[] = []): Layer[] {
   const [w, h] = [canvas.width, canvas.height];
   const group = (layers: Layer[], extra: Partial<VisualLayer> = {}): VisualLayer => ({ kind: "visual", content: { type: "group", background, layers }, size: [w, h], transform: IDENTITY, ...extra });
   const sides = (a: Partial<VisualLayer> | undefined, b: Partial<VisualLayer> | undefined) => [...(from.length && a ? [group(from, a)] : []), ...(to.length && b ? [group(to, b)] : [])];
@@ -121,6 +121,15 @@ export function between(kind: Combine, p: number, direction: keyof typeof MOVES,
   switch (kind) {
     case "cut":
       return sides(p < 0.5 ? {} : undefined, p < 0.5 ? undefined : {});
+    case "reveal":
+      // The one coming in underneath, the one going out over it with its masks.
+      return [...(to.length ? [group(to)] : []), ...(from.length ? [group(from, leaving.length ? { passes: leaving } : {})] : [])];
+    case "flicker": {
+      // Back and forth about fifteen times a second through the middle 40%, each side on its own half otherwise.
+      const near = Math.abs(p - 0.5) < 0.2;
+      const later = near ? Math.floor(p * 40) % 2 === 1 : p >= 0.5;
+      return sides(later ? undefined : {}, later ? {} : undefined);
+    }
     case "crossfade":
       return sides({ opacity: to.length ? 1 : 1 - p }, { opacity: p });
     case "slide":
@@ -163,9 +172,12 @@ function clipBetween(edge: "start" | "end", e: ClipEval & { main: VisualLayer },
   // A ramped side is its own clip on its own clock; a cut needs nothing from across it.
   const own = recipe.time ? rampedLayers(edge, e.time, h0, length, recipe, p.strength, ctx, (t) => ctx.evalClip(e.clip, e.track, inMedia(e.clip, t), { sample: true }).layers) : [...e.layers];
   const other = partner?.fx.enabled && recipe.combine !== "cut" ? ctx.evalClip(partner.clip, e.track, e.time, { sample: e.sample }).layers : [];
-  const layers = edge === "end" ? between(recipe.combine, at, p.direction, own, other, ctx.canvas, [0, 0, 0, 0]) : between(recipe.combine, at, p.direction, other, own, ctx.canvas, [0, 0, 0, 0]);
   const [dx, dy] = DIRECTIONS[p.direction];
-  const passes = recipePasses(recipe, { p: at, seconds: ticksToSeconds(e.time - h0) + (edge === "start" ? p.duration : 0), strength: p.strength, dx, dy, color: p.color });
+  const input = { p: at, seconds: ticksToSeconds(e.time - h0) + (edge === "start" ? p.duration : 0), strength: p.strength, dx, dy, color: p.color };
+  const leaving = recipePasses(recipe, input, "leaving");
+  const layers =
+    edge === "end" ? between(recipe.combine, at, p.direction, own, other, ctx.canvas, [0, 0, 0, 0], leaving) : between(recipe.combine, at, p.direction, other, own, ctx.canvas, [0, 0, 0, 0], leaving);
+  const passes = recipePasses(recipe, input);
   e.layers.length = 0;
   e.layers.push(...withPasses(layers, passes, ctx.canvas));
 }
@@ -221,7 +233,7 @@ function pictureBetween(e: ClipEval, t: TransitionProps, ctx: EvalContext) {
   const p = (e.time - e.clip.start) / e.clip.duration;
   const recipe = recipeOf(t.kind);
   const background = parseColor(ctx.project.settings.background);
-  let layers: Layer[];
+  let layers: Layer[] | undefined;
   if (recipe.time) {
     // Each side on its own clock, only the one showing: before the cut until the middle, after it from then.
     const half = e.clip.duration / 2;
@@ -230,9 +242,11 @@ function pictureBetween(e: ClipEval, t: TransitionProps, ctx: EvalContext) {
       below.flatMap((k) => k.clips.filter((c) => c.type !== "transition" && (p < 0.5 ? before(c) : after(c))).flatMap((c) => ctx.evalClip(c, k, inMedia(c, at), { sample: true }).layers)),
     );
     layers = between("cut", p, t.direction, p < 0.5 ? shown : [], p < 0.5 ? [] : shown, ctx.canvas, background);
-  } else layers = between(recipe.combine, p, t.direction, side(before), side(after), ctx.canvas, background);
+  }
   const [dx, dy] = DIRECTIONS[t.direction];
-  e.layers.push(...withPasses(layers, recipePasses(recipe, { p, seconds: ticksToSeconds(e.time - e.clip.start), strength: t.strength, dx, dy, color: t.color }), ctx.canvas));
+  const input = { p, seconds: ticksToSeconds(e.time - e.clip.start), strength: t.strength, dx, dy, color: t.color };
+  if (!recipe.time) layers = between(recipe.combine, p, t.direction, side(before), side(after), ctx.canvas, background, recipePasses(recipe, input, "leaving"));
+  e.layers.push(...withPasses(layers!, recipePasses(recipe, input), ctx.canvas));
 }
 
 const kindProps = (kind: TransitionKind, from?: Partial<TransitionProps>): TransitionProps => ({
@@ -339,8 +353,11 @@ export const transitions = defineFeature({
   id: "transitions",
   // 2: more kinds (Crossfade, Slide, Push, Wipe, then the recipes of primitives), the data otherwise the same; an
   // older Beacon must not open what it can't draw.
-  version: 2,
-  migrations: [{ version: 2, migrate: (doc) => doc }],
+  version: 3,
+  migrations: [
+    { version: 2, migrate: (doc) => doc },
+    { version: 3, migrate: (doc) => doc },
+  ],
   panelItems: TRANSITION_KINDS.map((kind) => ({
     id: `transition:${kind}`,
     label: TRANSITION_INFO[kind].name,
