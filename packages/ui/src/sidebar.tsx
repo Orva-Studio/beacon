@@ -5,7 +5,8 @@ import { pressItem } from "./drop";
 import { AI_TOOLS, annotations, audioEffects, transitions, visualEffects, type Item } from "./panel-items";
 import { TransitionPreview } from "./transition";
 import type { Init, RecordSheet } from "./rpc";
-import { Button, Check, DeviceSelect, Icon, ItemTile, LevelMeter, RailButton, type IconName } from "./controls";
+import { Button, Check, DeviceSelect, Icon, ItemTile, LevelMeter, RailButton, Toggle, type IconName } from "./controls";
+import { TRANSITION_RECIPES } from "@beacon/features/ui";
 import { HEADPHONES, useCountdown, useNarrationSpan, useRecordLevels } from "./record";
 import { MediaBin } from "./media-bin";
 import { CaptionsWaiting } from "./captions";
@@ -67,6 +68,7 @@ export const ToolPanel = memo(function ToolPanel({
   if (tool === "narration") return <NarrationPanel host={host} />;
   const effects = visualEffects(init);
   const items: Record<string, Item[]> = { annotations: annotations(init), visualEffects: effects, transitions: transitions(init), audioEffects: audioEffects(init) };
+  if (tool === "transitions") return <ItemsPanel key={tool} title={label} items={items[tool]!} host={host} short={project.settings.height > project.settings.width} />;
   if (items[tool]) return <ItemsPanel key={tool} title={label} items={items[tool]} host={host} />;
   return (
     <Panel title={label}>
@@ -79,9 +81,18 @@ export const ToolPanel = memo(function ToolPanel({
  * Annotations or effects, as Camtasia's panels have them: dragged onto media (on the timeline or the canvas); a
  * click selects one; a double-click applies it to the selected clips. Each use is counted for ⌘K's order.
  */
-function ItemsPanel({ title, items, host }: { title: string; items: Item[]; host: Host }) {
+function ItemsPanel({ title, items: all, host, short }: { title: string; items: Item[]; host: Host; short?: boolean }) {
   const [selected, setSelected] = useState<string>();
-  const cut = items.some((it) => it.command === "edit.addTransition");
+  const cut = all.some((it) => it.command === "edit.addTransition");
+  // Transitions in two tabs, opening on the one for the format; Stylised the user's most used first.
+  const [tab, setTab] = useState<"simple" | "stylised">(short ? "stylised" : "simple");
+  const used = useView((v) => v.usedItems);
+  const tabOf = (it: Item) => TRANSITION_RECIPES[it.art as keyof typeof TRANSITION_RECIPES]?.tab ?? "stylised";
+  const rank = (it: Item) => {
+    const i = used?.indexOf(it.item) ?? -1;
+    return i < 0 ? Infinity : i;
+  };
+  const items = !cut ? all : all.filter((it) => tabOf(it) === tab).sort((a, b) => (tab === "stylised" ? rank(a) - rank(b) : 0));
   const hint = cut ? "Drag onto a clip's edge, or double-click for the whole picture at the nearest cut" : "Drag onto a clip, or double-click";
   const use = (it: Item, command: string, args: unknown) => {
     host.run(command, args);
@@ -89,6 +100,18 @@ function ItemsPanel({ title, items, host }: { title: string; items: Item[]; host
   };
   return (
     <Panel title={title}>
+      {cut && (
+        <Toggle
+          className="mb-3"
+          value={tab}
+          options={[
+            { value: "simple", label: "Simple", title: "Quiet transitions for any video" },
+            { value: "stylised", label: "Stylised", title: "Energetic transitions, made for Shorts; your most used first" },
+          ]}
+          onChange={setTab}
+          data-transition-tabs
+        />
+      )}
       <div className="mb-3 text-center text-label text-text-faint">{hint}</div>
       <div className="grid grid-cols-2 gap-2">
         {items.map((it) => (

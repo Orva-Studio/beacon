@@ -20,10 +20,32 @@ export type Ease = (typeof EASES)[number];
 
 /**
  * The primitive shaders a pass can run, by id (the render pass `transition-<id>`). The first seven are the original
- * kinds' shaders, which work out their own shape from `p`; the rest read the envelope's value.
+ * kinds' shaders, which work out their own shape from `p`; the rest read the envelope's value. `params` are each
+ * primitive's own settings, in order (0 or none: its default).
  */
-export const PRIMITIVES = ["zoom", "whip", "flash", "shake", "glitch", "blur", "dip"] as const;
-export type Primitive = (typeof PRIMITIVES)[number];
+export const PRIMITIVE_INFO = {
+  zoom: { about: "Punch in with a radial blur, landing zoomed (its own shape)", params: [] },
+  whip: { about: "Slide out along the direction with motion blur, the next in after it (its own shape)", params: [] },
+  flash: { about: "A burst of the colour at the cut (its own shape)", params: [] },
+  shake: { about: "The frame jolted and turned (its own shape)", params: [] },
+  glitch: { about: "Torn bands, split colours and scan lines (its own shape)", params: [] },
+  blur: { about: "Out of focus (its own shape)", params: [] },
+  dip: { about: "Down to the colour and up again (its own shape)", params: [] },
+  "rgb-split": { about: "Red one way, blue the other along the direction", params: ["width (fraction of the frame, 0.03)"] },
+  strips: { about: "Horizontal bands slid sideways", params: ["bands (24)", "share that move, 0–1 (0.4)"] },
+  blocks: { about: "The picture in big squares (pixelated)", params: ["largest square, fraction of the height (0.08)"] },
+  "block-shift": { about: "Random squares showing the picture from elsewhere, tinted", params: ["square size, fraction of the height (0.1)", "share, 0–1 (0.25)"] },
+  "row-wave": { about: "Rows pushed sideways by a wave, like a chewed tape", params: ["how far (0.04)", "waves down the frame (18)"] },
+  noise: { about: "Grain and scan lines", params: ["grain (0.25)", "scan lines (0.3)"] },
+  "color-shift": { about: "Hue turned and colours posterized", params: ["hue turn in turns (0.5)", "levels (4; 1 for none)"] },
+  "dir-blur": { about: "Smeared along the direction", params: ["length, fraction of the width (0.12)"] },
+  "radial-blur": { about: "Streaks out from a point, as when flying forward", params: ["amount (0.25)", "point x, 0–1 (centre)", "point y"] },
+  move: { about: "Scaled, turned and shifted along the direction", params: ["scale added (0)", "turn in turns (0)", "shift, fraction of the frame (0)"] },
+  exposure: { about: "Brighter or darker", params: ["stops (2)"] },
+  "light-leak": { about: "Warm light washing across, in the colour", params: ["size (0.8)", "drift (0.5)"] },
+} as const satisfies Record<string, { about: string; params: readonly string[] }>;
+export type Primitive = keyof typeof PRIMITIVE_INFO;
+export const PRIMITIVES = Object.keys(PRIMITIVE_INFO) as [Primitive, ...Primitive[]];
 
 export const PassStepSchema = z.strictObject({
   primitive: z.enum(PRIMITIVES),
@@ -75,6 +97,61 @@ export const BUILTIN = {
   slide: { name: "Slide", title: "The next shot slides in over this one", tab: "simple", seconds: 0.4, combine: "slide", passes: [], controls: ["direction"] },
   push: { name: "Push", title: "The next shot pushes this one out of the frame", tab: "simple", seconds: 0.4, combine: "push", passes: [], controls: ["direction"] },
   wipe: { name: "Wipe", title: "An edge sweeps across, the next shot behind it", tab: "simple", seconds: 0.5, combine: "wipe", passes: [], controls: ["direction"] },
+  "glitch-blocks": {
+    name: "Blocks",
+    title: "The picture breaks into big glitching squares at the cut",
+    tab: "stylised",
+    seconds: 0.6,
+    combine: "cut",
+    passes: [
+      { primitive: "blocks", ease: "in", rate: 12, params: [0.22] },
+      { primitive: "block-shift", rate: 12, params: [0.18, 0.35] },
+      { primitive: "rgb-split", rate: 12, amount: 1.6 },
+      { primitive: "noise", envelope: "peak", amount: 0.8 },
+    ],
+    controls: ["strength"],
+  },
+  vhs: {
+    name: "VHS",
+    title: "A chewed tape: wavy rows, shifted colours and noise",
+    tab: "stylised",
+    seconds: 0.7,
+    combine: "cut",
+    passes: [
+      { primitive: "row-wave", rate: 15 },
+      { primitive: "strips", rate: 15, amount: 0.6 },
+      { primitive: "color-shift", rate: 8, params: [0.35, 1] },
+      { primitive: "rgb-split", rate: 15 },
+      { primitive: "noise", amount: 1.2 },
+    ],
+    controls: ["strength"],
+  },
+  "rgb-split": {
+    name: "RGB Split",
+    title: "Colours tear apart sideways into the cut",
+    tab: "stylised",
+    seconds: 0.4,
+    combine: "cut",
+    passes: [
+      { primitive: "rgb-split", rate: 15, amount: 2.5 },
+      { primitive: "strips", rate: 15, amount: 0.9 },
+      { primitive: "dir-blur", ease: "in", amount: 0.5 },
+    ],
+    controls: ["strength", "direction"],
+  },
+  "light-leak": {
+    name: "Light Leak",
+    title: "Warm film light washes over the cut",
+    tab: "stylised",
+    seconds: 0.8,
+    combine: "cut",
+    passes: [
+      { primitive: "light-leak", amount: 1.8, seed: 3, params: [0.7, 0.9] },
+      { primitive: "exposure", params: [0.6], amount: 0.6 },
+    ],
+    controls: ["strength", "color"],
+    color: [1, 0.45, 0.1, 1],
+  },
 } as const satisfies Record<string, Recipe>;
 
 export type BuiltinKind = keyof typeof BUILTIN;

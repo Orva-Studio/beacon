@@ -4098,6 +4098,11 @@ Resolve template previews the user recorded (Uppbeat: "Speed Ramp Transitions", 
   frames), the tabs; then Speed Ramp and glitch styles; then the MCP recipe tools and Yours; GL Transitions ports
   alongside. The user can record more Uppbeat previews as references (uppbeat.io/motion-graphics/category/transitions).
 
+- **16c progress (2026-12-03, `feat/transition-recipes`)**: recipes and the first primitives are in; the eleven kinds
+  draw identical frames as built-in recipes; Blocks, VHS, RGB Split and Light Leak added; Simple / Stylised tabs with
+  Stylised sorted by the user's own use; transitions data version 2. Next: Speed Ramp (time remapping per side and
+  frame blending), the two-input pass and GL Transitions ports, then the MCP recipe tools and Yours.
+
 ### Phase 17 — Themes (the user, 2026-12-02; after Phase 16)
 
 A theme is a finished look for a short, applied in one go and swapped later, kept editable on the timeline (what

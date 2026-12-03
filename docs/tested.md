@@ -5,6 +5,25 @@ the real app; **headless** is an agent (UI-harness flows, renders, core queries)
 window. A change to something after its check moves it back to *Not checked yet*. Update this file when a
 feature lands and when it is checked.
 
+## Transitions as recipes of primitives; Blocks, VHS, RGB Split, Light Leak; Simple and Stylised tabs (`feat/transition-recipes`, Phase 16c)
+
+### Checked headless only
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **Every transition is a recipe**: how the two sides meet, then primitive shader passes with an envelope, amount, jump rate and seed; the eleven kinds as built-in recipes draw the same frames as before | 2026-12-03 | (this branch) | 154 frames (each kind on a clip pair and over the whole picture, 7 moments) compared pixel for pixel with the renders before the change |
+| **Primitives**: RGB split, strips, blocks, block shift, row waves, noise and scan lines, colour shift, directional and radial blur, move, exposure, light leak | 2026-12-03 | (this branch) | core test (each new recipe draws at its cut, so every shader compiles); frames on `take.brec` looked at by the agent |
+| **Blocks, VHS, RGB Split, Light Leak** (from the user's Uppbeat references: Glitch Transition Blue, Speed Ramp) | 2026-12-03 | (this branch) | frame sheets across the cut on `take.brec` looked at by the agent; tuned until Blocks and VHS matched the reference's look |
+| **Simple and Stylised tabs**: Simple first in a landscape video, Stylised in a Short; Stylised sorted by the user's own use (the counts ⌘K keeps, on the Mac) | 2026-12-03 | (this branch) | UI flow (`Transitions: a panel of tiles…`); screenshots of both tabs looked at by the agent |
+| **Data version 2** for transitions: an older Beacon refuses a project with kinds it can't draw | 2026-12-03 | (this branch) | typecheck; migration is the identity |
+
+### Not checked yet
+
+- In the app: Blocks, VHS, RGB Split and Light Leak on a clip pair and over the whole picture, on a talking-head take, in a Short and a long video: do they read as the references do?
+- In the app: the four new tiles' hover previews
+- In the app: a Short opens the panel on Stylised; Stylised reorders as transitions are used
+- In the app: the preview's frame rate through Blocks and VHS (several passes per frame); export matching the preview
+
 ## Two-sided transitions: Crossfade, Slide, Push, Wipe; Apply to All on a clip (`feat/crossfade`, Phase 16b)
 
 ### Checked headless only

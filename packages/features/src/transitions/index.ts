@@ -277,7 +277,10 @@ const mainOnly = (ctx: ActionContext) => {
  */
 export const transitions = defineFeature({
   id: "transitions",
-  version: 1,
+  // 2: more kinds (Crossfade, Slide, Push, Wipe, then the recipes of primitives), the data otherwise the same; an
+  // older Beacon must not open what it can't draw.
+  version: 2,
+  migrations: [{ version: 2, migrate: (doc) => doc }],
   panelItems: TRANSITION_KINDS.map((kind) => ({
     id: `transition:${kind}`,
     label: TRANSITION_INFO[kind].name,
@@ -314,14 +317,14 @@ export const transitions = defineFeature({
     tune: { label: "Apply to All", title: "Put this transition on every other cut between two clips on this track", action: "edit.transitionToAll" },
   })),
   passes: [
-    ...PRIMITIVES.filter((k) => k !== "blur").map((k) => ({ id: `transition-${k}`, wgsl, steps: [`fs_${k}`] })),
+    ...PRIMITIVES.filter((k) => k !== "blur").map((k) => ({ id: `transition-${k}`, wgsl, steps: [`fs_${k.replaceAll("-", "_")}`] })),
     { id: "transition-blur", wgsl, steps: ["fs_blur_h", "fs_blur_v"] },
   ],
   actions: [
     defineAction({
       id: "edit.addTransition",
       description:
-        "Add a transition: zoom, whip, flash, shake, glitch, blur or dip, and select it. Without `clip`, at the cut nearest `time` (default the playhead) over the whole picture under its track, `duration` seconds (default the kind's own) centred on the cut; one already at that cut becomes this one (a cut is where one clip of media ends and the next on its track starts). With `clip`, on that clip's picture (not the clips linked to it), at its edge nearest `time`: going in at its start or out at its end, `duration` seconds from that edge (default half the kind's own); where that edge meets the next or previous clip on its track (a cut), that clip gets the other half, so the transition runs across the cut; one already on an edge becomes this one",
+        `Add a transition, and select it: ${TRANSITION_KINDS.map((k) => `${k} (${BUILTIN[k].title.toLowerCase()})`).join("; ")}. Without \`clip\`, at the cut nearest \`time\` (default the playhead) over the whole picture under its track, \`duration\` seconds (default the kind's own) centred on the cut; one already at that cut becomes this one (a cut is where one clip of media ends and the next on its track starts). With \`clip\`, on that clip's picture (not the clips linked to it), at its edge nearest \`time\`: going in at its start or out at its end, \`duration\` seconds from that edge (default half the kind's own); where that edge meets the next or previous clip on its track (a cut), that clip gets the other half, so the transition runs across the cut; one already on an edge becomes this one`,
       args: z.strictObject({
         kind: z.enum(TRANSITION_KINDS),
         time: z.number().nonnegative().optional(),

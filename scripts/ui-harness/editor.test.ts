@@ -7061,14 +7061,19 @@ test.skipIf(skip)("the project shown again (the reply to init) keeps the picture
   expect(await page.evaluate<boolean>(shown)).toBe(true);
 });
 
-test.skipIf(skip)("Transitions: a panel of tiles previewed on hover; double-clicking one puts it on the nearest cut (every track cut there) on a Transitions track, with its own tab; changing the kind keeps the clip; Apply to All covers the other cut where every track cuts", async () => {
+test.skipIf(skip)("Transitions: a panel of tiles previewed on hover, in Simple and Stylised tabs (Simple first in a landscape video, Stylised most used first); double-clicking one puts it on the nearest cut (every track cut there) on a Transitions track, with its own tab; changing the kind keeps the clip; Apply to All covers the other cut where every track cuts", async () => {
   const steps = (await ui.core.history(ui.handle)).undo.length;
   await run("clip.split", { at: 2 });
   await run("clip.split", { at: 4 });
   await run("playhead.set", { time: 2.2 });
   await run("panel.show", { tool: "transitions" });
   await page.until(`!!document.querySelector('[data-item="transition:dip"]')`);
-  expect(await page.evaluate<string[]>("[...document.querySelectorAll('[data-transition-preview]')].map((e) => e.dataset.transitionPreview)")).toEqual(["zoom", "whip", "flash", "shake", "glitch", "blur", "dip", "crossfade", "slide", "push", "wipe"]);
+  const tiles = () => page.evaluate<string[]>("[...document.querySelectorAll('[data-transition-preview]')].map((e) => e.dataset.transitionPreview)");
+  expect(await tiles()).toEqual(["blur", "dip", "crossfade", "slide", "push", "wipe"]);
+  const stylised = async () => {
+    await page.click(...(await centre('[data-transition-tabs] button:last-child')));
+    await page.until(`!!document.querySelector('[data-item="transition:zoom"]')`);
+  };
   expect(await page.evaluate<boolean>(`document.body.innerText.includes(${JSON.stringify("Drag onto a clip's edge, or double-click for the whole picture at the nearest cut")})`)).toBe(true);
   await page.dblclick(...(await centre('[data-item="transition:dip"]')));
   const transitions = () => clips().filter((c) => c.type === "transition");
@@ -7100,6 +7105,11 @@ test.skipIf(skip)("Transitions: a panel of tiles previewed on hover; double-clic
   const piece = clips().find((c) => c.assetId === screen.assetId && ticksToSeconds(c.start) === 4)!;
   let { box, xAt, y, h } = await timelinePlaces(piece.id);
   const row = await timelinePlaces(transitions()[0]!.id);
+  // Stylised, most used first: Whip, used through ⌘K's count, leads; the rest keep their order.
+  await ui.core.itemUsed("transition:whip");
+  await stylised();
+  await page.until(`document.querySelector('[data-transition-preview]')?.dataset.transitionPreview === "whip"`);
+  expect(await tiles()).toEqual(["whip", "zoom", "flash", "shake", "glitch", "glitch-blocks", "vhs", "rgb-split", "light-leak"]);
   await page.drag(await centre('[data-item="transition:zoom"]'), [box.x + xAt(4.4), box.y + row.y + row.h / 2], undefined, 20);
   await arrived(() => transitions().length === 2);
   const zoom = transitions().find((c) => (c.props.transition as { kind: string }).kind === "zoom")!;

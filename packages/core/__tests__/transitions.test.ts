@@ -71,8 +71,8 @@ test("a transition at a cut works on the whole picture: Dip is black at the cut,
   expect(t.props.transition).toMatchObject({ kind: "flash", color: [1, 1, 1, 1] });
   near(await middle(2), [255, 255, 255], 40);
 
-  // Every kind's pass compiles and draws something at its cut.
-  for (const kind of ["zoom", "whip", "shake", "glitch", "blur"]) {
+  // Every kind's passes compile and draw something at its cut, the recipes of primitives too.
+  for (const kind of ["zoom", "whip", "shake", "glitch", "blur", "glitch-blocks", "vhs", "rgb-split", "light-leak"]) {
     await core.run(h, "edit.addTransition", { kind, time: 2 });
     const px = await middle(2.05);
     expect(px.some((v) => v > 30), kind).toBe(true);
