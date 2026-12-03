@@ -22,14 +22,14 @@ feature lands and when it is checked.
 | **Each family's own controls** (a recipe's knobs: Ink's start point, wobble, softness, droplets; Ripped Paper's hole size and edge; Light Leak's size and drift; Blocks' and VHS's jumps a second; Whip Pan's and Speed Ramp's top speed…), with a reset to the style's own value; agents set them as `knobs` | 2026-12-03 | (this branch) | UI flow (Ink's Wobble shown, gone for Drips); typecheck |
 | **Previews rendered by Beacon** (`scripts/transition-previews.ts`): each transition and style between two drawn sample shots, as a strip of frames beside styles.css (not inlined: 2.3 MB), the still the frame that shows it best, played on hover on the tile and in the Style list | 2026-12-03 | (this branch) | UI flow screenshots of the tiles and the Style list looked at by the agent; every still looked at |
 | **The Style list closes when a style is chosen** (it sat in a `<label>`, which clicked its button again) | 2026-12-03 | (this branch) | UI flow |
+| **A transition at cuts a frame apart plays** (the user's bug: shown scrubbing, not playing): cuts on other tracks within a sixth of a second count as one cut when a transition is fitted, and another kind picked for a transition keeps its place and length (the kind list re-fitted it between the two cuts, two frames) | 2026-12-03 | (this branch) | core test (fails before the fix with the project's two frames); UI flow (the kind list keeps the length); a copy of the user's project: lengthened, kind changed, placed fresh, and a frame rendered mid-way |
 | **Data version 4** for transitions (`style`, `knobs`) | 2026-12-03 | (this branch) | typecheck; migration is the identity |
 | **Data version 3** for transitions (the new kinds) | 2026-12-03 | (this branch) | typecheck; migration is the identity |
 | **Data version 2** for transitions: an older Beacon refuses a project with kinds it can't draw | 2026-12-03 | (this branch) | typecheck; migration is the identity |
 
 ### Not checked yet
 
-- **Open bug (the user, 2026-12-03): transitions show when scrubbing but not during playback.** In one of the user's projects, a whole-picture transition over a cut where a full-screen graphic and the camera cut two frames apart (Ink, then changed in the dropdown to another kind) appears when scrubbing but not when the video plays. Not yet investigated.
-
+- In the app: the transition at 92 s in the Riemann project, lengthened with Duration (it was left two frames long), plays; then another kind picked from the list keeps its length
 - In the app: Blocks, VHS, RGB Split and Light Leak on a clip pair and over the whole picture, on a talking-head take, in a Short and a long video: do they read as the references do?
 - In the app: the four new tiles' hover previews
 - In the app: the rendered previews playing on hover (tiles and the Style list), smooth and in step; the app's build copies them (Beacon Dev needs a rebuild)

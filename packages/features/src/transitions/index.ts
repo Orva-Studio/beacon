@@ -307,14 +307,19 @@ function trackIndex(project: Project): number {
 }
 
 /**
+ * Cuts closer than this are one edit: a graphic ending a frame or two before the camera cuts. Each side of the cut is
+ * still drawn from its own track's cut (`pictureBetween`), so a transition runs across both.
+ */
+const SAME_CUT = TICKS_PER_SECOND / 6;
+
+/**
  * Its length at cut `t`: at most the room to the cuts either side, and not before the start; a whole number of frames
  * each side, as clip edges snap to frames and it must stay centred on the cut.
  */
 function fit(project: Project, seconds: number, t: number, all: number[]): number {
   const frame = (TICKS_PER_SECOND * project.settings.fps.den) / project.settings.fps.num;
-  const i = all.indexOf(t);
-  const before = i > 0 ? t - all[i - 1]! : t;
-  const after = i >= 0 && i < all.length - 1 ? all[i + 1]! - t : Infinity;
+  const before = t - (all.findLast((x) => x < t - SAME_CUT) ?? 0);
+  const after = (all.find((x) => x > t + SAME_CUT) ?? Infinity) - t;
   const half = Math.min(secondsToTicks(seconds) / 2, t, before / 2, after / 2);
   return 2 * Math.max(1, Math.round(half / frame)) * frame;
 }
@@ -323,6 +328,8 @@ interface Placement {
   t: number;
   props: TransitionProps;
   ticks: number;
+  /** A transition already at the cut keeps where it is and how long (another kind picked for it). */
+  keep?: boolean;
 }
 
 /** The steps putting a transition at each cut: one there already changes, the rest go on the Transitions track. */
@@ -336,7 +343,7 @@ function place(ctx: ActionContext, placements: Placement[]): ActionStep[] {
       continue;
     }
     steps.push({ command: "clip.set", args: { clip: there.clip.id, props: { transition: p.props } } });
-    steps.push({ command: "clip.trim", args: { clip: there.clip.id, start: ticksToSeconds(p.t - p.ticks / 2), end: ticksToSeconds(p.t + p.ticks / 2) } });
+    if (!p.keep) steps.push({ command: "clip.trim", args: { clip: there.clip.id, start: ticksToSeconds(p.t - p.ticks / 2), end: ticksToSeconds(p.t + p.ticks / 2) } });
   }
   if (!fresh.length) return steps;
   const track: Track | undefined = ctx.project.tracks.find((t) => t.name === TRACK && !t.locked);
@@ -439,7 +446,7 @@ export const transitions = defineFeature({
     defineAction({
       id: "edit.addTransition",
       description:
-        `Add a transition, and select it: ${TRANSITION_KINDS.map(describeKind).join("; ")}. A style is set here or later as the transition's \`style\`; its controls (beside strength, direction and colour) as \`knobs\` {id: value} with clip_set (props.transition.knobs) or on a clip's transition-in/out params. Without \`clip\`, at the cut nearest \`time\` (default the playhead) over the whole picture under its track, \`duration\` seconds (default the kind's own) centred on the cut; one already at that cut becomes this one (a cut is where one clip of media ends and the next on its track starts). With \`clip\`, on that clip's picture (not the clips linked to it), at its edge nearest \`time\`: going in at its start or out at its end, \`duration\` seconds from that edge (default half the kind's own); where that edge meets the next or previous clip on its track (a cut), that clip gets the other half, so the transition runs across the cut; one already on an edge becomes this one`,
+        `Add a transition, and select it: ${TRANSITION_KINDS.map(describeKind).join("; ")}. A style is set here or later as the transition's \`style\`; its controls (beside strength, direction and colour) as \`knobs\` {id: value} with clip_set (props.transition.knobs) or on a clip's transition-in/out params. Without \`clip\`, at the cut nearest \`time\` (default the playhead) over the whole picture under its track, \`duration\` seconds (default the kind's own) centred on the cut; one already at that cut becomes this one, keeping its place and length unless \`duration\` is given (a cut is where one clip of media ends and the next on its track starts). With \`clip\`, on that clip's picture (not the clips linked to it), at its edge nearest \`time\`: going in at its start or out at its end, \`duration\` seconds from that edge (default half the kind's own); where that edge meets the next or previous clip on its track (a cut), that clip gets the other half, so the transition runs across the cut; one already on an edge becomes this one`,
       args: z.strictObject({
         kind: z.enum(TRANSITION_KINDS),
         style: z.string().optional().describe("One of the kind's styles (listed with each kind above); default its first"),
@@ -490,7 +497,7 @@ export const transitions = defineFeature({
         const ticks = fit(ctx.project, duration ?? TRANSITION_INFO[kind].seconds, t, all);
         return {
           label: `Add ${TRANSITION_INFO[kind].name} Transition`,
-          steps: place(ctx, [{ t, props, ticks }]),
+          steps: place(ctx, [{ t, props, ticks, keep: duration === undefined }]),
           after: (r) => {
             const id = there?.clip.id ?? (r.at(-1) as string);
             return [{ command: "selection.set", args: { clips: [id], linked: false } }, { command: "inspector.tab", args: { tab: "transition" } }];

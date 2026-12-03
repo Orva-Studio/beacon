@@ -4120,8 +4120,9 @@ Resolve template previews the user recorded (Uppbeat: "Speed Ramp Transitions", 
   same for agents. Transitions data version 4 (`style`, `knobs`). Also found by the user's test: whole-picture
   transitions missed a side when tracks cut a frame or two apart (fixed, each track meets at its own cut). Built the
   same day: 45 styles over eight families, knobs on thirteen, previews rendered (2.3 MB of strips beside the view's
-  styles.css, loaded as tiles show). **Open bug** (the user, 2026-12-03): a transition shows when scrubbing but not
-  during playback (`docs/tested.md`); fix it before anything else in 16c.
+  styles.css, loaded as tiles show). Fixed the next session: a transition shown when scrubbing but not playing was two frames long, as the kind
+  list re-fitted it between a graphic's cut and the camera's a frame later; near cuts are now one cut and a kind change
+  keeps the length.
 
 ### Phase 17 — Themes (the user, 2026-12-02; after Phase 16)
 

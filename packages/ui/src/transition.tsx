@@ -87,7 +87,7 @@ export function TransitionTab({ clip, host }: { clip: Clip; host: Host }) {
       <div className="flex flex-col gap-3 py-1" data-transition-tab>
         <label className="flex flex-col gap-1">
           <span className="text-label font-medium text-text-muted">Transition</span>
-          <Select value={t.kind} onChange={(e) => host.run("edit.addTransition", { kind: e.target.value, time: mid, duration: seconds })} data-transition-kind>
+          <Select value={t.kind} onChange={(e) => host.run("edit.addTransition", { kind: e.target.value, time: mid })} data-transition-kind>
             {Object.entries(TRANSITION_RECIPES).map(([id, { name }]) => (
               <option key={id} value={id}>
                 {name}

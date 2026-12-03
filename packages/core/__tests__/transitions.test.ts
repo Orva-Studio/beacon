@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { tool } from "@beacon/media";
 import { renderProject } from "@beacon/render";
-import { secondsToTicks, type Clip } from "@beacon/model";
+import { secondsToTicks, ticksToSeconds, type Clip } from "@beacon/model";
 import { LocalCore } from "../src";
-import { ramped } from "@beacon/features";
+import { BUILTIN, ramped } from "@beacon/features";
 
 const dir = mkdtempSync(join(tmpdir(), "beacon-transitions-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -262,5 +262,38 @@ test("over the whole picture, each track meets at its own cut: a graphic ending 
   const px = await rgba(join(dir, "own-cut", `f${String(f).padStart(6, "0")}.png`));
   const i = ((height / 2) * width + width / 2) * 4;
   expect([...px.subarray(i, i + 3)]).toEqual([0, 255, 0]);
+  await core.close(h);
+});
+
+// The user's Riemann project (2026-12-03): Ink lengthened by hand at a cut where a graphic ends a frame before the
+// camera, then another kind picked in the tab, shrank back to two frames: seen scrubbing, gone in playback.
+test("cuts a frame apart on two tracks are one cut: a transition there gets its own length, and another kind picked for it keeps its place and length", async () => {
+  const core = new LocalCore({ cacheDir: join(dir, "cache-near-cut") });
+  const h = await core.create({ path: join(dir, "near-cut.beproj") });
+  const paths = [await solid("red", [255, 0, 0]), await solid("blue", [0, 0, 255]), await solid("green", [0, 255, 0]), await solid("white", [255, 255, 255])];
+  const all = () => core.doc(h).tracks.flatMap((t) => t.clips);
+  const transition = () => all().find((c) => c.type === "transition")!;
+  const [red, blue, green, white] = (await core.import(h, paths)).assets as string[];
+  await core.run(h, "clip.remove", { clips: all().filter((c) => c.assetId).map((c) => c.id) });
+  const low = (await core.run(h, "track.add", { name: "Camera", index: 0 })).results[0];
+  const high = (await core.run(h, "track.add", { name: "Graphics", index: 1 })).results[0];
+  const frame = core.doc(h).settings.fps.den / core.doc(h).settings.fps.num;
+  await core.run(h, "clip.add", { track: low, type: "image", assetId: red, start: 0, duration: 4 });
+  await core.run(h, "clip.add", { track: low, type: "image", assetId: blue, start: 4, duration: 4 });
+  await core.run(h, "clip.add", { track: high, type: "image", assetId: green, start: 0, duration: 4 - frame });
+  await core.run(h, "clip.add", { track: high, type: "image", assetId: white, start: 4 - frame, duration: 4 + frame });
+
+  await core.run(h, "edit.addTransition", { kind: "ink", time: 4 });
+  expect(ticksToSeconds(transition().duration)).toBeCloseTo(BUILTIN.ink.seconds, 1);
+
+  await core.run(h, "clip.trim", { clip: transition().id, start: 3.5, end: 4.5 });
+  const { id, start, duration } = transition();
+  const mid = ticksToSeconds(start + duration / 2);
+  // As the Transition tab's kind list runs it.
+  await core.run(h, "edit.addTransition", { kind: "ripped-paper", time: mid });
+  expect(transition()).toMatchObject({ id, start, duration, props: { transition: { kind: "ripped-paper" } } });
+  // Given a length, it takes it.
+  await core.run(h, "edit.addTransition", { kind: "dip", time: mid, duration: 0.6 });
+  expect(transition().duration).toBe(secondsToTicks(0.6));
   await core.close(h);
 });

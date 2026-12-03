@@ -7088,6 +7088,7 @@ test.skipIf(skip)("Transitions: a panel of tiles previewed on hover, in Simple a
   await page.evaluate(`(() => { const s = document.querySelector('[data-transition-kind]'); s.value = 'flash'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await arrived(() => (transitions()[0]?.props.transition as { kind: string }).kind === "flash");
   expect(transitions().map((c) => c.id)).toEqual([t.id]);
+  expect(transitions()[0]).toMatchObject({ start: t.start, duration: t.duration });
   expect((transitions()[0]!.props.transition as { color: number[] }).color).toEqual([1, 1, 1, 1]);
 
   // Ink, then one of its styles from the Style list (each option its own rendered preview), then its own control.
