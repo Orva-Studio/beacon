@@ -565,6 +565,37 @@ button:hover .tp-rgb-split .tp-frame {
     transform: translateX(-3%);
   }
 }
+button:hover .tp-speed-ramp .tp-a {
+  animation: tp-a 2.4s infinite, tp-ramp-out 2.4s infinite;
+}
+button:hover .tp-speed-ramp .tp-b {
+  animation: tp-b 2.4s infinite, tp-ramp-in 2.4s infinite;
+}
+@keyframes tp-ramp-out {
+  0%,
+  30% {
+    transform: none;
+    filter: none;
+  }
+  50% {
+    transform: scale(1.35) translateX(-6%);
+    filter: blur(5px);
+    animation-timing-function: cubic-bezier(0.8, 0, 1, 1);
+  }
+}
+@keyframes tp-ramp-in {
+  0%,
+  50% {
+    transform: scale(1.35) translateX(6%);
+    filter: blur(5px);
+    animation-timing-function: cubic-bezier(0, 0, 0.3, 1);
+  }
+  80%,
+  100% {
+    transform: none;
+    filter: none;
+  }
+}
 button:hover .tp-light-leak .tp-veil {
   background: radial-gradient(circle at 30% 50%, #fff3d6 0 8%, #ff8a2b 25%, rgba(255, 60, 20, 0.5) 45%, transparent 70%);
   background-size: 200% 100%;

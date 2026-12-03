@@ -7109,7 +7109,7 @@ test.skipIf(skip)("Transitions: a panel of tiles previewed on hover, in Simple a
   await ui.core.itemUsed("transition:whip");
   await stylised();
   await page.until(`document.querySelector('[data-transition-preview]')?.dataset.transitionPreview === "whip"`);
-  expect(await tiles()).toEqual(["whip", "zoom", "flash", "shake", "glitch", "glitch-blocks", "vhs", "rgb-split", "light-leak"]);
+  expect(await tiles()).toEqual(["whip", "zoom", "flash", "shake", "glitch", "glitch-blocks", "vhs", "rgb-split", "speed-ramp", "light-leak"]);
   await page.drag(await centre('[data-item="transition:zoom"]'), [box.x + xAt(4.4), box.y + row.y + row.h / 2], undefined, 20);
   await arrived(() => transitions().length === 2);
   const zoom = transitions().find((c) => (c.props.transition as { kind: string }).kind === "zoom")!;

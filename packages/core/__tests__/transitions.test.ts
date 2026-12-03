@@ -6,6 +6,7 @@ import { tool } from "@beacon/media";
 import { renderProject } from "@beacon/render";
 import { secondsToTicks, type Clip } from "@beacon/model";
 import { LocalCore } from "../src";
+import { ramped } from "@beacon/features";
 
 const dir = mkdtempSync(join(tmpdir(), "beacon-transitions-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -72,7 +73,7 @@ test("a transition at a cut works on the whole picture: Dip is black at the cut,
   near(await middle(2), [255, 255, 255], 40);
 
   // Every kind's passes compile and draw something at its cut, the recipes of primitives too.
-  for (const kind of ["zoom", "whip", "shake", "glitch", "blur", "glitch-blocks", "vhs", "rgb-split", "light-leak"]) {
+  for (const kind of ["zoom", "whip", "shake", "glitch", "blur", "glitch-blocks", "vhs", "rgb-split", "speed-ramp", "light-leak"]) {
     await core.run(h, "edit.addTransition", { kind, time: 2 });
     const px = await middle(2.05);
     expect(px.some((v) => v > 30), kind).toBe(true);
@@ -220,3 +221,17 @@ test("two-sided transitions show both clips at once, from media past the cut: Cr
   near((await at(3)).left, BLUE);
   await core.close(h);
 }, 120_000);
+
+test("a speed ramp's clocks: normal speed where they meet ordinary playback, the top speed at the cut, and the side coming in back on its own time when it ends", () => {
+  const out = (t: number) => ramped("end", t, 10, 0.4, 9);
+  expect(out(10)).toEqual({ time: 10, speed: 1 });
+  expect(out(10.4).speed).toBe(9);
+  // Past the out point by a quarter of the extra speed over the half: (9 − 1) × 0.4 / 4.
+  expect(out(10.4).time).toBeCloseTo(10.4 + 0.8);
+  const into = (t: number) => ramped("start", t, 20, 0.4, 9);
+  expect(into(20).speed).toBe(9);
+  expect(into(20).time).toBeCloseTo(20 - (8 * 0.4) / 3);
+  expect(into(20.4)).toEqual({ time: 20.4, speed: 1 });
+  // Always forward: never shows a moment it has passed.
+  for (let t = 20; t < 20.4; t += 0.01) expect(into(t + 0.01).time).toBeGreaterThan(into(t).time);
+});

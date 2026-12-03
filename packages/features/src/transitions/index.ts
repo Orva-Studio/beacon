@@ -7,6 +7,7 @@ import {
   parseColor,
   RgbaSchema,
   secondsToTicks,
+  timelineTimeAt,
   TICKS_PER_SECOND,
   ticksToSeconds,
   type ActionContext,
@@ -17,6 +18,7 @@ import {
   type ClipEval,
   type EvalContext,
   type Layer,
+  type PassUse,
   type Project,
   type RGBA,
   type Track,
@@ -24,7 +26,7 @@ import {
 } from "@beacon/model";
 import { cuts, nearestCut, sharedCuts } from "./cuts";
 import { across, CLIP_TRANSITIONS, transitionEdge, transitionPartner } from "./label";
-import { BUILTIN, PRIMITIVES, recipePasses, type BuiltinKind, type Combine, type Recipe } from "./recipe";
+import { BUILTIN, PRIMITIVES, ramped, recipePasses, type BuiltinKind, type Combine, type Recipe } from "./recipe";
 import wgsl from "./transitions.wgsl" with { type: "text" };
 
 export { cuts, nearestCut, sharedCuts, CLIP_TRANSITIONS };
@@ -36,8 +38,11 @@ export type TransitionKind = BuiltinKind;
 const recipeOf = (kind: TransitionKind): Recipe => BUILTIN[kind];
 const kindsWhere = (test: (r: Recipe) => boolean) => TRANSITION_KINDS.filter((k) => test(recipeOf(k)));
 
-/** The kinds that show both sides of the cut at once: the picture after it drawn over the one before. */
-export const TWO_SIDED: readonly TransitionKind[] = kindsWhere((r) => r.combine !== "cut");
+/**
+ * The kinds drawn as layers of their own rather than passes over what is there: both sides of the cut at once, or a
+ * side on its own clock (a speed ramp).
+ */
+export const TWO_SIDED: readonly TransitionKind[] = kindsWhere((r) => r.combine !== "cut" || !!r.time);
 /** The kinds with a direction: where a whip throws the picture, or where a slide, push or wipe moves. */
 export const DIRECTED: readonly TransitionKind[] = kindsWhere((r) => r.controls.includes("direction"));
 /** The kinds with a strength (how far, how hard, how bright). */
@@ -114,6 +119,8 @@ export function between(kind: Combine, p: number, direction: keyof typeof MOVES,
   const move = MOVES[direction];
   const q = smooth(Math.min(1, Math.max(0, p)));
   switch (kind) {
+    case "cut":
+      return sides(p < 0.5 ? {} : undefined, p < 0.5 ? undefined : {});
     case "crossfade":
       return sides({ opacity: to.length ? 1 : 1 - p }, { opacity: p });
     case "slide":
@@ -147,15 +154,55 @@ export function between(kind: Combine, p: number, direction: keyof typeof MOVES,
 function clipBetween(edge: "start" | "end", e: ClipEval & { main: VisualLayer }, p: ClipTransition, ctx: EvalContext) {
   const into = clipProgress(edge, e, p);
   if (into === undefined) return;
+  const recipe = recipeOf(p.kind);
   const fx = e.clip.effects.find((x) => x.type === CLIP_TRANSITIONS[edge])!;
   const partner = transitionPartner([e.track], e.clip, fx);
-  const other = partner?.fx.enabled ? ctx.evalClip(partner.clip, e.track, e.time, { sample: e.sample }).layers : [];
-  const own = [...e.layers];
-  const at = partner ? (edge === "end" ? into / 2 : 0.5 + into / 2) : into;
-  const combine = recipeOf(p.kind).combine;
-  const layers = edge === "end" ? between(combine, at, p.direction, own, other, ctx.canvas, [0, 0, 0, 0]) : between(combine, at, p.direction, other, own, ctx.canvas, [0, 0, 0, 0]);
+  const at = partner || recipe.time ? (edge === "end" ? into / 2 : 0.5 + into / 2) : into;
+  const length = Math.min(secondsToTicks(p.duration), e.clip.duration);
+  const h0 = edge === "end" ? e.clip.start + e.clip.duration - length : e.clip.start;
+  // A ramped side is its own clip on its own clock; a cut needs nothing from across it.
+  const own = recipe.time ? rampedLayers(edge, e.time, h0, length, recipe, p.strength, ctx, (t) => ctx.evalClip(e.clip, e.track, inMedia(e.clip, t), { sample: true }).layers) : [...e.layers];
+  const other = partner?.fx.enabled && recipe.combine !== "cut" ? ctx.evalClip(partner.clip, e.track, e.time, { sample: e.sample }).layers : [];
+  const layers = edge === "end" ? between(recipe.combine, at, p.direction, own, other, ctx.canvas, [0, 0, 0, 0]) : between(recipe.combine, at, p.direction, other, own, ctx.canvas, [0, 0, 0, 0]);
+  const [dx, dy] = DIRECTIONS[p.direction];
+  const passes = recipePasses(recipe, { p: at, seconds: ticksToSeconds(e.time - h0) + (edge === "start" ? p.duration : 0), strength: p.strength, dx, dy, color: p.color });
   e.layers.length = 0;
-  e.layers.push(...layers);
+  e.layers.push(...withPasses(layers, passes, ctx.canvas));
+}
+
+/** `t`, or the clip's first moment of media if `t` is before it: a ramp's clock can reach back past the file's start. */
+const inMedia = (clip: Clip, t: number) => Math.max(t, Math.ceil(timelineTimeAt(clip, 0)));
+
+/** `layers` as one canvas-sized group running `passes`, or as they are with none. */
+function withPasses(layers: Layer[], passes: PassUse[], canvas: { width: number; height: number }): Layer[] {
+  if (!passes.length || !layers.length) return layers;
+  return [{ kind: "visual", content: { type: "group", background: [0, 0, 0, 0], layers }, size: [canvas.width, canvas.height], transform: IDENTITY, passes }];
+}
+
+/**
+ * One side of a speed ramp at `time`: what `at` draws on its ramped clock, several moments along the way averaged
+ * when it's fast (each a group over the ones before at 1/(i+1), so all weigh the same), for motion blur.
+ */
+function rampedLayers(edge: "start" | "end", time: number, h0: number, half: number, recipe: Recipe, strength: number, ctx: EvalContext, at: (t: number) => Layer[]): Layer[] {
+  const top = 1 + (recipe.time!.speed - 1) * Math.min(2, strength * 2);
+  const clock = (t: number) => ramped(edge, t, h0, half, top);
+  const n = Math.max(1, Math.min(recipe.time!.blend, Math.ceil(clock(time).speed / 1.5)));
+  const frame = secondsToTicks(ctx.frameSeconds);
+  // A moment past the end of the media draws nothing: it is left out, not averaged in as empty (which darkens).
+  // The same moment twice (clamped at the media's start) is one sample.
+  const seen = new Set<string>();
+  const samples = Array.from({ length: n }, (_, i) => at(Math.round(clock(time - (frame * i) / n).time))).filter((l) => {
+    const key = JSON.stringify(l);
+    return l.length && !seen.has(key) && !!seen.add(key);
+  });
+  if (!samples.length) return at(time);
+  return samples.map((layers, i): Layer => ({
+    kind: "visual",
+    content: { type: "group", background: [0, 0, 0, 0], layers },
+    size: [ctx.canvas.width, ctx.canvas.height],
+    transform: IDENTITY,
+    opacity: 1 / (i + 1),
+  }));
 }
 
 /**
@@ -169,10 +216,23 @@ function pictureBetween(e: ClipEval, t: TransitionProps, ctx: EvalContext) {
   const below = ctx.project.tracks.slice(0, index).filter((k) => !k.hidden);
   const side = (live: (c: Clip) => boolean) =>
     below.flatMap((k) => k.clips.filter((c) => c.type !== "transition" && live(c)).flatMap((c) => ctx.evalClip(c, k, e.time, { sample: e.sample }).layers));
-  const from = side((c) => c.start < cut && clipEnd(c) >= cut);
-  const to = side((c) => c.start <= cut && clipEnd(c) > cut);
+  const before = (c: Clip) => c.start < cut && clipEnd(c) >= cut;
+  const after = (c: Clip) => c.start <= cut && clipEnd(c) > cut;
   const p = (e.time - e.clip.start) / e.clip.duration;
-  e.layers.push(...between(recipeOf(t.kind).combine, p, t.direction, from, to, ctx.canvas, parseColor(ctx.project.settings.background)));
+  const recipe = recipeOf(t.kind);
+  const background = parseColor(ctx.project.settings.background);
+  let layers: Layer[];
+  if (recipe.time) {
+    // Each side on its own clock, only the one showing: before the cut until the middle, after it from then.
+    const half = e.clip.duration / 2;
+    const edge = p < 0.5 ? "end" : "start";
+    const shown = rampedLayers(edge, e.time, p < 0.5 ? e.clip.start : e.clip.start + half, half, recipe, t.strength, ctx, (at) =>
+      below.flatMap((k) => k.clips.filter((c) => c.type !== "transition" && (p < 0.5 ? before(c) : after(c))).flatMap((c) => ctx.evalClip(c, k, inMedia(c, at), { sample: true }).layers)),
+    );
+    layers = between("cut", p, t.direction, p < 0.5 ? shown : [], p < 0.5 ? [] : shown, ctx.canvas, background);
+  } else layers = between(recipe.combine, p, t.direction, side(before), side(after), ctx.canvas, background);
+  const [dx, dy] = DIRECTIONS[t.direction];
+  e.layers.push(...withPasses(layers, recipePasses(recipe, { p, seconds: ticksToSeconds(e.time - e.clip.start), strength: t.strength, dx, dy, color: t.color }), ctx.canvas));
 }
 
 const kindProps = (kind: TransitionKind, from?: Partial<TransitionProps>): TransitionProps => ({
@@ -310,6 +370,8 @@ export const transitions = defineFeature({
     params: clipTransitionSchema,
     defaults: () => ({ kind: "zoom", duration: TRANSITION_INFO.zoom.seconds / 2, strength: 0.5, direction: "left", color: WHITE }),
     apply(e: ClipEval & { main: VisualLayer }, p: Record<string, any>, ctx: EvalContext) {
+      // A ramp samples its own clip again: those samples are the picture before the transition.
+      if (e.sample && recipeOf(p.kind).time) return;
       if (TWO_SIDED.includes(p.kind)) return clipBetween(edge, e, p as ClipTransition, ctx);
       const use = clipTransition(edge, e, p as ClipTransition);
       if (use.length) (e.main.passes ??= []).push(...use);

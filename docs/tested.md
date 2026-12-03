@@ -14,6 +14,7 @@ feature lands and when it is checked.
 | **Every transition is a recipe**: how the two sides meet, then primitive shader passes with an envelope, amount, jump rate and seed; the eleven kinds as built-in recipes draw the same frames as before | 2026-12-03 | (this branch) | 154 frames (each kind on a clip pair and over the whole picture, 7 moments) compared pixel for pixel with the renders before the change |
 | **Primitives**: RGB split, strips, blocks, block shift, row waves, noise and scan lines, colour shift, directional and radial blur, move, exposure, light leak | 2026-12-03 | (this branch) | core test (each new recipe draws at its cut, so every shader compiles); frames on `take.brec` looked at by the agent |
 | **Blocks, VHS, RGB Split, Light Leak** (from the user's Uppbeat references: Glitch Transition Blue, Speed Ramp) | 2026-12-03 | (this branch) | frame sheets across the cut on `take.brec` looked at by the agent; tuned until Blocks and VHS matched the reference's look |
+| **Speed Ramp**: each side on its own clock (the clip before speeding up hard into the cut, a cube; the one after slowing from that speed, a square), up to six moments averaged per frame for motion blur, a radial blur on top; moments before a file's start held at its first frame, identical moments sampled once | 2026-12-03 | (this branch) | core test (the clocks: speed 1 where they meet playback, the top at the cut, the incoming side back on its own time, always forward); frame sheets on `take.brec` (whole picture) and on the screen animation `video-3.mp4` (a clip pair) looked at by the agent |
 | **Simple and Stylised tabs**: Simple first in a landscape video, Stylised in a Short; Stylised sorted by the user's own use (the counts ⌘K keeps, on the Mac) | 2026-12-03 | (this branch) | UI flow (`Transitions: a panel of tiles…`); screenshots of both tabs looked at by the agent |
 | **Data version 2** for transitions: an older Beacon refuses a project with kinds it can't draw | 2026-12-03 | (this branch) | typecheck; migration is the identity |
 
@@ -22,6 +23,8 @@ feature lands and when it is checked.
 - In the app: Blocks, VHS, RGB Split and Light Leak on a clip pair and over the whole picture, on a talking-head take, in a Short and a long video: do they read as the references do?
 - In the app: the four new tiles' hover previews
 - In the app: a Short opens the panel on Stylised; Stylised reorders as transitions are used
+- In the app: Speed Ramp on footage that moves (B-roll, a camera move, fast scrolling) and on a talking head, a clip pair and the whole picture: does it read as the Uppbeat reference? Is the top speed right?
+- In the app: the preview's frame rate through Speed Ramp (several decodes per frame at speed)
 - In the app: the preview's frame rate through Blocks and VHS (several passes per frame); export matching the preview
 
 ## Two-sided transitions: Crossfade, Slide, Push, Wipe; Apply to All on a clip (`feat/crossfade`, Phase 16b)

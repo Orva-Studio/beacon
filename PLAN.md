@@ -4100,8 +4100,8 @@ Resolve template previews the user recorded (Uppbeat: "Speed Ramp Transitions", 
 
 - **16c progress (2026-12-03, `feat/transition-recipes`)**: recipes and the first primitives are in; the eleven kinds
   draw identical frames as built-in recipes; Blocks, VHS, RGB Split and Light Leak added; Simple / Stylised tabs with
-  Stylised sorted by the user's own use; transitions data version 2. Next: Speed Ramp (time remapping per side and
-  frame blending), the two-input pass and GL Transitions ports, then the MCP recipe tools and Yours.
+  Stylised sorted by the user's own use; transitions data version 2; Speed Ramp (a recipe's `time`: each side on its
+  own clock, frame blending). Next: the two-input pass and GL Transitions ports, then the MCP recipe tools and Yours.
 
 ### Phase 17 — Themes (the user, 2026-12-02; after Phase 16)
 

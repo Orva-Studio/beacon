@@ -71,6 +71,12 @@ export const RecipeSchema = z.strictObject({
   /** The length it starts with, across the cut. */
   seconds: z.number().positive().max(5),
   combine: z.enum(COMBINES),
+  /**
+   * A speed ramp: each side's own clock, the clip before speeding up into the cut (its media past the out point) and
+   * the one after starting that fast and slowing back (its media before the in point). `speed`: how many times faster
+   * at the cut at half strength; `blend`: frames averaged into each frame at speed, for its motion blur.
+   */
+  time: z.strictObject({ speed: z.number().min(1).max(30), blend: z.int().min(1).max(8) }).optional(),
   passes: z.array(PassStepSchema).max(8),
   /** The controls it answers to, beside its length. */
   controls: z.array(z.enum(["strength", "direction", "color"])),
@@ -139,6 +145,16 @@ export const BUILTIN = {
     ],
     controls: ["strength", "direction"],
   },
+  "speed-ramp": {
+    name: "Speed Ramp",
+    title: "Speeds up hard into the cut and slows down after it, blurred at speed: best on footage that moves",
+    tab: "stylised",
+    seconds: 0.8,
+    combine: "cut",
+    time: { speed: 10, blend: 6 },
+    passes: [{ primitive: "radial-blur", ease: "in", amount: 0.5 }],
+    controls: ["strength"],
+  },
   "light-leak": {
     name: "Light Leak",
     title: "Warm film light washes over the cut",
@@ -155,6 +171,18 @@ export const BUILTIN = {
 } as const satisfies Record<string, Recipe>;
 
 export type BuiltinKind = keyof typeof BUILTIN;
+
+/**
+ * Where a speed-ramped side's clock is at `t` (seconds), its half of the transition starting at `h0` and `half`
+ * seconds long, `top` times faster at the cut: the clip going out speeds up late and hard (a cube), the one coming in
+ * slows down more gently (a square), as speed-ramp templates do. Returns the time shown and the speed there.
+ */
+export function ramped(edge: "start" | "end", t: number, h0: number, half: number, top: number): { time: number; speed: number } {
+  const u = Math.min(1, Math.max(0, (t - h0) / half));
+  if (edge === "end") return { time: h0 + half * (u + ((top - 1) * u ** 4) / 4), speed: 1 + (top - 1) * u ** 3 };
+  const v = 1 - u;
+  return { time: h0 + half - half * (v + ((top - 1) * v ** 3) / 3), speed: 1 + (top - 1) * v ** 2 };
+}
 
 const eased = (x: number, ease: Ease = "smooth") =>
   ease === "linear" ? x : ease === "in" ? x * x : ease === "out" ? 1 - (1 - x) * (1 - x) : x * x * (3 - 2 * x);
