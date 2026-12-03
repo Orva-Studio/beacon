@@ -4086,7 +4086,11 @@ Resolve template previews the user recorded (Uppbeat: "Speed Ramp Transitions", 
   work in Shorts and long videos; the panel opens on Stylised in a Short, Simple otherwise.
 - **Overlay-video transitions (light leaks, film burns as video files) only if an agent needs them** (the user):
   parked until a look can't be drawn by primitives.
-- Order: #67 merged and released first; then the recipe format, primitives and built-ins remade (identical
+- **Most used first, counted on the Mac** (the user, 2026-12-03): Stylised sorted by the user's own use, counted
+  locally, nothing sent. Anonymous counts (a weekly batch of which kinds were added, no ids or project details,
+  to Better Stack, behind a "Share anonymous usage" setting beside error reports) come once there are enough
+  testers to mean something; first used to choose what to build, then perhaps to rank by everyone's use.
+- Order (the user, 2026-12-03: 16c starts before v0.25.0 is cut): then the recipe format, primitives and built-ins remade (identical
   frames), the tabs; then Speed Ramp and glitch styles; then the MCP recipe tools and Yours; GL Transitions ports
   alongside. The user can record more Uppbeat previews as references (uppbeat.io/motion-graphics/category/transitions).
 
