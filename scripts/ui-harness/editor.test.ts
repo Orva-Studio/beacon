@@ -1445,9 +1445,9 @@ test.skipIf(skip)("Record previews the chosen screen and camera with the size ea
   expect(previews().at(-1)).toEqual({});
 });
 
-test.skipIf(skip)("Help › Send Feedback… (or the rail's megaphone): anonymous unless an email is given; a message, an optional reply email, diagnostics on (readable first); Send needs words, then thanks", async () => {
+test.skipIf(skip)("Help › Send Feedback… (or the rail's smiley): anonymous unless an email is given; a message, an optional reply email, diagnostics on (readable first); Send needs words, then thanks", async () => {
   const before = ui.menus.length;
-  // The megaphone at the foot of the tool rail asks the app for it, as Help › Send Feedback… does.
+  // The smiley at the foot of the tool rail asks the app for it, as Help › Send Feedback… does.
   await page.click(...(await centre("[data-feedback-open]")));
   await arrived(() => ui.menus.slice(before).includes("app:app.feedback"));
   ui.send("feedback", {});

@@ -9,7 +9,7 @@ export interface FeedbackHost {
 }
 
 /**
- * Help › Send Feedback… (or the rail's megaphone): what happened or what they'd like, sent to Orva anonymously
+ * Help › Send Feedback… (or the rail's smiley): what happened or what they'd like, sent to Orva anonymously
  * with the diagnostics report (on, readable first), and an optional email for an answer.
  */
 export function FeedbackUi({ host }: { host: FeedbackHost }) {

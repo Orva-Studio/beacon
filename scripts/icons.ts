@@ -14,7 +14,7 @@ const NAMES = [
   "trash", "x", "sparkle", "monitor-play", "video-camera", "image", "music-note", "sort-ascending", "sort-descending",
   "caret-down", "dots-three", "eyedropper", "gauge", "link-simple-horizontal", "magnifying-glass", "squares-four", "list", "check", "closed-captioning",
   "align-top", "align-center-vertical", "align-bottom", "align-left", "align-center-horizontal", "align-right", "floppy-disk", "folder-open",
-  "intersect", "megaphone",
+  "intersect", "smiley",
 ];
 
 /** Drawn for Beacon on the same grid, where Phosphor has no match: regular (a 16-unit outline), then fill. */
