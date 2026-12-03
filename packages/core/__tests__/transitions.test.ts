@@ -235,3 +235,32 @@ test("a speed ramp's clocks: normal speed where they meet ordinary playback, the
   // Always forward: never shows a moment it has passed.
   for (let t = 20; t < 20.4; t += 0.01) expect(into(t + 0.01).time).toBeGreaterThan(into(t).time);
 });
+
+test("over the whole picture, each track meets at its own cut: a graphic ending a frame before the cut below still shows going out", async () => {
+  const core = new LocalCore({ cacheDir: join(dir, "cache-own-cut") });
+  const h = await core.create({ path: join(dir, "own-cut.beproj") });
+  const paths = [await solid("red", [255, 0, 0]), await solid("blue", [0, 0, 255]), await solid("green", [0, 255, 0]), await solid("white", [255, 255, 255])];
+  const all = () => core.doc(h).tracks.flatMap((t) => t.clips);
+  const [red, blue, green, white] = (await core.import(h, paths)).assets as string[];
+  await core.run(h, "clip.remove", { clips: all().filter((c) => c.assetId).map((c) => c.id) });
+  const low = (await core.run(h, "track.add", { name: "Camera", index: 0 })).results[0];
+  const high = (await core.run(h, "track.add", { name: "Graphics", index: 1 })).results[0];
+  const frame = core.doc(h).settings.fps.den / core.doc(h).settings.fps.num;
+  // The camera cuts at 2 s; the full-screen graphic over it two frames earlier.
+  await core.run(h, "clip.add", { track: low, type: "image", assetId: red, start: 0, duration: 2 });
+  await core.run(h, "clip.add", { track: low, type: "image", assetId: blue, start: 2, duration: 2 });
+  await core.run(h, "clip.add", { track: high, type: "image", assetId: green, start: 0, duration: 2 - 2 * frame });
+  await core.run(h, "clip.add", { track: high, type: "image", assetId: white, start: 2 - 2 * frame, duration: 2 + 2 * frame });
+  await core.run(h, "edit.addTransition", { kind: "ink", time: 2 });
+  // Lengthened by hand past the graphic's cut, as the two cuts so close leave it a frame each side.
+  await core.run(h, "clip.trim", { clip: all().find((c) => c.type === "transition")!.id, start: 1.6, end: 2.4 });
+
+  const { width, height, fps } = core.doc(h).settings;
+  // Early on, the ink has only just left the bottom-right corner: the middle is still the graphic going out.
+  const f = Math.round((1.7 * fps.num) / fps.den);
+  await renderProject(core.doc(h), core.registry, { output: { kind: "png", dir: join(dir, "own-cut") }, frames: [f], cacheDir: core.cacheDir });
+  const px = await rgba(join(dir, "own-cut", `f${String(f).padStart(6, "0")}.png`));
+  const i = ((height / 2) * width + width / 2) * 4;
+  expect([...px.subarray(i, i + 3)]).toEqual([0, 255, 0]);
+  await core.close(h);
+});

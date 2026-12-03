@@ -226,10 +226,21 @@ function pictureBetween(e: ClipEval, t: TransitionProps, ctx: EvalContext) {
   if (index < 0 || e.clip.duration <= 0) return;
   const cut = nearestCut(ctx.project, e.clip.start + e.clip.duration / 2) ?? e.clip.start + e.clip.duration / 2;
   const below = ctx.project.tracks.slice(0, index).filter((k) => !k.hidden);
-  const side = (live: (c: Clip) => boolean) =>
-    below.flatMap((k) => k.clips.filter((c) => c.type !== "transition" && live(c)).flatMap((c) => ctx.evalClip(c, k, e.time, { sample: e.sample }).layers));
-  const before = (c: Clip) => c.start < cut && clipEnd(c) >= cut;
-  const after = (c: Clip) => c.start <= cut && clipEnd(c) > cut;
+  // Each track's own cut: tracks often cut a frame or two apart (a graphic ending just before the camera cuts), and a
+  // clip that ends short of the one cut chosen would otherwise be on neither side.
+  const near = e.clip.duration / 2;
+  const cutOn = new Map(
+    below.map((k) => {
+      const edges = k.clips.filter((c) => c.type !== "transition").flatMap((c) => [c.start, clipEnd(c)]);
+      const best = edges.reduce<number | undefined>((b, x) => (Math.abs(x - cut) <= near && (b === undefined || Math.abs(x - cut) < Math.abs(b - cut)) ? x : b), undefined);
+      return [k, best ?? cut] as const;
+    }),
+  );
+  type Live = (c: Clip, at: number) => boolean;
+  const pick = (live: Live) => (k: Track) => k.clips.filter((c) => c.type !== "transition" && live(c, cutOn.get(k)!));
+  const side = (live: Live) => below.flatMap((k) => pick(live)(k).flatMap((c) => ctx.evalClip(c, k, e.time, { sample: e.sample }).layers));
+  const before: Live = (c, at) => c.start < at && clipEnd(c) >= at;
+  const after: Live = (c, at) => c.start <= at && clipEnd(c) > at;
   const p = (e.time - e.clip.start) / e.clip.duration;
   const recipe = recipeOf(t.kind);
   const background = parseColor(ctx.project.settings.background);
@@ -239,7 +250,7 @@ function pictureBetween(e: ClipEval, t: TransitionProps, ctx: EvalContext) {
     const half = e.clip.duration / 2;
     const edge = p < 0.5 ? "end" : "start";
     const shown = rampedLayers(edge, e.time, p < 0.5 ? e.clip.start : e.clip.start + half, half, recipe, t.strength, ctx, (at) =>
-      below.flatMap((k) => k.clips.filter((c) => c.type !== "transition" && (p < 0.5 ? before(c) : after(c))).flatMap((c) => ctx.evalClip(c, k, inMedia(c, at), { sample: true }).layers)),
+      below.flatMap((k) => pick(p < 0.5 ? before : after)(k).flatMap((c) => ctx.evalClip(c, k, inMedia(c, at), { sample: true }).layers)),
     );
     layers = between("cut", p, t.direction, p < 0.5 ? shown : [], p < 0.5 ? [] : shown, ctx.canvas, background);
   }
