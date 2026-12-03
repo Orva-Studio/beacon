@@ -4187,6 +4187,13 @@ valid project; the rules can't drift from the app's.
   Better Stack drops Sentry attachments; it can come back with Beacon's own storage (Beacon Cloud).
 - No fresh-Mac checklist for now.
 
+### Beacon's user docs bundled into the MCP server (the user, 2026-12-03; when an agent without web access needs them)
+
+The server's instructions point agents at https://beaconedit.com/llms.txt for questions about using Beacon (added
+2026-12-03, `feat/beta-ready`). Agents that can't fetch web pages don't get them: bundle the site's Markdown docs as
+resources (`beacon://docs/help/<page>`), copied from `beacon-site` at build time so they match the app's version and
+work offline. Not before an agent is seen failing for want of them.
+
 ### Relight the camera after the take (the user, 2026-11-04; a future feature)
 The camera's light changed after recording: a key moved to the side, warmer or
 cooler, brighter on a dull UK evening, or matched to a generated angle or a
