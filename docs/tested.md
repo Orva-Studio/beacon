@@ -28,6 +28,8 @@ feature lands and when it is checked.
 
 ### Not checked yet
 
+- **Open bug (the user, 2026-12-03): transitions show when scrubbing but not during playback.** In one of the user's projects, a whole-picture transition over a cut where a full-screen graphic and the camera cut two frames apart (Ink, then changed in the dropdown to another kind) appears when scrubbing but not when the video plays. Not yet investigated.
+
 - In the app: Blocks, VHS, RGB Split and Light Leak on a clip pair and over the whole picture, on a talking-head take, in a Short and a long video: do they read as the references do?
 - In the app: the four new tiles' hover previews
 - In the app: the rendered previews playing on hover (tiles and the Style list), smooth and in step; the app's build copies them (Beacon Dev needs a rebuild)
