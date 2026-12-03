@@ -4110,6 +4110,17 @@ Resolve template previews the user recorded (Uppbeat: "Speed Ramp Transitions", 
   sliding past (projector flow, film leaks), the glitter in the ink ones, real paper texture (they're filmed or
   rendered overlays; the two-input pass and an overlay import would get closer). Next: the two-input pass and GL
   Transitions ports, then the MCP recipe tools and Yours.
+- **16c decided, the user's test (2026-12-03)**: the tile previews (CSS imitations) "don't look very appealing", and
+  the references each hold 10–15 variants where Beacon's settings change little. Decided: (1) previews are **real
+  renders**: Beacon's own renderer draws each transition between two sample shots into a small looping sprite stored
+  with the app (`scripts/transition-previews.ts`), played on hover, so a new transition gets one for free; (2)
+  variants are **styles**: one tile per family, a Style menu in its settings (a style is a partial recipe over the
+  family's), each style previewed; (3) each family has **its own controls** (a recipe's `knobs`: Ink's start point,
+  wobble and softness; Ripped Paper's hole size; Light Leak's size and drift; Glitch's block size and speed…), the
+  same for agents. Transitions data version 4 (`style`, `knobs`). Also found by the user's test: whole-picture
+  transitions missed a side when tracks cut a frame or two apart (fixed, each track meets at its own cut). Built the
+  same day: 45 styles over eight families, knobs on thirteen, previews rendered (2.3 MB of strips beside the view's
+  styles.css, loaded as tiles show).
 
 ### Phase 17 — Themes (the user, 2026-12-02; after Phase 16)
 

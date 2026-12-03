@@ -16,6 +16,7 @@ Beacon (by Orva): a macOS screen-recording editor on its own project format, wit
 - `bun run typecheck`, `bun run audit` (bun audit + cargo deny)
 - `bun run dump-trec [root] [--out dir]` - read every `.trec` under `root` (default `~/client-videos`); the Phase 1 gate
 - `bun run render-cmproj <project.cmproj> <out.mp4 | dir/> [--from s] [--to s] [--frames a,b]` - headless render of a `.cmproj` project
+- `bun scripts/transition-previews.ts [kind[:style]...]` - render the Transitions panel's previews (after changing a recipe); `css` only rewrites their CSS
 - `bun scripts/perf.ts <project> [--size WxH]` - times the preview offscreen on a copy (jumps, settles, scrubbing, play); `docs/performance.md`
 - `bun scripts/timeline-bench.ts <project> [--split s]` - a timeline of hundreds of clips: core edits and the UI's zoom, scroll and drag
 - `bun scripts/launch-bench.ts <project | recording>` - launch, memory over a session (`BEACON_APP` for another build)

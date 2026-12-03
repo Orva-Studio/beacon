@@ -9,6 +9,9 @@ const { version } = JSON.parse(readFileSync(join(import.meta.dir, "../../package
 // The engine and Beacon's own ffmpeg, ffprobe and whisper-cli, staged by scripts/bundle-tools.ts (run by `dev` and `build`).
 const STAGE = "../engine/target/bundle";
 const staged = existsSync(join(import.meta.dir, STAGE)) ? readdirSync(join(import.meta.dir, STAGE)) : [];
+// The Transitions panel's previews, beside styles.css (scripts/transition-previews.ts).
+const PREVIEWS = "../ui/src/transition-art";
+const previews = readdirSync(join(import.meta.dir, PREVIEWS)).filter((f) => f.endsWith(".webp"));
 
 export default {
   app: { name: "Beacon", identifier: "dev.beacon.editor", version },
@@ -28,6 +31,7 @@ export default {
       "../ui/src/record-panel.html": "views/recordpanel/index.html",
       "../../THIRD_PARTY_NOTICES": "THIRD_PARTY_NOTICES",
       ...Object.fromEntries(staged.map((f) => [`${STAGE}/${f}`, `engine/${f}`])),
+      ...Object.fromEntries(previews.map((f) => [`${PREVIEWS}/${f}`, `views/mainview/transition-art/${f}`])),
     },
     watch: ["../ui/src", "../core/src", "../model/src", "../render/src", "../media/src", "../features/src"],
     mac: { bundleCEF: false, codesign: false, notarize: false },

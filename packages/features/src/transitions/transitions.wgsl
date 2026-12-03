@@ -378,20 +378,78 @@ fn fs_holes(v: VOut) -> @location(0) vec4<f32> {
 }
 
 // Blob: a wobbly shape grows from a point until the picture going out is gone (ink, liquid). own: 0–1 the point
-// (default the bottom right), 2 wobble (default 0.35), 3 softness (default 0.01).
+// (default the bottom right), 2 wobble (default 0.35), 3 softness (default 0.01), 4 a band of the colour leading the
+// edge, as a share of the way (0: none), 5 swirl (0: none), 6 droplets ahead of the edge (0: none).
 @fragment
 fn fs_blob(v: VOut) -> @location(0) vec4<f32> {
   let c = textureSampleLevel(src, samp, v.uv, 0.0);
   let at = select(vec2(own(0u), own(1u)), vec2(1.0, 1.0), own(0u) == 0.0 && own(1u) == 0.0);
   let wobble = select(own(2u), 0.35, own(2u) <= 0.0);
   let soft = select(own(3u), 0.01, own(3u) <= 0.0);
+  let band = max(own(4u), 0.0);
   let d = square(v.uv) - square(at);
   let r = length(d);
-  let a = atan2(d.y, d.x);
+  let a = atan2(d.y, d.x) + own(5u) * r * 6.0;
   let edge = 1.0 + wobble * (fbm(vec2(a * 2.5, param(10u)) + progress() * 1.5) - 0.5) * 2.0;
   let reach = length(square(vec2(1.0))) * 1.3;
-  let hole = smoothstep(r - soft, r + soft, eased_p() * reach * edge);
-  return c * (1.0 - hole);
+  let e = eased_p();
+  let hole = smoothstep(r - soft, r + soft, e * reach * edge);
+  // The coloured lead: ahead of the hole by `band` of the way, both reaching the far side together.
+  let lead = select(0.0, smoothstep(r - soft, r + soft, min(e * (1.0 + band), 1.0) * reach * edge), band > 0.0);
+  var drop = 0.0;
+  if (own(6u) > 0.0) {
+    let cell = square(v.uv) * 14.0;
+    let id = floor(cell);
+    let centre = id + 0.2 + 0.6 * vec2(hash2(id + param(10u)), hash2(id + 7.0 + param(10u)));
+    let size = 0.12 + 0.3 * hash2(id + 3.0);
+    let near = length(centre / 14.0 - square(at));
+    let shown = hash2(id + 11.0) < own(6u) * 0.5 && near < e * reach * 1.25 && near > e * reach * 0.8;
+    drop = select(0.0, 1.0 - smoothstep(size * 0.8, size, length(cell - centre)), shown);
+  }
+  let gone = max(hole, drop);
+  let painted = mix(c, color(), lead * (1.0 - gone));
+  return painted * (1.0 - gone);
+}
+
+// Drips: the colour runs down from the top in drips, the picture going out gone behind it. own: 0 drips across
+// (default 9), 1 a band of the colour leading (0: none).
+@fragment
+fn fs_drips(v: VOut) -> @location(0) vec4<f32> {
+  let c = textureSampleLevel(src, samp, v.uv, 0.0);
+  let n = select(own(0u), 9.0, own(0u) <= 0.0);
+  let band = max(own(1u), 0.0);
+  let x = v.uv.x * n;
+  // Smooth columns of different lengths with round ends.
+  let len = 0.55 + 0.9 * vnoise(vec2(x, param(10u) * 3.1)) + 0.15 * abs(sin(x * 3.14159));
+  let e = eased_p();
+  let soft = 0.004;
+  let hole = 1.0 - smoothstep(e * len * 1.6 - soft - 0.6, e * len * 1.6 + soft - 0.6, v.uv.y);
+  let lead = select(0.0, 1.0 - smoothstep(min(e * (1.0 + band), 1.0) * len * 1.6 - soft - 0.6, min(e * (1.0 + band), 1.0) * len * 1.6 + soft - 0.6, v.uv.y), band > 0.0);
+  return mix(c, color(), lead * (1.0 - hole)) * (1.0 - hole);
+}
+
+// Tear: a ragged tear crosses the frame along the direction, paper (the colour) along its edge. own: 0 roughness
+// (default 1), 1 paper edge (default 0.03).
+@fragment
+fn fs_tear(v: VOut) -> @location(0) vec4<f32> {
+  let c = textureSampleLevel(src, samp, v.uv, 0.0);
+  let rough = select(own(0u), 1.0, own(0u) <= 0.0);
+  let paper = select(own(1u), 0.03, own(1u) <= 0.0);
+  let axis = normalize(dir());
+  let q = v.uv - 0.5;
+  let s = dot(q, axis) + 0.5;
+  let t = dot(q, vec2(-axis.y, axis.x));
+  let ragged = (fbm(vec2(t * 7.0, param(10u))) - 0.5) * 0.18 * rough + (vnoise(vec2(t * 80.0, 3.0)) - 0.5) * 0.01;
+  let front = mix(-0.15, 1.2, eased_p());
+  let at = s + ragged;
+  if (at < front) {
+    return vec4(0.0);
+  }
+  if (at < front + paper) {
+    let tint = color().rgb * (0.9 + 0.1 * vnoise(v.uv * 300.0));
+    return vec4(tint, 1.0);
+  }
+  return c;
 }
 
 // Spikes: a burst of spikes from a point, growing until the picture going out is gone. own: 0–1 the point (default

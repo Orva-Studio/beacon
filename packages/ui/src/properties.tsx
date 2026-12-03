@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Clip, EffectInstance, Project, Session, Track } from "@beacon/model";
-import { transitionPartner } from "@beacon/features/ui";
+import { transitionEdge, transitionPartner } from "@beacon/features/ui";
 import { assetName, clipSpeed, EASINGS, formatColor, inspectorTabs, KeptLooksSchema, rationalToNumber, ticksToSeconds, wordsInWindow } from "@beacon/model";
 import type { Host } from "./app";
 import { boxGroup, cameraTurn, contentSize, valueAt } from "./canvas-clips";
@@ -15,7 +15,7 @@ import { copiedIds } from "./clip-ids";
 import { BrollTab } from "./broll";
 import { AngleTab } from "./angles";
 import { MotionTab } from "./motion";
-import { TransitionTab } from "./transition";
+import { StyleControls, TransitionTab } from "./transition";
 import { SIDE_PANEL } from "./side-panel";
 
 /**
@@ -915,7 +915,12 @@ function Effect({ clip, effect, targets, partner, host, def, selected }: { clip:
               {def?.preparing ?? "Preparing"} failed: {failed}
             </div>
           )}
-          {[...Object.keys(fields).filter((k) => k in effect.params), ...Object.keys(effect.params).filter((k) => !(k in fields))].map((k) => {
+          {transitionEdge(effect.type) && (
+            <div className="mb-2 flex flex-col gap-3" data-effect-transition-style>
+              <StyleControls value={effect.params as Parameters<typeof StyleControls>[0]["value"]} set={(f, label, key) => setOn(f, label, key)} />
+            </div>
+          )}
+          {[...Object.keys(fields).filter((k) => k in effect.params), ...Object.keys(effect.params).filter((k) => !(k in fields))].filter((k) => !(transitionEdge(effect.type) && (k === "style" || k === "knobs"))).map((k) => {
             const v = effect.params[k];
             const f = fields[k] ?? {};
             if (f.when && Object.entries(f.when).some(([o, want]) => (Array.isArray(want) ? !want.includes(effect.params[o]) : effect.params[o] !== want))) return null;

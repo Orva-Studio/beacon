@@ -1,8 +1,8 @@
 import { ticksToSeconds, type Clip } from "@beacon/model";
 import type { Recipe, TransitionProps } from "@beacon/features";
-import { TRANSITION_RECIPES } from "@beacon/features/ui";
+import { TRANSITION_RECIPES, knobValue } from "@beacon/features/ui";
 import type { Host } from "./app";
-import { Button, ColorRow, Section, Select, Slider } from "./controls";
+import { Button, ColorRow, ListSelect, Section, Select, Slider } from "./controls";
 
 const recipe = (kind: TransitionProps["kind"]): Recipe => TRANSITION_RECIPES[kind];
 const DIRECTIONS: { value: TransitionProps["direction"]; label: string }[] = [
@@ -12,18 +12,66 @@ const DIRECTIONS: { value: TransitionProps["direction"]; label: string }[] = [
   { value: "down", label: "Down" },
 ];
 
-/** A Transitions panel tile's picture: two shots, the transition played between them while the pointer is on it. */
+/** A transition's (and style's) preview strip class, as scripts/transition-previews.ts names them: the first style is the kind's own. */
+export const previewClass = (kind: string, style?: string) => {
+  const first = Object.keys((TRANSITION_RECIPES[kind as TransitionProps["kind"]] as Recipe | undefined)?.styles ?? {})[0];
+  return `tr-sprite tr-${kind}${style && style !== first ? `--${style}` : ""}`;
+};
+
+/** A Transitions panel tile's picture: Beacon's own render of it between two shots, played while the pointer is on it. */
 export function TransitionPreview({ kind }: { kind: string }) {
+  return <span className={`${previewClass(kind)} relative block aspect-[3/2] w-full overflow-hidden rounded-md bg-black`} data-transition-preview={kind} />;
+}
+
+type Styled = Pick<TransitionProps, "kind" | "style" | "knobs">;
+
+/**
+ * A transition's style and its kind's own sliders, for a transition at a cut and one on a clip's edge alike. A new
+ * style starts from its own settings (and its colour, if it has one).
+ */
+export function StyleControls({ value, set }: { value: Styled; set: (fields: Partial<TransitionProps>, label: string, key?: string) => void }) {
+  const r = recipe(value.kind);
+  const styles = Object.entries(r.styles ?? {});
   return (
-    <span className={`tp tp-${kind} relative block aspect-[3/2] w-full overflow-hidden rounded-md bg-black`} data-transition-preview={kind}>
-      <span className="tp-frame absolute inset-0">
-        <span className="tp-shot tp-a" />
-        <span className="tp-shot tp-b" />
-      </span>
-      <span className="tp-veil" />
-    </span>
+    <>
+      {styles.length > 0 && (
+        <div className="flex flex-col gap-1">
+          <span className="text-label font-medium text-text-muted">Style</span>
+          <ListSelect
+            value={value.style ?? styles[0]![0]}
+            options={styles.map(([id, st]) => ({ id, label: st.name, ...(st.title ? { title: st.title } : {}), artClass: previewClass(value.kind, id) }))}
+            onChange={(id) => {
+              if (id === (value.style ?? styles[0]![0])) return;
+              const color = r.styles![id]!.color ?? r.color;
+              set({ style: id, knobs: {}, ...(color ? { color: [...color] as TransitionProps["color"] } : {}) }, "Transition Style");
+            }}
+            data-transition-style
+          />
+        </div>
+      )}
+      {(r.knobs ?? [])
+        .filter((k) => !k.primitive || recipeHas(r, value.style, k.primitive))
+        .map((k) => {
+          const v = knobValue(r, k, value.style, value.knobs);
+          const put = (x: number, key?: string) => set({ knobs: { ...value.knobs, [k.id]: x } }, `Transition ${k.label}`, key);
+          const { [k.id]: _, ...rest } = value.knobs ?? {};
+          const reset = value.knobs?.[k.id] === undefined ? undefined : () => set({ knobs: rest }, `Reset Transition ${k.label}`);
+          return (
+            <div key={k.id} className="contents" data-transition-knob={k.id}>
+              {k.percent ? (
+                <Slider label={k.label} unit="%" value={Math.round(v * 100)} min={Math.round(k.min * 100)} max={Math.round(k.max * 100)} onChange={(x, key) => put(x / 100, key)} reset={reset} />
+              ) : (
+                <Slider label={k.label} unit="" value={Math.round(v * 1000) / 1000} min={k.min} max={k.max} step={(k.max - k.min) / 100} digits={k.max - k.min >= 10 ? 0 : 2} onChange={(x, key) => put(x, key)} reset={reset} />
+              )}
+            </div>
+          );
+        })}
+    </>
   );
 }
+
+/** A control for a primitive the style doesn't run would do nothing: Ink's Drips have no blob to wobble. */
+const recipeHas = (r: Recipe, style: string | undefined, primitive: string) => (style && r.styles?.[style]?.passes ? r.styles[style]!.passes! : r.passes).some((p) => p.primitive === primitive);
 
 /**
  * A transition's tab: which one, how long (centred on its cut), how strong, a whip's direction, a flash's or dip's
@@ -57,6 +105,7 @@ export function TransitionTab({ clip, host }: { clip: Clip; host: Host }) {
           digits={2}
           onChange={(v, key) => v > 0 && host.run("clip.trim", { clip: clip.id, start: Math.max(0, mid - v / 2), end: mid + v / 2 }, "Transition Duration", key)}
         />
+        <StyleControls value={t} set={set} />
         {recipe(t.kind).controls.includes("strength") && <Slider label="Strength" unit="%" value={Math.round(t.strength * 100)} max={100} onChange={(v, key) => set({ strength: Math.max(0, Math.min(100, v)) / 100 }, "Transition Strength", key)} />}
         {recipe(t.kind).controls.includes("direction") && (
           <label className="flex flex-col gap-1">

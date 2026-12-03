@@ -7090,6 +7090,29 @@ test.skipIf(skip)("Transitions: a panel of tiles previewed on hover, in Simple a
   expect(transitions().map((c) => c.id)).toEqual([t.id]);
   expect((transitions()[0]!.props.transition as { color: number[] }).color).toEqual([1, 1, 1, 1]);
 
+  // Ink, then one of its styles from the Style list (each option its own rendered preview), then its own control.
+  await page.evaluate(`(() => { const s = document.querySelector('[data-transition-kind]'); s.value = 'ink'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await arrived(() => (transitions()[0]?.props.transition as { kind: string }).kind === "ink");
+  await page.until("!!document.querySelector('[data-transition-style]') && !!document.querySelector('[data-transition-knob=\"wobble\"]')");
+  await page.click(...(await centre("[data-transition-style]")));
+  await page.until(`!!document.querySelector('[data-option="splash"] .tr-ink--splash')`);
+  await page.click(...(await centre('[data-option="splash"]')));
+  await arrived(() => (transitions()[0]?.props.transition as { style?: string }).style === "splash");
+  // Chosen, the list closes (it sat in a <label>, which clicked its button again and reopened it).
+  await page.until("!document.querySelector('[data-transition-tab] [data-option]')");
+  // Drips have no blob: Ink's blob controls go.
+  await page.click(...(await centre("[data-transition-style]")));
+  await page.until(`!!document.querySelector('[data-option="drips"]')`);
+  await page.click(...(await centre('[data-option="drips"]')));
+  await arrived(() => (transitions()[0]?.props.transition as { style?: string }).style === "drips");
+  await page.until("!document.querySelector('[data-transition-knob=\"wobble\"]')");
+  await run("panel.show", { tool: "transitions" });
+  await stylised();
+  await page.click(...(await centre('[data-transition-tabs] button:first-child')));
+  await page.evaluate(`(() => { const s = document.querySelector('[data-transition-kind]'); s.value = 'flash'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await arrived(() => (transitions()[0]?.props.transition as { kind: string }).kind === "flash");
+  expect((transitions()[0]!.props.transition as { style?: string }).style).toBeUndefined();
+
   // Apply to All: the cut at 4 s gets it too (and any other where every track cuts), as one undo step.
   await page.click(...(await centre("[data-transition-all]")));
   await arrived(() => transitions().length >= 2);

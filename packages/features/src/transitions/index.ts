@@ -26,7 +26,7 @@ import {
 } from "@beacon/model";
 import { cuts, nearestCut, sharedCuts } from "./cuts";
 import { across, CLIP_TRANSITIONS, transitionEdge, transitionPartner } from "./label";
-import { BUILTIN, PRIMITIVES, ramped, recipePasses, type BuiltinKind, type Combine, type Recipe } from "./recipe";
+import { BUILTIN, PRIMITIVES, ramped, recipePasses, styled, type BuiltinKind, type Combine, type Recipe } from "./recipe";
 import wgsl from "./transitions.wgsl" with { type: "text" };
 
 export { cuts, nearestCut, sharedCuts, CLIP_TRANSITIONS };
@@ -36,6 +36,15 @@ export const TRANSITION_KINDS = Object.keys(BUILTIN) as [BuiltinKind, ...Builtin
 export type TransitionKind = BuiltinKind;
 
 const recipeOf = (kind: TransitionKind): Recipe => BUILTIN[kind];
+/** A transition's recipe as its style, with its own controls' settings. */
+export const recipeFor = (p: { kind: TransitionKind; style?: string; knobs?: Record<string, number> }): Recipe => styled(recipeOf(p.kind), p.style, p.knobs);
+const describeKind = (k: TransitionKind) => {
+  const r = recipeOf(k);
+  const styles = r.styles ? `; styles: ${Object.keys(r.styles).join(", ")}` : "";
+  const knobs = r.knobs ? `; knobs: ${r.knobs.map((x) => `${x.id} ${x.min}–${x.max}`).join(", ")}` : "";
+  return `${k} (${r.title.toLowerCase()}${styles}${knobs})`;
+};
+const twoSided = (r: Recipe) => r.combine !== "cut" || !!r.time;
 const kindsWhere = (test: (r: Recipe) => boolean) => TRANSITION_KINDS.filter((k) => test(recipeOf(k)));
 
 /**
@@ -68,6 +77,10 @@ const transitionSchema = z.strictObject({
   direction: z.enum(["left", "right", "up", "down"]),
   /** A flash's or a dip's colour. */
   color: RgbaSchema,
+  /** Which of its kind's styles (none: the first). */
+  style: z.string().max(40).optional(),
+  /** Its kind's own controls' settings, by id. */
+  knobs: z.record(z.string(), z.number()).optional(),
 });
 export type TransitionProps = z.infer<typeof transitionSchema>;
 
@@ -81,6 +94,8 @@ const clipTransitionSchema = z.strictObject({
   strength: z.number().min(0).max(1).meta({ percent: true, when: { kind: [...STRENGTHENED] } }),
   direction: z.enum(["left", "right", "up", "down"]).meta({ when: { kind: [...DIRECTED] } }),
   color: RgbaSchema.meta({ when: { kind: ["flash", "dip"] } }),
+  style: z.string().max(40).optional(),
+  knobs: z.record(z.string(), z.number()).optional(),
 });
 type ClipTransition = z.infer<typeof clipTransitionSchema>;
 
@@ -93,7 +108,7 @@ function clipTransition(edge: "start" | "end", e: { clip: Clip; time: number }, 
   if (into === undefined) return [];
   const [dx, dy] = DIRECTIONS[p.direction];
   const seconds = (edge === "start" ? p.duration : 0) + into * p.duration;
-  return recipePasses(recipeOf(p.kind), { p: edge === "start" ? 0.5 + into / 2 : into / 2, seconds, strength: p.strength, dx, dy, color: p.color });
+  return recipePasses(recipeFor(p), { p: edge === "start" ? 0.5 + into / 2 : into / 2, seconds, strength: p.strength, dx, dy, color: p.color });
 }
 
 /** How far (0–1) into its `duration` from the clip's edge a clip transition is at this frame; none outside it. */
@@ -163,7 +178,7 @@ export function between(kind: Combine, p: number, direction: keyof typeof MOVES,
 function clipBetween(edge: "start" | "end", e: ClipEval & { main: VisualLayer }, p: ClipTransition, ctx: EvalContext) {
   const into = clipProgress(edge, e, p);
   if (into === undefined) return;
-  const recipe = recipeOf(p.kind);
+  const recipe = recipeFor(p);
   const fx = e.clip.effects.find((x) => x.type === CLIP_TRANSITIONS[edge])!;
   const partner = transitionPartner([e.track], e.clip, fx);
   const at = partner || recipe.time ? (edge === "end" ? into / 2 : 0.5 + into / 2) : into;
@@ -242,7 +257,7 @@ function pictureBetween(e: ClipEval, t: TransitionProps, ctx: EvalContext) {
   const before: Live = (c, at) => c.start < at && clipEnd(c) >= at;
   const after: Live = (c, at) => c.start <= at && clipEnd(c) > at;
   const p = (e.time - e.clip.start) / e.clip.duration;
-  const recipe = recipeOf(t.kind);
+  const recipe = recipeFor(t);
   const background = parseColor(ctx.project.settings.background);
   let layers: Layer[] | undefined;
   if (recipe.time) {
@@ -260,15 +275,24 @@ function pictureBetween(e: ClipEval, t: TransitionProps, ctx: EvalContext) {
   e.layers.push(...withPasses(layers!, recipePasses(recipe, input), ctx.canvas));
 }
 
-const kindProps = (kind: TransitionKind, from?: Partial<TransitionProps>): TransitionProps => ({
-  strength: 0.5,
-  direction: "left",
-  ...from,
-  kind,
-  color: kind === from?.kind && from.color ? from.color : startColor(kind),
-});
+/** A transition of `kind` (and `style`), keeping what it replaces' strength and direction, and its style and settings when the same kind. */
+const kindProps = (kind: TransitionKind, from?: Partial<TransitionProps>, style?: string): TransitionProps => {
+  const same = kind === from?.kind && (style === undefined || style === from?.style);
+  const { style: _s, knobs: _k, ...rest } = from ?? {};
+  const st = style ?? (same ? from?.style : undefined);
+  return {
+    strength: 0.5,
+    direction: "left",
+    ...rest,
+    kind,
+    color: same && from?.color ? from.color : startColor(kind, st),
+    // Always set, so that replacing another kind's transition (clip.set merges) leaves none of its style behind.
+    style: st,
+    knobs: same ? from?.knobs : undefined,
+  };
+};
 
-const startColor = (kind: TransitionKind): RGBA => [...(recipeOf(kind).color ?? WHITE)] as RGBA;
+const startColor = (kind: TransitionKind, style?: string): RGBA => [...(recipeFor({ kind, style }).color ?? WHITE)] as RGBA;
 
 const transitionsOn = (project: Project) => project.tracks.flatMap((t) => t.clips.filter((c) => c.type === "transition").map((clip) => ({ clip, track: t })));
 
@@ -364,10 +388,11 @@ export const transitions = defineFeature({
   id: "transitions",
   // 2: more kinds (Crossfade, Slide, Push, Wipe, then the recipes of primitives), the data otherwise the same; an
   // older Beacon must not open what it can't draw.
-  version: 3,
+  version: 4,
   migrations: [
     { version: 2, migrate: (doc) => doc },
     { version: 3, migrate: (doc) => doc },
+    { version: 4, migrate: (doc) => doc },
   ],
   panelItems: TRANSITION_KINDS.map((kind) => ({
     id: `transition:${kind}`,
@@ -399,8 +424,8 @@ export const transitions = defineFeature({
     defaults: () => ({ kind: "zoom", duration: TRANSITION_INFO.zoom.seconds / 2, strength: 0.5, direction: "left", color: WHITE }),
     apply(e: ClipEval & { main: VisualLayer }, p: Record<string, any>, ctx: EvalContext) {
       // A ramp samples its own clip again: those samples are the picture before the transition.
-      if (e.sample && recipeOf(p.kind).time) return;
-      if (TWO_SIDED.includes(p.kind)) return clipBetween(edge, e, p as ClipTransition, ctx);
+      if (e.sample && recipeFor(p as ClipTransition).time) return;
+      if (twoSided(recipeFor(p as ClipTransition))) return clipBetween(edge, e, p as ClipTransition, ctx);
       const use = clipTransition(edge, e, p as ClipTransition);
       if (use.length) (e.main.passes ??= []).push(...use);
     },
@@ -414,15 +439,18 @@ export const transitions = defineFeature({
     defineAction({
       id: "edit.addTransition",
       description:
-        `Add a transition, and select it: ${TRANSITION_KINDS.map((k) => `${k} (${BUILTIN[k].title.toLowerCase()})`).join("; ")}. Without \`clip\`, at the cut nearest \`time\` (default the playhead) over the whole picture under its track, \`duration\` seconds (default the kind's own) centred on the cut; one already at that cut becomes this one (a cut is where one clip of media ends and the next on its track starts). With \`clip\`, on that clip's picture (not the clips linked to it), at its edge nearest \`time\`: going in at its start or out at its end, \`duration\` seconds from that edge (default half the kind's own); where that edge meets the next or previous clip on its track (a cut), that clip gets the other half, so the transition runs across the cut; one already on an edge becomes this one`,
+        `Add a transition, and select it: ${TRANSITION_KINDS.map(describeKind).join("; ")}. A style is set here or later as the transition's \`style\`; its controls (beside strength, direction and colour) as \`knobs\` {id: value} with clip_set (props.transition.knobs) or on a clip's transition-in/out params. Without \`clip\`, at the cut nearest \`time\` (default the playhead) over the whole picture under its track, \`duration\` seconds (default the kind's own) centred on the cut; one already at that cut becomes this one (a cut is where one clip of media ends and the next on its track starts). With \`clip\`, on that clip's picture (not the clips linked to it), at its edge nearest \`time\`: going in at its start or out at its end, \`duration\` seconds from that edge (default half the kind's own); where that edge meets the next or previous clip on its track (a cut), that clip gets the other half, so the transition runs across the cut; one already on an edge becomes this one`,
       args: z.strictObject({
         kind: z.enum(TRANSITION_KINDS),
+        style: z.string().optional().describe("One of the kind's styles (listed with each kind above); default its first"),
         time: z.number().nonnegative().optional(),
         duration: z.number().positive().max(5).optional(),
         clip: z.string().optional(),
       }),
-      resolve: ({ kind, time, duration, clip: id }, ctx) => {
+      resolve: ({ kind, style, time, duration, clip: id }, ctx) => {
         mainOnly(ctx);
+        const styles = (BUILTIN[kind] as Recipe).styles;
+        if (style !== undefined && !styles?.[style]) throw new Error(styles ? `${kind} has the styles ${Object.keys(styles).join(", ")}` : `${kind} has no styles`);
         if (id) {
           const clip = ctx.scope.tracks.flatMap((t) => t.clips).find((c) => c.id === id);
           if (!clip) throw new Error(`no clip "${id}" on the timeline`);
@@ -440,7 +468,9 @@ export const transitions = defineFeature({
             duration: Math.min(duration ?? was?.duration ?? TRANSITION_INFO[kind].seconds / 2, room),
             strength: was?.strength ?? 0.5,
             direction: was?.direction ?? "left",
-            color: was?.kind === kind ? was.color : startColor(kind),
+            color: was?.kind === kind && (style === undefined || style === was.style) ? was.color : startColor(kind, style ?? (was?.kind === kind ? was.style : undefined)),
+            ...((style ?? (was?.kind === kind ? was.style : undefined)) ? { style: style ?? was!.style } : {}),
+            ...(was?.kind === kind && (style === undefined || style === was.style) && was.knobs ? { knobs: was.knobs } : {}),
           };
           return {
             label: `Add ${TRANSITION_INFO[kind].name} Transition`,
@@ -456,7 +486,7 @@ export const transitions = defineFeature({
         if (!all.length) throw new Error("there is no cut to put a transition on: a transition goes where one clip ends and the next starts");
         const t = nearestCut(ctx.project, secondsToTicks(time ?? ctx.session.playhead))!;
         const there = at(ctx.project, t);
-        const props = kindProps(kind, there?.clip.props.transition as TransitionProps | undefined);
+        const props = kindProps(kind, there?.clip.props.transition as TransitionProps | undefined, style);
         const ticks = fit(ctx.project, duration ?? TRANSITION_INFO[kind].seconds, t, all);
         return {
           label: `Add ${TRANSITION_INFO[kind].name} Transition`,
@@ -497,7 +527,7 @@ export const transitions = defineFeature({
     clip(e, ctx) {
       const t = e.props.transition as TransitionProps | undefined;
       if (e.clip.type !== "transition" || !t || e.clip.duration <= 0) return;
-      if (TWO_SIDED.includes(t.kind)) return pictureBetween(e, t, ctx);
+      if (twoSided(recipeFor(t))) return pictureBetween(e, t, ctx);
       const p = (e.time - e.clip.start) / e.clip.duration;
       const [dx, dy] = DIRECTIONS[t.direction];
       const layer: BackdropLayer = {
@@ -506,7 +536,7 @@ export const transitions = defineFeature({
         transform: IDENTITY,
         radius: [0, 0, 0, 0],
         invert: false,
-        passes: recipePasses(recipeOf(t.kind), { p, seconds: ticksToSeconds(e.time - e.clip.start), strength: t.strength, dx, dy, color: t.color }),
+        passes: recipePasses(recipeFor(t), { p, seconds: ticksToSeconds(e.time - e.clip.start), strength: t.strength, dx, dy, color: t.color }),
       };
       e.layers.push(layer);
       e.main = layer;
