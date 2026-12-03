@@ -269,15 +269,3 @@ export function feedbackEvent(input: FeedbackInput, ctx: ReportContext): Record<
     ...(input.diagnostics ? { extra: { diagnostics: input.diagnostics.slice(-MAX_DIAGNOSTICS) } } : {}),
   };
 }
-
-/** The envelope for feedback: the event and, when given, a screenshot of the window as an attachment. */
-export function feedbackEnvelope(event: Record<string, unknown>, screenshot?: Uint8Array, dsn = DSN): { url: string; headers: Record<string, string>; body: Uint8Array } {
-  const { url, headers, body } = envelope(event, dsn);
-  const enc = new TextEncoder();
-  if (!screenshot) return { url, headers, body: enc.encode(body) };
-  const head = enc.encode(`${body}\n${JSON.stringify({ type: "attachment", length: screenshot.length, filename: "window.jpg", content_type: "image/jpeg" })}\n`);
-  const all = new Uint8Array(head.length + screenshot.length);
-  all.set(head);
-  all.set(screenshot, head.length);
-  return { url, headers, body: all };
-}

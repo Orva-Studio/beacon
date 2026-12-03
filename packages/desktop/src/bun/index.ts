@@ -1,5 +1,5 @@
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, watch, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, extname, isAbsolute, join, resolve } from "node:path";
 import type { Pointer } from "bun:ffi";
 import Electrobun, { BrowserView, BrowserWindow, Updater, Utils } from "electrobun/main";
@@ -7,7 +7,7 @@ import type { ProjectWindow } from "./app";
 import { patchInfoPlist } from "./info-plist";
 import { checkForUpdates, checkForUpdatesSoon } from "./updates";
 import { crashReports, log, logTail, startLog } from "./log";
-import { createReporter, feedbackEnvelope, feedbackEvent, reportNewCrashes } from "./error-reports";
+import { createReporter, envelope, feedbackEvent, reportNewCrashes } from "./error-reports";
 
 const appVersion = await Updater.localInfo.version().catch(() => "unknown");
 startLog(appVersion);
@@ -322,37 +322,17 @@ async function diagnosticsText() {
   return core.diagnostics({ app: { version: appVersion }, ...(devices ? { permissions: devices.permissions } : {}), log: logTail(), crashes: crashReports() });
 }
 
-/** Each window's picture taken as Help › Send Feedback… opened, before its dialog covered it: sent only if ticked. */
-const feedbackShots = new WeakMap<Win, Uint8Array>();
-
-/** Help › Send Feedback…: the window's picture taken, then the dialog. */
-async function openFeedback(w: Win) {
-  feedbackShots.delete(w);
-  const dir = mkdtempSync(join(tmpdir(), "beacon-feedback-"));
-  try {
-    const file = join(dir, "window.jpg");
-    const p = Bun.spawn(["/usr/sbin/screencapture", "-x", "-o", "-t", "jpg", `-l${windowNumber(w.win.ptr as Pointer)}`, file], { stdio: ["ignore", "ignore", "ignore"] });
-    if ((await p.exited) === 0 && existsSync(file)) feedbackShots.set(w, new Uint8Array(readFileSync(file)));
-  } catch {
-    // No picture (Screen Recording off): the feedback goes without one, and the dialog says so.
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-  w.message("feedback", { screenshot: feedbackShots.has(w) });
-}
-
 /** Sends a tester's feedback, even with error reports off: they chose to send it. */
-async function sendFeedback(w: Win, { message, email, diagnostics, screenshot }: { message: string; email?: string; diagnostics: boolean; screenshot: boolean }) {
+async function sendFeedback({ message, email, diagnostics }: { message: string; email?: string; diagnostics: boolean }) {
   const ctx = { version: appVersion, channel, macos, arch: process.arch, redact: (text: string) => core.redact(text) };
   const event = feedbackEvent({ message, ...(email?.trim() ? { email: email.trim() } : {}), ...(diagnostics ? { diagnostics: await diagnosticsText() } : {}) }, ctx);
-  const { url, headers, body } = feedbackEnvelope(event, screenshot ? feedbackShots.get(w) : undefined);
+  const { url, headers, body } = envelope(event);
   try {
-    const r = await fetch(url, { method: "POST", headers, body: new Blob([body as Uint8Array<ArrayBuffer>]), signal: AbortSignal.timeout(20_000) });
+    const r = await fetch(url, { method: "POST", headers, body, signal: AbortSignal.timeout(20_000) });
     if (!r.ok) return { ok: false, error: `It didn't send (HTTP ${r.status}). Try again in a moment.` };
   } catch {
     return { ok: false, error: "It didn't send: check your internet connection and try again." };
   }
-  feedbackShots.delete(w);
   return { ok: true };
 }
 
@@ -407,10 +387,7 @@ function appAction(id: string, w: Win | undefined = focused): void {
   if (id === "app.diagnostics") return void saveDiagnostics().catch(report);
   if (id.startsWith("app.privacy:")) return openPrivacy(id.slice(12));
   if (id === "app.relaunch") return relaunch();
-  if (id === "app.feedback") {
-    const target = w ?? openWindow();
-    return void openFeedback(target).catch(report);
-  }
+  if (id === "app.feedback") return void (w ?? openWindow()).message("feedback", {});
   // With every window closed (the app stays up while the recorder's are open), one comes back for it.
   const target = w ?? openWindow();
   if (id === "app.new") return void projects.newProject(target);
@@ -538,7 +515,7 @@ function openWindow(): Win {
         stopNarration: (params) => reply(() => recorder.stopNarration(params)),
         screenAllowed: () => core.recorderScreenAllowed().catch(() => false),
         feedbackDiagnostics: () => diagnosticsText(),
-        sendFeedback: (params) => sendFeedback(w, params),
+        sendFeedback: (params) => sendFeedback(params),
         recordAccess: async (sources) => {
           // The permissions are sent whatever happened: one source asked about may have been answered before another failed.
           const error = await askFor(core, sources).then(() => undefined, (e: unknown) => errorText(e));

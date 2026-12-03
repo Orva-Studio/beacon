@@ -1445,17 +1445,16 @@ test.skipIf(skip)("Record previews the chosen screen and camera with the size ea
   expect(previews().at(-1)).toEqual({});
 });
 
-test.skipIf(skip)("Help › Send Feedback… (or the rail's megaphone): anonymous unless an email is given; a message, an optional reply email, diagnostics on (readable first), the screenshot off; Send needs words, then thanks", async () => {
+test.skipIf(skip)("Help › Send Feedback… (or the rail's megaphone): anonymous unless an email is given; a message, an optional reply email, diagnostics on (readable first); Send needs words, then thanks", async () => {
   const before = ui.menus.length;
-  // The megaphone at the foot of the tool rail asks the app for it (the app takes the window's picture, then opens it).
+  // The megaphone at the foot of the tool rail asks the app for it, as Help › Send Feedback… does.
   await page.click(...(await centre("[data-feedback-open]")));
   await arrived(() => ui.menus.slice(before).includes("app:app.feedback"));
-  ui.send("feedback", { screenshot: true });
+  ui.send("feedback", {});
   await page.until("!!document.querySelector('[data-feedback]')");
   expect(await page.evaluate<string>("document.querySelector('[data-feedback-anonymous]').textContent")).toContain("Sent anonymously");
   expect(await page.evaluate<boolean>("document.querySelector('[data-feedback-send]').disabled")).toBe(true);
   expect(await page.evaluate<string>("document.querySelector('[data-feedback-diagnostics]').getAttribute('aria-checked')")).toBe("true");
-  expect(await page.evaluate<string>("document.querySelector('[data-feedback-screenshot]').getAttribute('aria-checked')")).toBe("false");
   await page.click(...(await centre("[data-feedback-show]")));
   await page.until("document.querySelector('[data-feedback-report]')?.textContent.includes('Beacon 0.0.0')");
   await page.click(...(await centre("[data-feedback-message]")));
@@ -1463,20 +1462,12 @@ test.skipIf(skip)("Help › Send Feedback… (or the rail's megaphone): anonymou
   await page.click(...(await centre("[data-feedback-email]")));
   await type("tester@example.com");
   expect(await page.evaluate<string>("document.querySelector('[data-feedback-anonymous]').textContent")).toContain("with your email");
-  await page.click(...(await centre("[data-feedback-screenshot]")));
   await page.click(...(await centre("[data-feedback-send]")));
   await page.until("!!document.querySelector('[data-feedback-sent]')");
   const sent = ui.menus.slice(before).find((m) => m.startsWith("sendFeedback:"))!;
-  expect(JSON.parse(sent.slice("sendFeedback:".length))).toEqual({ message: "Export stalled at 80%", email: "tester@example.com", diagnostics: true, screenshot: true });
+  expect(JSON.parse(sent.slice("sendFeedback:".length))).toEqual({ message: "Export stalled at 80%", email: "tester@example.com", diagnostics: true });
   await page.key("Escape", "Escape");
   await page.until("!document.querySelector('[data-feedback-sent]')");
-
-  // Without a picture (Screen Recording off), its box can't be ticked.
-  ui.send("feedback", { screenshot: false });
-  await page.until("!!document.querySelector('[data-feedback]')");
-  expect(await page.evaluate<boolean>("document.querySelector('[data-feedback-screenshot]').disabled")).toBe(true);
-  await page.key("Escape", "Escape");
-  await page.until("!document.querySelector('[data-feedback]')");
 });
 
 test.skipIf(skip)("Screen Recording refused: once it is turned on in System Settings, the Record dialog offers Relaunch Beacon, which asks the app to relaunch", async () => {

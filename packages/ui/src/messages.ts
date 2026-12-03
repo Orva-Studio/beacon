@@ -54,7 +54,7 @@ export const messageHandlers: { [K in Exclude<keyof Messages, "patches" | "key">
   memory: ({ memory }) => replica.memory(memory),
   palette: () => replica.palette(true),
   projectSettings: () => replica.projectSettings(true),
-  feedback: ({ screenshot }) => replica.feedback({ screenshot }),
+  feedback: () => replica.feedback(true),
   appSettings: (a) => replica.appSettings(a),
   preferences: (p) => replica.preferences(p),
   closeDialogs: () => replica.closeDialogs(),

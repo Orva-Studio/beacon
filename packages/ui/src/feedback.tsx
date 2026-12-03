@@ -5,36 +5,34 @@ import { replica, useView } from "./store";
 export interface FeedbackHost {
   /** The diagnostics report feedback would send, for the tester to read first. */
   feedbackDiagnostics(): Promise<string>;
-  sendFeedback(feedback: { message: string; email?: string; diagnostics: boolean; screenshot: boolean }): Promise<{ ok: boolean; error?: string }>;
+  sendFeedback(feedback: { message: string; email?: string; diagnostics: boolean }): Promise<{ ok: boolean; error?: string }>;
 }
 
 /**
- * Help › Send Feedback…: what happened or what they'd like, sent to Orva with the diagnostics report (on, readable
- * first), an optional email for an answer, and the window's picture only if ticked (it can show their footage).
+ * Help › Send Feedback… (or the rail's megaphone): what happened or what they'd like, sent to Orva anonymously
+ * with the diagnostics report (on, readable first), and an optional email for an answer.
  */
 export function FeedbackUi({ host }: { host: FeedbackHost }) {
   const open = useView((v) => v.feedback);
   const [message, setMessage] = useState("");
   const [email, setEmail] = useState("");
   const [diagnostics, setDiagnostics] = useState(true);
-  const [screenshot, setScreenshot] = useState(false);
   const [report, setReport] = useState<string>();
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string>();
   const [sent, setSent] = useState(false);
   if (!open) return null;
   const close = () => {
-    replica.feedback(undefined);
+    replica.feedback(false);
     setMessage("");
     setReport(undefined);
     setError(undefined);
     setSent(false);
-    setScreenshot(false);
   };
   const send = async () => {
     setSending(true);
     setError(undefined);
-    const r = await host.sendFeedback({ message: message.trim(), ...(email.trim() ? { email: email.trim() } : {}), diagnostics, screenshot: screenshot && open.screenshot }).catch(() => ({ ok: false, error: "It didn't send. Try again in a moment." }));
+    const r = await host.sendFeedback({ message: message.trim(), ...(email.trim() ? { email: email.trim() } : {}), diagnostics }).catch(() => ({ ok: false, error: "It didn't send. Try again in a moment." }));
     setSending(false);
     if (r.ok) setSent(true);
     else setError(r.error);
@@ -86,14 +84,7 @@ export function FeedbackUi({ host }: { host: FeedbackHost }) {
             {report || "The report couldn't be read."}
           </pre>
         )}
-        <Check
-          label={open.screenshot ? "Include a screenshot of this window" : "Include a screenshot (needs Screen Recording)"}
-          checked={screenshot && open.screenshot}
-          disabled={!open.screenshot}
-          onChange={setScreenshot}
-          data-feedback-screenshot
-        />
-        <span className="text-caption text-text-faint">Diagnostics are Beacon's version, your Mac and its recent log, with your file and folder names removed. A screenshot can show your footage.</span>
+        <span className="text-caption text-text-faint">Diagnostics are Beacon's version, your Mac and its recent log, with your file and folder names removed.</span>
         {error && (
           <span className="text-label text-danger" data-feedback-error>
             {error}
