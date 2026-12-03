@@ -4063,6 +4063,33 @@ at frame by frame; preview playback holds its frame rate through a transition; e
 - Built without a two-input pass: the other side is evaluated at the same time (`evalClip` past a clip's edge) and
   drawn over with opacity, an offset or a crop; the two-input pass comes with GL Transitions.
 
+**16c decided (the user, 2026-12-03): transitions as recipes of primitives, for agents too.** From two DaVinci
+Resolve template previews the user recorded (Uppbeat: "Speed Ramp Transitions", "Glitch Transition Blue"):
+- **The references.** Speed ramp: the clip slows, then speeds up many times over its last 2–3 frames with motion
+  blur along its movement, hard cut at top speed, the next clip starts at that speed and slows over ~0.3–0.6 s.
+  Glitch: 0.4–0.8 s peaking at the cut; RGB split (red/cyan), sideways-shifted strips, blocks that grow to the
+  cut and shrink after, wavy rows with a colour shift, noise and scanlines; it changes in steps (~12–15 a second),
+  not smoothly. Resolve builds these as Fusion compositions saved as macros (`.setting`, packs often `.drfx`),
+  their animation tied to the transition's progress: Beacon can't import those (it doesn't run Fusion).
+- **A transition is a recipe**: data (JSON) listing primitives, each with a curve over the transition's progress
+  (into the cut, peak, out), a seed and a step rate. The kinds there are now become built-in recipes and must look
+  exactly as they do. Saved recipes are per user, used from any project.
+- **As many primitives as possible, shaders included** (the user): time (speed curve, freeze, reverse; frame
+  blending for the blur), move (scale, position, rotation, shake), blur (directional, radial, gaussian), glitch (RGB
+  split, strips, blocks/pixelate, row waves, noise, scanlines, colour shift/posterize), light (flash, exposure,
+  procedural light leak), combine (cut, crossfade, wipe, masks, slide/push), and two-input shaders ported from
+  GL Transitions (MIT, ~80) to WGSL, which brings the two-input pass 16b put off.
+- **Agents get the primitives, not raw shader code**: `transition_define` saves a recipe, `frames_sheet` judges it,
+  `edit.addTransition` places it. Raw WGSL from agents isn't offered (a bad shader stalls the GPU or breaks export).
+- **Tabs in the Transitions panel: Simple, Stylised, Yours** (the user). Simple: Crossfade, Dip, Slide, Push, Wipe,
+  Blur. Stylised: Zoom, Whip, Flash, Shake, Glitch, Speed Ramp and the glitch styles. Yours: saved recipes. All
+  work in Shorts and long videos; the panel opens on Stylised in a Short, Simple otherwise.
+- **Overlay-video transitions (light leaks, film burns as video files) only if an agent needs them** (the user):
+  parked until a look can't be drawn by primitives.
+- Order: #67 merged and released first; then the recipe format, primitives and built-ins remade (identical
+  frames), the tabs; then Speed Ramp and glitch styles; then the MCP recipe tools and Yours; GL Transitions ports
+  alongside. The user can record more Uppbeat previews as references (uppbeat.io/motion-graphics/category/transitions).
+
 ### Phase 17 — Themes (the user, 2026-12-02; after Phase 16)
 
 A theme is a finished look for a short, applied in one go and swapped later, kept editable on the timeline (what
