@@ -35,6 +35,12 @@ export function ToolRail({ session, host }: { session?: Session; host: Host }) {
           </RailButton>
         );
       })}
+      {/* At the foot of the rail, apart from the panels: it opens a dialog. */}
+      <div className="mt-auto">
+        <RailButton active={false} title="Send Feedback" aria-label="Send Feedback" onClick={() => host.app("app.feedback")} data-feedback-open>
+          <Icon name="smiley" size={22} />
+        </RailButton>
+      </div>
     </div>
   );
 }

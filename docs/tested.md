@@ -5,6 +5,27 @@ the real app; **headless** is an agent (UI-harness flows, renders, core queries)
 window. A change to something after its check moves it back to *Not checked yet*. Update this file when a
 feature lands and when it is checked.
 
+## Beta readiness: Relaunch after Screen Recording, Send Feedback (`feat/beta-ready`)
+
+### Checked by hand
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **Two projects in two windows both show thumbnails and waveforms** (the bug open since v0.18.0) | 2026-12-03 | v0.24.0 | the user, in the app |
+| **Help › Send Feedback…** arrives in Better Stack with the message, email and diagnostics; the screenshot attachment doesn't (Better Stack doesn't keep Sentry attachments) | 2026-12-03 | 43bff45 | the user, in the app |
+
+### Checked headless only
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **Relaunch after Screen Recording is turned on** (the user, 2026-12-02): while the Record dialog shows Screen Recording refused, Beacon asks a new `beacon-recorder devices` every 2 s (the running one keeps its first answer); once on, "Screen Recording is on. Beacon needs to restart to use it." with Relaunch Beacon, which quits and opens Beacon again with the projects that were open (a shell waits for both of Beacon's processes to go) | 2026-12-02 | this branch | UI flow (`Screen Recording refused…`); the one-shot check run against the real recorder (true, 0.3 s); the waiting shell run with stand-in processes (waited for both, paths with spaces kept) |
+| **Help › Send Feedback…** (the user, 2026-12-02; the rail's smiley and "Sent anonymously" 2026-12-03): opened from Help or the smiley at the foot of the tool rail; says it's sent anonymously unless an email is added; a message (Send needs words), an optional reply email, diagnostics on with See what's sent, sent to Better Stack as an `info` event tagged `feedback`, with error reports off too. The screenshot option was removed 2026-12-03: Better Stack doesn't keep attachments (the user) | 2026-12-02 | this branch | unit test (`error-reports.test.ts`: the event, the capped diagnostics, no user without an email); UI flow (`Help › Send Feedback…`: the rail button, the anonymity line); screenshots of the rail and dialog looked at by the agent |
+
+### Not checked yet
+
+- In the app: the smiley at the foot of the tool rail opens Send Feedback
+- In the app: Screen Recording turned off, then on while the Record dialog is open: Relaunch Beacon appears, and Beacon comes back with its projects, able to record the screen
+
 ## Text outline and line spacing; motion graphics edit view; AI working marks; transitions; export header (`feat/text-outline`)
 
 ### Checked by hand

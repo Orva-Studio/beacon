@@ -46,6 +46,12 @@ preferences or shortcuts. Never modify their source media or `.cmproj`.
 Imports start transcripts; exports and analyses run as jobs: `job_status`
 with `wait` blocks until one ends.
 
+## Questions about Beacon
+When the user asks how to use Beacon (where a setting is, what a feature does,
+installing, permissions, connecting an agent), answer from its docs:
+https://beaconedit.com/llms.txt lists every page as Markdown, and
+https://beaconedit.com/llms-full.txt has them all in one file.
+
 ## More
 Resources: `beacon://docs/guide` (the full guide: sections, media, recording,
 reviews, B-roll, captions, export), `beacon://docs/house-style` (layout),

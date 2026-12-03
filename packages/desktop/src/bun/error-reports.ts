@@ -239,3 +239,33 @@ export async function reportNewCrashes(reporter: Reporter, names: string[], seen
   await Promise.all(sends);
   return sends.length - unseen.size;
 }
+
+export interface FeedbackInput {
+  message: string;
+  /** Where to answer, if the tester wants an answer. */
+  email?: string;
+  /** Help › Save Diagnostics…'s report, already redacted. */
+  diagnostics?: string;
+}
+
+/** Feedback's message and diagnostics at most: an ingest refuses an event of a megabyte. */
+const MAX_FEEDBACK = 8000;
+const MAX_DIAGNOSTICS = 200_000;
+
+/** A tester's feedback as an event (Sentry's format), `info` and tagged `feedback`, beside the error reports. */
+export function feedbackEvent(input: FeedbackInput, ctx: ReportContext): Record<string, unknown> {
+  return {
+    event_id: hex(16),
+    timestamp: Date.now() / 1000,
+    platform: "node",
+    level: "info",
+    release: `beacon@${ctx.version}`,
+    environment: ctx.channel,
+    tags: { origin: "feedback", kind: "feedback" },
+    contexts: { os: { name: "macOS", version: ctx.macos }, device: { arch: ctx.arch }, app: { app_version: ctx.version } },
+    sdk: { name: "beacon.reports", version: "1", settings: { infer_ip: "never" } },
+    message: { formatted: input.message.slice(0, MAX_FEEDBACK) },
+    ...(input.email ? { user: { email: input.email.slice(0, 200) } } : {}),
+    ...(input.diagnostics ? { extra: { diagnostics: input.diagnostics.slice(-MAX_DIAGNOSTICS) } } : {}),
+  };
+}

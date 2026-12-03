@@ -188,6 +188,10 @@ export async function serveUi(project: string, opts: { cacheDir?: string; closed
         else if (msg.type === "openRecord") menus.push(p.mode ? `openRecord:${p.mode}` : "openRecord");
         // As macOS's prompt allowed: the asked sources granted (but those in `failAccess`, whose asking fails), and
         // told as the app tells them.
+        else if (msg.type === "feedbackDiagnostics") result = "Beacon 0.0.0 on macOS 26";
+        // Never sent: what would go is what a test checks.
+        else if (msg.type === "sendFeedback") (menus.push(`sendFeedback:${JSON.stringify(p)}`), (result = { ok: true }));
+        else if (msg.type === "screenAllowed") result = !!(narrationDevices as { screenOn?: boolean }).screenOn;
         else if (msg.type === "recordAccess") {
           menus.push(`recordAccess:${Object.keys(p).sort().join(",")}`);
           const d = narrationDevices as { permissions: Record<string, string>; failAccess?: string[] };

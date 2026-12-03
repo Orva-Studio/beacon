@@ -1445,6 +1445,55 @@ test.skipIf(skip)("Record previews the chosen screen and camera with the size ea
   expect(previews().at(-1)).toEqual({});
 });
 
+test.skipIf(skip)("Help › Send Feedback… (or the rail's smiley): anonymous unless an email is given; a message, an optional reply email, diagnostics on (readable first); Send needs words, then thanks", async () => {
+  const before = ui.menus.length;
+  // The smiley at the foot of the tool rail asks the app for it, as Help › Send Feedback… does.
+  await page.click(...(await centre("[data-feedback-open]")));
+  await arrived(() => ui.menus.slice(before).includes("app:app.feedback"));
+  ui.send("feedback", {});
+  await page.until("!!document.querySelector('[data-feedback]')");
+  expect(await page.evaluate<string>("document.querySelector('[data-feedback-anonymous]').textContent")).toContain("Sent anonymously");
+  expect(await page.evaluate<boolean>("document.querySelector('[data-feedback-send]').disabled")).toBe(true);
+  expect(await page.evaluate<string>("document.querySelector('[data-feedback-diagnostics]').getAttribute('aria-checked')")).toBe("true");
+  await page.click(...(await centre("[data-feedback-show]")));
+  await page.until("document.querySelector('[data-feedback-report]')?.textContent.includes('Beacon 0.0.0')");
+  await page.click(...(await centre("[data-feedback-message]")));
+  await type("Export stalled at 80%");
+  await page.click(...(await centre("[data-feedback-email]")));
+  await type("tester@example.com");
+  expect(await page.evaluate<string>("document.querySelector('[data-feedback-anonymous]').textContent")).toContain("with your email");
+  await page.click(...(await centre("[data-feedback-send]")));
+  await page.until("!!document.querySelector('[data-feedback-sent]')");
+  const sent = ui.menus.slice(before).find((m) => m.startsWith("sendFeedback:"))!;
+  expect(JSON.parse(sent.slice("sendFeedback:".length))).toEqual({ message: "Export stalled at 80%", email: "tester@example.com", diagnostics: true });
+  await page.key("Escape", "Escape");
+  await page.until("!document.querySelector('[data-feedback-sent]')");
+});
+
+test.skipIf(skip)("Screen Recording refused: once it is turned on in System Settings, the Record dialog offers Relaunch Beacon, which asks the app to relaunch", async () => {
+  const devices = {
+    permissions: { screen: "not granted", camera: "granted", microphone: "granted" },
+    displays: [],
+    cameras: [{ id: "cam-1", name: "MacBook Pro Camera" }],
+    microphones: [{ id: "mic-1", name: "Blue Yeti" }],
+    outputs: [],
+  };
+  ui.setNarrationDevices({ ...devices, sources: {}, hear: false, screenOn: false });
+  const before = ui.menus.length;
+  ui.send("recordSheet", { ...devices, mode: "take", sources: { screen: { display: 1, fps: 60 } } });
+  await page.until("!!document.querySelector('[data-permission-open=screen]')");
+  expect(await page.evaluate<boolean>("!document.querySelector('[data-relaunch]')")).toBe(true);
+  // Turned on: within the next check (every two seconds), the prompt to relaunch.
+  ui.setNarrationDevices({ ...devices, sources: {}, hear: false, screenOn: true });
+  await page.until("!!document.querySelector('[data-relaunch]')", 5000);
+  expect(await page.evaluate<string>("document.querySelector('[data-permission-relaunch]').textContent")).toContain("Screen Recording is on");
+  await page.click(...(await centre("[data-relaunch]")));
+  await arrived(() => ui.menus.slice(before).includes("app:app.relaunch"));
+  expect(ui.menus.slice(before)).toContain("app:app.relaunch");
+  await page.key("Escape", "Escape");
+  await page.until("!document.querySelector('[data-record]')");
+});
+
 test.skipIf(skip)("Record asks macOS for a ticked camera it hasn't been asked about as the dialog opens, not at Record; allowed, its preview starts", async () => {
   const devices = {
     permissions: { screen: "granted", camera: "not asked", microphone: "granted" },
