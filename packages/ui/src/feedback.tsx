@@ -65,6 +65,9 @@ export function FeedbackUi({ host }: { host: FeedbackHost }) {
           data-feedback-message
         />
         <TextInput type="email" placeholder="Your email, if you'd like a reply (optional)" value={email} onChange={(e) => setEmail(e.target.value)} data-feedback-email />
+        <span className="-mt-1 text-caption text-text-faint" data-feedback-anonymous>
+          {email.trim() ? "Sent with your email, so we can reply." : "Sent anonymously: nothing says who you are unless you add your email."}
+        </span>
         <div className="flex items-center gap-3">
           <Check label="Include diagnostics" checked={diagnostics} onChange={setDiagnostics} data-feedback-diagnostics />
           {diagnostics && (

@@ -1445,10 +1445,14 @@ test.skipIf(skip)("Record previews the chosen screen and camera with the size ea
   expect(previews().at(-1)).toEqual({});
 });
 
-test.skipIf(skip)("Help › Send Feedback…: a message, an optional reply email, diagnostics on (readable first), the screenshot off; Send needs words, then thanks", async () => {
+test.skipIf(skip)("Help › Send Feedback… (or the rail's megaphone): anonymous unless an email is given; a message, an optional reply email, diagnostics on (readable first), the screenshot off; Send needs words, then thanks", async () => {
   const before = ui.menus.length;
+  // The megaphone at the foot of the tool rail asks the app for it (the app takes the window's picture, then opens it).
+  await page.click(...(await centre("[data-feedback-open]")));
+  await arrived(() => ui.menus.slice(before).includes("app:app.feedback"));
   ui.send("feedback", { screenshot: true });
   await page.until("!!document.querySelector('[data-feedback]')");
+  expect(await page.evaluate<string>("document.querySelector('[data-feedback-anonymous]').textContent")).toContain("Sent anonymously");
   expect(await page.evaluate<boolean>("document.querySelector('[data-feedback-send]').disabled")).toBe(true);
   expect(await page.evaluate<string>("document.querySelector('[data-feedback-diagnostics]').getAttribute('aria-checked')")).toBe("true");
   expect(await page.evaluate<string>("document.querySelector('[data-feedback-screenshot]').getAttribute('aria-checked')")).toBe("false");
@@ -1458,6 +1462,7 @@ test.skipIf(skip)("Help › Send Feedback…: a message, an optional reply email
   await type("Export stalled at 80%");
   await page.click(...(await centre("[data-feedback-email]")));
   await type("tester@example.com");
+  expect(await page.evaluate<string>("document.querySelector('[data-feedback-anonymous]').textContent")).toContain("with your email");
   await page.click(...(await centre("[data-feedback-screenshot]")));
   await page.click(...(await centre("[data-feedback-send]")));
   await page.until("!!document.querySelector('[data-feedback-sent]')");
