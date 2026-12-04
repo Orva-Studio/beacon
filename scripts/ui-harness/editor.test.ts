@@ -6735,6 +6735,36 @@ test.skipIf(skip)("Sections: a band under the ruler; a plain drag on its empty t
   await run("timeline.snapping", { on: true });
 }, 30_000);
 
+// Where two sections touch, a press just right of the join took the left one's end (the user, 2026-12-04): the one
+// the pointer is over owns the join's side it is on.
+test.skipIf(skip)("where two sections touch, the start of the one on the right drags from just right of the join, the end of the one on the left from just left of it", async () => {
+  const steps = (await ui.core.history(ui.handle)).undo.length;
+  await run("timeline.snapping", { on: false });
+  const box = await timelineBox();
+  const s = await session();
+  const header = headerWidth(ui.core.doc(ui.handle).tracks);
+  const xAt = (t: number) => box.x + header + ((t - s.timeline.start) / (s.timeline.end - s.timeline.start)) * (box.w - header);
+  const y = box.y + RULER + BAND / 2;
+  const span = s.timeline.end - s.timeline.start;
+  const t = (f: number) => Math.round((s.timeline.start + span * f) * 30) / 30;
+  const join = t(0.4);
+  await run("section.add", { start: t(0.1), end: join, name: "Intro" });
+  await run("section.add", { start: join, end: t(0.7), name: "Explanation" });
+  await Bun.sleep(300);
+  const [intro, expl] = ui.core.doc(ui.handle).sections;
+  // The right one's start, pressed 3 points right of the join, made shorter.
+  await page.drag([xAt(join) + 3, y], [xAt(join + span * 0.1), y]);
+  await arrived(() => ui.core.doc(ui.handle).sections[1]!.start !== expl!.start);
+  expect(ui.core.doc(ui.handle).sections[0]).toMatchObject({ id: intro!.id, start: intro!.start, end: intro!.end });
+  expect(ticksToSeconds(ui.core.doc(ui.handle).sections[1]!.start)).toBeGreaterThan(join + span * 0.05);
+  // The left one's end, pressed 3 points left of where it ends, made shorter.
+  await page.drag([xAt(join) - 3, y], [xAt(join - span * 0.1), y]);
+  await arrived(() => ui.core.doc(ui.handle).sections[0]!.end !== intro!.end);
+  expect(ticksToSeconds(ui.core.doc(ui.handle).sections[0]!.end)).toBeLessThan(join - span * 0.05);
+  for (let n = (await ui.core.history(ui.handle)).undo.length - steps; n > 0; n--) await ui.core.undo(ui.handle);
+  await run("timeline.snapping", { on: true });
+}, 30_000);
+
 test.skipIf(skip)("a section's colour is chosen from its right-click menu's Colour (or by an agent), its bar drawn in it; Automatic goes back to its name's", async () => {
   const steps = (await ui.core.history(ui.handle)).undo.length;
   try {

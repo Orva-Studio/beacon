@@ -202,15 +202,18 @@ export function timelineHits({ canvas, latest, size, snapLine, HEADER, TRACK, TO
     return undefined;
   };
 
-  /** The section under `x` on the band, and which part: an edge within `SECTION_EDGE` points, else its body. */
+  /**
+   * The section under `x` on the band, and which part: an edge within `SECTION_EDGE` points, else its body. The one
+   * the pointer is over comes first, so where two touch, each side of the join is its own section's edge (a press just
+   * right of it took the left one's end).
+   */
   const sectionAt = (x: number) => {
-    for (const s of latest.current.project.sections) {
-      const [a, b] = [xOf(ticksToSeconds(s.start)), xOf(ticksToSeconds(s.end))];
-      if (x < a - SECTION_EDGE || x > b + SECTION_EDGE) continue;
-      const part: "start" | "end" | "body" = Math.abs(x - a) <= SECTION_EDGE && b - a > SECTION_EDGE * 2 ? "start" : Math.abs(x - b) <= SECTION_EDGE ? "end" : x < a ? "start" : "body";
-      return { section: s, part };
-    }
-    return undefined;
+    const spans = latest.current.project.sections.map((s) => ({ s, a: xOf(ticksToSeconds(s.start)), b: xOf(ticksToSeconds(s.end)) }));
+    const hit = spans.find(({ a, b }) => x >= a && x < b) ?? spans.find(({ a, b }) => x >= a - SECTION_EDGE && x <= b + SECTION_EDGE);
+    if (!hit) return undefined;
+    const { s, a, b } = hit;
+    const part: "start" | "end" | "body" = Math.abs(x - a) <= SECTION_EDGE && b - a > SECTION_EDGE * 2 ? "start" : Math.abs(x - b) <= SECTION_EDGE ? "end" : x < a ? "start" : "body";
+    return { section: s, part };
   };
 
   /**
@@ -222,9 +225,10 @@ export function timelineHits({ canvas, latest, size, snapLine, HEADER, TRACK, TO
     const all = latest.current.project.comments;
     const pin = all.filter((c) => c.end === undefined).find((c) => Math.abs(xOf(ticksToSeconds(c.start)) - x) <= 6);
     if (pin) return { comment: pin, part: "body" as const };
-    const bar = all
-      .filter((c) => c.end !== undefined && x >= xOf(ticksToSeconds(c.start)) - SECTION_EDGE && x <= xOf(ticksToSeconds(c.end)) + SECTION_EDGE)
-      .sort((p, q) => p.end! - p.start - (q.end! - q.start))[0];
+    const bars = (pad: number) =>
+      all.filter((c) => c.end !== undefined && x >= xOf(ticksToSeconds(c.start)) - pad && x < xOf(ticksToSeconds(c.end)) + pad).sort((p, q) => p.end! - p.start - (q.end! - q.start));
+    // Under the pointer first, as with sections: where two touch, each side of the join is its own bar's edge.
+    const bar = bars(0)[0] ?? bars(SECTION_EDGE)[0];
     if (!bar) return undefined;
     const [a, b] = [xOf(ticksToSeconds(bar.start)), xOf(ticksToSeconds(bar.end!))];
     const part: "start" | "end" | "body" = Math.abs(x - a) <= SECTION_EDGE && b - a > SECTION_EDGE * 2 ? "start" : Math.abs(x - b) <= SECTION_EDGE ? "end" : x < a ? "start" : "body";
