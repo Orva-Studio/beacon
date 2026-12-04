@@ -277,7 +277,7 @@ body {
 }
 button:hover .tr-sprite,
 [data-option]:hover .tr-sprite {
-  animation: tr-play calc(var(--tr-n) * 50ms) steps(var(--tr-n), jump-none) infinite;
+  animation: tr-play calc(var(--tr-n) * var(--tr-frame, 50ms)) steps(var(--tr-n), jump-none) infinite;
 }
 @keyframes tr-play {
   from {

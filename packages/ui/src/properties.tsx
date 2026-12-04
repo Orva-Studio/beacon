@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Clip, EffectInstance, Project, Session, Track } from "@beacon/model";
-import { transitionEdge, transitionPartner } from "@beacon/features/ui";
+import { isYours, styled, transitionEdge, transitionPartner } from "@beacon/features/ui";
 import { assetName, clipSpeed, EASINGS, formatColor, inspectorTabs, KeptLooksSchema, rationalToNumber, ticksToSeconds, wordsInWindow } from "@beacon/model";
 import type { Host } from "./app";
 import { boxGroup, cameraTurn, contentSize, valueAt } from "./canvas-clips";
 import type { Init } from "./rpc";
-import type { CaptionStyle } from "@beacon/features";
+import type { CaptionStyle, Recipe } from "@beacon/features";
 import { NO_NESTED, timelineView } from "./timeline-draw";
 import { Button, Check, clamp, isTyping, ColorRow, ColorSwatch, Fold, FoldSection, fromHex, ListSelect, NumberBox, Row, Section, Select, Slider, Stepper, Tab, TextArea, TextInput, Toggle, TrashButton, Icon, Modal, type IconName, type RGBA, RotationGizmo } from "./controls";
 import { replica, useView } from "./store";
@@ -15,7 +15,7 @@ import { copiedIds } from "./clip-ids";
 import { BrollTab } from "./broll";
 import { AngleTab } from "./angles";
 import { MotionTab } from "./motion";
-import { StyleControls, TransitionTab } from "./transition";
+import { StyleControls, TransitionTab, useYours } from "./transition";
 import { SIDE_PANEL } from "./side-panel";
 
 /**
@@ -784,6 +784,7 @@ function effectTargets(selected: Clip[], fx: EffectInstance, tracks: Track[]): {
 /** An effect's params as controls generated from its schema (PLAN §2.6), with on/off and remove; params change on every clip in `targets`. */
 function Effect({ clip, effect, targets, partner, host, def, selected }: { clip: Clip; effect: EffectInstance; targets: { clip: string; effect: string }[]; partner?: { clip: Clip; fx: EffectInstance }; host: Host; def?: Init["effects"][number]; selected: boolean }) {
   const fields = (def?.schema as JsonSchema | undefined)?.properties ?? {};
+  const yours = useYours();
   const name = def?.title ?? effect.type;
   const setOn = (params: Record<string, unknown>, label: string, key?: string) => host.run("effect.set", { effects: targets, params }, label, key);
   const set = (params: Record<string, unknown>, key?: string) => setOn(params, name, key);
@@ -920,10 +921,14 @@ function Effect({ clip, effect, targets, partner, host, def, selected }: { clip:
               <StyleControls value={effect.params as Parameters<typeof StyleControls>[0]["value"]} set={(f, label, key) => setOn(f, label, key)} />
             </div>
           )}
-          {[...Object.keys(fields).filter((k) => k in effect.params), ...Object.keys(effect.params).filter((k) => !(k in fields))].filter((k) => !(transitionEdge(effect.type) && (k === "style" || k === "knobs"))).map((k) => {
+          {[...Object.keys(fields).filter((k) => k in effect.params), ...Object.keys(effect.params).filter((k) => !(k in fields))].filter((k) => !(transitionEdge(effect.type) && (k === "style" || k === "knobs" || k === "recipe"))).map((k) => {
             const v = effect.params[k];
             const f = fields[k] ?? {};
-            if (f.when && Object.entries(f.when).some(([o, want]) => (Array.isArray(want) ? !want.includes(effect.params[o]) : effect.params[o] !== want))) return null;
+            // A saved transition carries its recipe: its own controls say which of these it answers to.
+            const own = transitionEdge(effect.type) && isYours(String(effect.params.kind)) ? (effect.params.recipe as Recipe | undefined) : undefined;
+            if (own && (k === "strength" || k === "direction" || k === "color")) {
+              if (!styled(own, effect.params.style as string | undefined).controls.includes(k)) return null;
+            } else if (f.when && Object.entries(f.when).some(([o, want]) => (Array.isArray(want) ? !want.includes(effect.params[o]) : effect.params[o] !== want))) return null;
             const label = k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
             if (typeof v === "boolean") return <div key={k} className="mb-2 ml-[92px]"><Check label={label} checked={v} onChange={(on) => set({ [k]: on })} /></div>;
             if (typeof v === "number") {
@@ -949,6 +954,10 @@ function Effect({ clip, effect, targets, partner, host, def, selected }: { clip:
             if (f.enum) {
               const names = def?.choices?.[k];
               const options = f.enum.map((o) => ({ id: String(o), label: names?.[String(o)]?.label ?? String(o).replace(/^./, (c) => c.toUpperCase()), art: names?.[String(o)]?.art }));
+              if (transitionEdge(effect.type) && k === "kind") {
+                options.push(...yours.map((y) => ({ id: y.kind, label: y.recipe.name, art: undefined })));
+                if (own && !options.some((o) => o.id === v)) options.push({ id: String(v), label: own.name, art: undefined });
+              }
               if (options.some((o) => o.art))
                 return (
                   <Row key={k} label={label}>
@@ -957,7 +966,9 @@ function Effect({ clip, effect, targets, partner, host, def, selected }: { clip:
                       options={options}
                       onPreview={(id) => host.previewEffect(id === null ? null : { clip: clip.id, effect: effect.id, params: { ...effect.params, [k]: id } })}
                       onChange={(id) => {
-                        if (id !== String(v)) set({ [k]: id });
+                        // A saved transition's recipe comes with it, copied into the project.
+                        const saved = transitionEdge(effect.type) && k === "kind" ? yours.find((y) => y.kind === id) : undefined;
+                        if (id !== String(v)) set({ [k]: id, ...(saved ? { recipe: saved.recipe } : {}) });
                         host.previewEffect(null);
                       }}
                       data-effect-param={k}

@@ -38,3 +38,4 @@ export {
 } from "@beacon/model";
 export { captureWindow, focusPage, windowNumber, type DroppedFile } from "@beacon/media";
 export type { LiveView, ViewTarget } from "@beacon/render";
+export { samplePictures } from "./transition-preview";

@@ -177,6 +177,39 @@ export const RecipeSchema = z.strictObject({
 });
 export type Recipe = z.infer<typeof RecipeSchema>;
 
+/** A saved recipe's kind: `yours-` and its name's slug. */
+export const YOURS_KIND = /^yours-[a-z0-9][a-z0-9-]{0,40}$/;
+export const isYours = (kind: string) => YOURS_KIND.test(kind);
+
+/**
+ * A recipe the user's agent saved (Yours), kept for every project (the `transitionRecipes` preference): its kind, the
+ * recipe, and its preview, a strip of `frames` frames (a PNG data URL) with the one that shows it best `still`.
+ */
+export const YoursEntrySchema = z.strictObject({
+  kind: z.string().regex(YOURS_KIND),
+  recipe: RecipeSchema,
+  preview: z.string().startsWith("data:image/png;base64,").max(200_000).optional(),
+  frames: z.int().min(1).max(48).optional(),
+  still: z.int().min(0).max(47).optional(),
+  saved: z.string(),
+});
+export type YoursEntry = z.infer<typeof YoursEntrySchema>;
+export const YoursSchema = z.array(YoursEntrySchema).max(60);
+export const YOURS_PREF = "transitionRecipes";
+
+/** The saved recipes in the preference's text; none when it doesn't read. */
+export function yoursOf(text: unknown): YoursEntry[] {
+  try {
+    return YoursSchema.parse(JSON.parse(String(text || "[]")));
+  } catch {
+    return [];
+  }
+}
+
+/** A name's kind: `yours-` and its slug. */
+export const yoursKind = (name: string) =>
+  `yours-${name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "transition"}`;
+
 /** A recipe as one of its styles, with its own controls' settings applied over what the style says. */
 export function styled(recipe: Recipe, style?: string, knobs?: Record<string, number>): Recipe {
   const st = style ? recipe.styles?.[style] : undefined;

@@ -178,6 +178,12 @@ that ended by itself imported; `recorder_stop` with `discard` throws a take away
   capture, a render): they can't see that work otherwise.
 - Every command tool takes `dryRun: true` to see the change without applying
   it, and `project_undo` / `project_redo` step through history.
+- Transitions: `edit_addTransition` puts one at a cut (over the whole picture)
+  or on a clip's edge. To design a new one, `transition_parts` lists what a
+  recipe is made of and `transition_recipe` gives any kind's recipe to start
+  from; `transition_define` saves it to the user's Yours tab (every project)
+  and returns its preview to look at; `transition_yours` lists them. Recipes
+  are data: never shader code.
 
 ## The editor
 The editor's state is driven and read with commands too, with or without the

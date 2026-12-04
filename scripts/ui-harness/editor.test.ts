@@ -7091,6 +7091,38 @@ test.skipIf(skip)("the project shown again (the reply to init) keeps the picture
   expect(await page.evaluate<boolean>(shown)).toBe(true);
 });
 
+test.skipIf(skip)("Yours: a transition an agent saved shows in the Transitions panel's Yours tab with its rendered preview, is placed by a double-click with its recipe copied in, is in the Kind menu, and its × deletes it from Yours (the placed one keeps its copy)", async () => {
+  const steps = (await ui.core.history(ui.handle)).undo.length;
+  await ui.core.setPreference("transitionRecipes", "[]");
+  await run("clip.split", { at: 2 });
+  await run("playhead.set", { time: 2.1 });
+  await run("panel.show", { tool: "transitions" });
+  await page.until(`!!document.querySelector('[data-transition-tabs]')`);
+  await page.click(...(await centre("[data-transition-tabs] button:nth-child(3)")));
+  await page.until("!!document.querySelector('[data-yours-empty]')");
+  const recipe = { name: "Centre Iris", title: "A hard circle opens on the next shot", tab: "simple" as const, seconds: 0.5, combine: "shader" as const, shader: { id: "circle-open" as const, params: [0.01] }, passes: [], controls: [] };
+  const { kind } = await ui.core.defineTransition(recipe);
+  await page.until(`!!document.querySelector('[data-transition-preview="${kind}"]')`);
+  expect(await page.evaluate<boolean>(`getComputedStyle(document.querySelector('[data-transition-preview="${kind}"]')).backgroundImage.startsWith('url("data:image/png')`)).toBe(true);
+  expect(await page.evaluate<boolean>("!!document.querySelector('[data-yours-empty]')")).toBe(false);
+  await page.screenshot(join(dir, "transitions-yours.png"));
+  await page.dblclick(...(await centre(`[data-item="transition:${kind}"]`)));
+  await arrived(() => clips().some((c) => c.type === "transition"));
+  const t = clips().find((c) => c.type === "transition")!;
+  expect(t.props.transition).toMatchObject({ kind, recipe });
+  await page.until("!!document.querySelector('[data-transition-kind]')");
+  expect(await page.evaluate<string>("document.querySelector('[data-transition-kind]').value")).toBe(kind);
+  // Deleted from Yours: gone from the tab, while the placed one keeps its copy and its name in the menu.
+  await page.hover(...(await centre(`[data-item="transition:${kind}"]`)));
+  await page.click(...(await centre(`[data-yours-delete="${kind}"]`)));
+  await page.until("!!document.querySelector('[data-yours-empty]')");
+  expect(JSON.parse((await ui.core.preferences()).find((p) => p.id === "transitionRecipes")!.value)).toEqual([]);
+  expect(clips().find((c) => c.id === t.id)!.props.transition).toMatchObject({ kind, recipe });
+  expect(await page.evaluate<string>(`[...document.querySelectorAll('[data-transition-kind] option')].find((o) => o.value === "${kind}")?.textContent ?? ""`)).toBe("Centre Iris");
+  for (let n = (await ui.core.history(ui.handle)).undo.length - steps; n > 0; n--) await ui.core.undo(ui.handle);
+  await page.click(...(await centre("[data-transition-tabs] button:first-child")));
+}, 60_000);
+
 test.skipIf(skip)("Transitions: a panel of tiles previewed on hover, in Simple and Stylised tabs (Simple first in a landscape video, Stylised most used first); double-clicking one puts it on the nearest cut (every track cut there) on a Transitions track, with its own tab; changing the kind keeps the clip; Apply to All covers the other cut where every track cuts", async () => {
   const steps = (await ui.core.history(ui.handle)).undo.length;
   await run("clip.split", { at: 2 });
@@ -7101,7 +7133,7 @@ test.skipIf(skip)("Transitions: a panel of tiles previewed on hover, in Simple a
   const tiles = () => page.evaluate<string[]>("[...document.querySelectorAll('[data-transition-preview]')].map((e) => e.dataset.transitionPreview)");
   expect(await tiles()).toEqual(["blur", "dip", "crossfade", "slide", "push", "wipe", "cube", "page-curl", "doorway", "iris"]);
   const stylised = async () => {
-    await page.click(...(await centre('[data-transition-tabs] button:last-child')));
+    await page.click(...(await centre('[data-transition-tabs] button:nth-child(2)')));
     await page.until(`!!document.querySelector('[data-item="transition:zoom"]')`);
   };
   expect(await page.evaluate<boolean>(`document.body.innerText.includes(${JSON.stringify("Drag onto a clip's edge, or double-click for the whole picture at the nearest cut")})`)).toBe(true);

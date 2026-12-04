@@ -1,10 +1,13 @@
+import { useMemo } from "react";
 import { ticksToSeconds, type Clip } from "@beacon/model";
 import type { Recipe, TransitionProps } from "@beacon/features";
-import { TRANSITION_RECIPES, knobValue, styled } from "@beacon/features/ui";
+import { TRANSITION_RECIPES, knobValue, styled, YOURS_PREF, yoursOf, type YoursEntry } from "@beacon/features/ui";
+import { useView } from "./store";
 import type { Host } from "./app";
 import { Button, ColorRow, ListSelect, Section, Select, Slider } from "./controls";
 
-const recipe = (kind: TransitionProps["kind"]): Recipe => TRANSITION_RECIPES[kind];
+/** A kind's recipe: a built-in's, else the saved one the transition carries. */
+const recipe = (kind: TransitionProps["kind"], own?: Recipe): Recipe => (TRANSITION_RECIPES as Record<string, Recipe>)[kind] ?? own ?? TRANSITION_RECIPES.crossfade;
 const DIRECTIONS: { value: TransitionProps["direction"]; label: string }[] = [
   { value: "left", label: "Left" },
   { value: "right", label: "Right" },
@@ -14,7 +17,7 @@ const DIRECTIONS: { value: TransitionProps["direction"]; label: string }[] = [
 
 /** A transition's (and style's) preview strip class, as scripts/transition-previews.ts names them: the first style is the kind's own. */
 export const previewClass = (kind: string, style?: string) => {
-  const first = Object.keys((TRANSITION_RECIPES[kind as TransitionProps["kind"]] as Recipe | undefined)?.styles ?? {})[0];
+  const first = Object.keys(((TRANSITION_RECIPES as Record<string, Recipe>)[kind])?.styles ?? {})[0];
   return `tr-sprite tr-${kind}${style && style !== first ? `--${style}` : ""}`;
 };
 
@@ -23,14 +26,20 @@ export function TransitionPreview({ kind }: { kind: string }) {
   return <span className={`${previewClass(kind)} relative block aspect-[3/2] w-full overflow-hidden rounded-md bg-black`} data-transition-preview={kind} />;
 }
 
-type Styled = Pick<TransitionProps, "kind" | "style" | "knobs">;
+/** The user's saved transitions (Yours), as the preference has them. */
+export const useYours = (): YoursEntry[] => {
+  const text = useView((v) => v.preferences.find((p) => p.id === YOURS_PREF)?.value);
+  return useMemo(() => yoursOf(text), [text]);
+};
+
+type Styled = Pick<TransitionProps, "kind" | "style" | "knobs" | "recipe">;
 
 /**
  * A transition's style and its kind's own sliders, for a transition at a cut and one on a clip's edge alike. A new
  * style starts from its own settings (and its colour, if it has one).
  */
 export function StyleControls({ value, set }: { value: Styled; set: (fields: Partial<TransitionProps>, label: string, key?: string) => void }) {
-  const r = recipe(value.kind);
+  const r = recipe(value.kind, value.recipe);
   const styles = Object.entries(r.styles ?? {});
   return (
     <>
@@ -82,14 +91,21 @@ export function TransitionTab({ clip, host }: { clip: Clip; host: Host }) {
   const set = (fields: Partial<TransitionProps>, label: string, key?: string) => host.run("clip.set", { clip: clip.id, props: { transition: fields } }, label, key);
   const seconds = ticksToSeconds(clip.duration);
   const mid = ticksToSeconds(clip.start + clip.duration / 2);
-  const { controls } = styled(recipe(t.kind), t.style);
+  const { controls } = styled(recipe(t.kind, t.recipe), t.style);
+  const yours = useYours();
+  const kinds = [
+    ...Object.entries(TRANSITION_RECIPES).map(([id, { name }]) => ({ id, name })),
+    ...yours.map((y) => ({ id: y.kind, name: y.recipe.name })),
+    // One whose saved recipe was deleted since still draws from its copy.
+    ...(t.recipe && !yours.some((y) => y.kind === t.kind) ? [{ id: t.kind, name: t.recipe.name }] : []),
+  ];
   return (
     <Section>
       <div className="flex flex-col gap-3 py-1" data-transition-tab>
         <label className="flex flex-col gap-1">
           <span className="text-label font-medium text-text-muted">Transition</span>
           <Select value={t.kind} onChange={(e) => host.run("edit.addTransition", { kind: e.target.value, time: mid })} data-transition-kind>
-            {Object.entries(TRANSITION_RECIPES).map(([id, { name }]) => (
+            {kinds.map(({ id, name }) => (
               <option key={id} value={id}>
                 {name}
               </option>

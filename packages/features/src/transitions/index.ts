@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   clipEnd,
   defineAction,
+  defineQuery,
   defineFeature,
   IDENTITY,
   parseColor,
@@ -26,7 +27,7 @@ import {
 } from "@beacon/model";
 import { cuts, nearestCut, sharedCuts } from "./cuts";
 import { across, CLIP_TRANSITIONS, transitionEdge, transitionPartner } from "./label";
-import { BUILTIN, PRIMITIVES, ramped, recipePasses, SHADERS, shaderPass, styled, type BuiltinKind, type Combine, type PassInput, type Recipe } from "./recipe";
+import { BUILTIN, isYours, PRIMITIVE_INFO, PRIMITIVES, ramped, RecipeSchema, recipePasses, SHADER_INFO, SHADERS, shaderPass, styled, YOURS_PREF, yoursOf, YoursSchema, type BuiltinKind, type Combine, type PassInput, type Recipe } from "./recipe";
 import glWgsl from "./gl.wgsl" with { type: "text" };
 import wgsl from "./transitions.wgsl" with { type: "text" };
 
@@ -34,11 +35,16 @@ export { cuts, nearestCut, sharedCuts, CLIP_TRANSITIONS };
 export * from "./recipe";
 
 export const TRANSITION_KINDS = Object.keys(BUILTIN) as [BuiltinKind, ...BuiltinKind[]];
-export type TransitionKind = BuiltinKind;
+/** A built-in kind, or a saved recipe's (`yours-…`), whose recipe the transition carries. */
+export type TransitionKind = string;
+const isBuiltin = (kind: string): kind is BuiltinKind => Object.hasOwn(BUILTIN, kind);
 
-const recipeOf = (kind: TransitionKind): Recipe => BUILTIN[kind];
+/** A kind's recipe: the built-in's, else the copy the transition carries; a crossfade when it has neither. */
+const recipeOf = (kind: TransitionKind, own?: Recipe): Recipe => (isBuiltin(kind) ? BUILTIN[kind] : (own ?? BUILTIN.crossfade));
 /** A transition's recipe as its style, with its own controls' settings. */
-export const recipeFor = (p: { kind: TransitionKind; style?: string; knobs?: Record<string, number> }): Recipe => styled(recipeOf(p.kind), p.style, p.knobs);
+export const recipeFor = (p: { kind: TransitionKind; style?: string; knobs?: Record<string, number>; recipe?: Recipe }): Recipe => styled(recipeOf(p.kind, p.recipe), p.style, p.knobs);
+/** Its name and the length it starts with. */
+const infoOf = (kind: TransitionKind, own?: Recipe) => recipeOf(kind, own);
 const describeKind = (k: TransitionKind) => {
   const r = recipeOf(k);
   const styles = r.styles ? `; styles: ${Object.keys(r.styles).join(", ")}` : "";
@@ -47,7 +53,7 @@ const describeKind = (k: TransitionKind) => {
 };
 const twoSided = (r: Recipe) => r.combine !== "cut" || !!r.time;
 /** The kinds where `test` holds for the kind or one of its styles. */
-const kindsWhere = (test: (r: Recipe) => boolean) => TRANSITION_KINDS.filter((k) => [undefined, ...Object.keys(recipeOf(k).styles ?? {})].some((st) => test(styled(recipeOf(k), st))));
+const kindsWhere = (test: (r: Recipe) => boolean): string[] => TRANSITION_KINDS.filter((k) => [undefined, ...Object.keys(recipeOf(k).styles ?? {})].some((st) => test(styled(recipeOf(k), st))));
 
 /**
  * The kinds drawn as layers of their own rather than passes over what is there: both sides of the cut at once, or a
@@ -63,7 +69,7 @@ export const STRENGTHENED: readonly TransitionKind[] = kindsWhere((r) => r.contr
 
 /** The panel's tiles: name, tooltip, and the length it starts with (short-form ones short, Dip slower). */
 export const TRANSITION_INFO = Object.fromEntries(TRANSITION_KINDS.map((k) => [k, { name: BUILTIN[k].name, title: BUILTIN[k].title, seconds: BUILTIN[k].seconds }])) as Record<
-  TransitionKind,
+  BuiltinKind,
   { name: string; title: string; seconds: number }
 >;
 
@@ -73,8 +79,14 @@ const MOVES = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] } as con
 
 const WHITE: RGBA = [1, 1, 1, 1];
 
+/**
+ * A built-in kind, or a saved recipe's with the recipe beside it. Its JSON Schema lists the built-ins, for the menus;
+ * a saved one is checked where it is used (`recipeOf`).
+ */
+const KindSchema = z.string().regex(/^[a-z][a-z0-9-]*$/).meta({ enum: [...TRANSITION_KINDS] });
+
 const transitionSchema = z.strictObject({
-  kind: z.enum(TRANSITION_KINDS),
+  kind: KindSchema,
   /** 0–1: how far it zooms, how hard it shakes, how bright the flash. */
   strength: z.number().min(0).max(1),
   /** Where a whip throws the picture, or where a slide, push or wipe moves. */
@@ -85,6 +97,8 @@ const transitionSchema = z.strictObject({
   style: z.string().max(40).optional(),
   /** Its kind's own controls' settings, by id. */
   knobs: z.record(z.string(), z.number()).optional(),
+  /** A saved recipe's kind (`yours-…`): its recipe, copied in when placed so the project draws it anywhere. */
+  recipe: RecipeSchema.optional(),
 });
 export type TransitionProps = z.infer<typeof transitionSchema>;
 
@@ -92,7 +106,7 @@ export const TRACK = "Transitions";
 
 
 const clipTransitionSchema = z.strictObject({
-  kind: z.enum(TRANSITION_KINDS),
+  kind: KindSchema,
   /** Seconds from the clip's edge: its start for one coming in, its end for one going out. */
   duration: z.number().positive().max(10).meta({ slider: { min: 0.1, max: 2 } }),
   strength: z.number().min(0).max(1).meta({ percent: true, when: { kind: [...STRENGTHENED] } }),
@@ -100,6 +114,7 @@ const clipTransitionSchema = z.strictObject({
   color: RgbaSchema.meta({ when: { kind: [...COLORED] } }),
   style: z.string().max(40).optional(),
   knobs: z.record(z.string(), z.number()).optional(),
+  recipe: RecipeSchema.optional(),
 });
 type ClipTransition = z.infer<typeof clipTransitionSchema>;
 
@@ -302,23 +317,24 @@ function pictureBetween(e: ClipEval, t: TransitionProps, ctx: EvalContext) {
 }
 
 /** A transition of `kind` (and `style`), keeping what it replaces' strength and direction, and its style and settings when the same kind. */
-const kindProps = (kind: TransitionKind, from?: Partial<TransitionProps>, style?: string): TransitionProps => {
+const kindProps = (kind: TransitionKind, from?: Partial<TransitionProps>, style?: string, recipe?: Recipe): TransitionProps => {
   const same = kind === from?.kind && (style === undefined || style === from?.style);
-  const { style: _s, knobs: _k, ...rest } = from ?? {};
+  const { style: _s, knobs: _k, recipe: _r, ...rest } = from ?? {};
   const st = style ?? (same ? from?.style : undefined);
   return {
     strength: 0.5,
     direction: "left",
     ...rest,
     kind,
-    color: same && from?.color ? from.color : startColor(kind, st),
+    color: same && from?.color ? from.color : startColor(kind, st, recipe),
     // Always set, so that replacing another kind's transition (clip.set merges) leaves none of its style behind.
     style: st,
     knobs: same ? from?.knobs : undefined,
+    recipe,
   };
 };
 
-const startColor = (kind: TransitionKind, style?: string): RGBA => [...(recipeFor({ kind, style }).color ?? WHITE)] as RGBA;
+const startColor = (kind: TransitionKind, style?: string, recipe?: Recipe): RGBA => [...(recipeFor({ kind, style, recipe }).color ?? WHITE)] as RGBA;
 
 const transitionsOn = (project: Project) => project.tracks.flatMap((t) => t.clips.filter((c) => c.type === "transition").map((clip) => ({ clip, track: t })));
 
@@ -404,7 +420,7 @@ function clipsToAll(ctx: ActionContext, id: string | undefined, effect: string) 
       { command: "effect.add", args: { clip: a.id, type: CLIP_TRANSITIONS.end, params: fits(a, b) } },
       { command: "effect.add", args: { clip: b.id, type: CLIP_TRANSITIONS.start, params: fits(a, b) } },
     ]),
-    note: `${TRANSITION_INFO[params.kind].name} on ${pairs.length} more ${pairs.length === 1 ? "cut" : "cuts"}`,
+    note: `${infoOf(params.kind, params.recipe).name} on ${pairs.length} more ${pairs.length === 1 ? "cut" : "cuts"}`,
   };
 }
 
@@ -420,13 +436,57 @@ const mainOnly = (ctx: ActionContext) => {
 export const transitions = defineFeature({
   id: "transitions",
   // 2: more kinds (Crossfade, Slide, Push, Wipe, then the recipes of primitives; 5, the two-picture shaders), the data
-  // otherwise the same; an older Beacon must not open what it can't draw.
-  version: 5,
+  // otherwise the same; an older Beacon must not open what it can't draw. 6: saved recipes' kinds, their recipe carried.
+  version: 6,
   migrations: [
     { version: 2, migrate: (doc) => doc },
     { version: 3, migrate: (doc) => doc },
     { version: 4, migrate: (doc) => doc },
     { version: 5, migrate: (doc) => doc },
+    { version: 6, migrate: (doc) => doc },
+  ],
+  preferences: [
+    {
+      id: YOURS_PREF,
+      title: "Your transitions",
+      description:
+        "Transitions saved for every project (the Transitions panel's Yours tab): each a kind (yours-…), its recipe and its preview. An agent saves one with transition_define; placing one copies its recipe into the project",
+      options: [],
+      schema: YoursSchema,
+      default: "[]",
+    },
+  ],
+  queries: [
+    defineQuery({
+      id: "transition.recipe",
+      description:
+        "A transition kind's recipe as JSON (a built-in's or a saved one's): what transition_define takes, to start a new one from. Primitives and two-picture shaders are listed by transition.parts",
+      args: z.strictObject({ kind: z.string() }),
+      run: ({ kind }, { pref }) => {
+        if (isBuiltin(kind)) return BUILTIN[kind];
+        const found = yoursOf(pref(YOURS_PREF)).find((y) => y.kind === kind);
+        if (!found) throw new Error(`no transition "${kind}": the built-ins are ${TRANSITION_KINDS.join(", ")}`);
+        return found.recipe;
+      },
+    }),
+    defineQuery({
+      id: "transition.parts",
+      description:
+        "What a transition recipe is made of: the ways the two sides meet (combine), the primitive shaders passes run (with their own params in order), and the two-picture shaders (combine: shader) ported from GL Transitions",
+      args: z.strictObject({}),
+      run: () => ({
+        combines: ["cut", "crossfade", "slide", "push", "wipe", "reveal", "flicker", "shader"],
+        envelopes: ["peak", "into", "after", "rise", "fall", "constant"],
+        primitives: PRIMITIVE_INFO,
+        shaders: Object.fromEntries(Object.entries(SHADER_INFO).map(([k, v]) => [k, { about: v.about, params: v.params }])),
+      }),
+    }),
+    defineQuery({
+      id: "transition.yours",
+      description: "The user's saved transitions (Yours, kept for every project): each kind, name, tab and what it does; edit_addTransition places one by its kind",
+      args: z.strictObject({}),
+      run: (_, { pref }) => yoursOf(pref(YOURS_PREF)).map((y) => ({ kind: y.kind, name: y.recipe.name, title: y.recipe.title, tab: y.recipe.tab, saved: y.saved })),
+    }),
   ],
   panelItems: TRANSITION_KINDS.map((kind) => ({
     id: `transition:${kind}`,
@@ -474,9 +534,9 @@ export const transitions = defineFeature({
     defineAction({
       id: "edit.addTransition",
       description:
-        `Add a transition, and select it: ${TRANSITION_KINDS.map(describeKind).join("; ")}. A style is set here or later as the transition's \`style\`; its controls (beside strength, direction and colour) as \`knobs\` {id: value} with clip_set (props.transition.knobs) or on a clip's transition-in/out params. Without \`clip\`, at the cut nearest \`time\` (default the playhead) over the whole picture under its track, \`duration\` seconds (default the kind's own) centred on the cut; one already at that cut becomes this one, keeping its place and length unless \`duration\` is given (a cut is where one clip of media ends and the next on its track starts). With \`clip\`, on that clip's picture (not the clips linked to it), at its edge nearest \`time\`: going in at its start or out at its end, \`duration\` seconds from that edge (default half the kind's own); where that edge meets the next or previous clip on its track (a cut), that clip gets the other half, so the transition runs across the cut; one already on an edge becomes this one`,
+        `Add a transition, and select it: ${TRANSITION_KINDS.map(describeKind).join("; ")}. A style is set here or later as the transition's \`style\`; its controls (beside strength, direction and colour) as \`knobs\` {id: value} with clip_set (props.transition.knobs) or on a clip's transition-in/out params. Without \`clip\`, at the cut nearest \`time\` (default the playhead) over the whole picture under its track, \`duration\` seconds (default the kind's own) centred on the cut; one already at that cut becomes this one, keeping its place and length unless \`duration\` is given (a cut is where one clip of media ends and the next on its track starts). With \`clip\`, on that clip's picture (not the clips linked to it), at its edge nearest \`time\`: going in at its start or out at its end, \`duration\` seconds from that edge (default half the kind's own); where that edge meets the next or previous clip on its track (a cut), that clip gets the other half, so the transition runs across the cut; one already on an edge becomes this one. A saved transition (transition_yours) goes by its kind, \`yours-…\`: its recipe is copied into the project`,
       args: z.strictObject({
-        kind: z.enum(TRANSITION_KINDS),
+        kind: z.string().describe("A built-in kind, or a saved one's (yours-…)"),
         style: z.string().optional().describe("One of the kind's styles (listed with each kind above); default its first"),
         time: z.number().nonnegative().optional(),
         duration: z.number().positive().max(5).optional(),
@@ -484,7 +544,11 @@ export const transitions = defineFeature({
       }),
       resolve: ({ kind, style, time, duration, clip: id }, ctx) => {
         mainOnly(ctx);
-        const styles = (BUILTIN[kind] as Recipe).styles;
+        const saved = isBuiltin(kind) ? undefined : yoursOf(ctx.pref(YOURS_PREF)).find((y) => y.kind === kind)?.recipe;
+        if (!isBuiltin(kind) && !saved) throw new Error(`no transition "${kind}": the built-ins are ${TRANSITION_KINDS.join(", ")}${isYours(kind) ? "; transition_yours lists the saved ones" : ""}`);
+        const own = recipeOf(kind, saved);
+        const info = infoOf(kind, saved);
+        const styles = own.styles;
         if (style !== undefined && !styles?.[style]) throw new Error(styles ? `${kind} has the styles ${Object.keys(styles).join(", ")}` : `${kind} has no styles`);
         if (id) {
           const clip = ctx.scope.tracks.flatMap((t) => t.clips).find((c) => c.id === id);
@@ -500,15 +564,16 @@ export const transitions = defineFeature({
           const room = Math.min(...halves.map((h) => ticksToSeconds(h.clip.duration)));
           const params: ClipTransition = {
             kind,
-            duration: Math.min(duration ?? was?.duration ?? TRANSITION_INFO[kind].seconds / 2, room),
+            duration: Math.min(duration ?? was?.duration ?? info.seconds / 2, room),
             strength: was?.strength ?? 0.5,
             direction: was?.direction ?? "left",
-            color: was?.kind === kind && (style === undefined || style === was.style) ? was.color : startColor(kind, style ?? (was?.kind === kind ? was.style : undefined)),
+            color: was?.kind === kind && (style === undefined || style === was.style) ? was.color : startColor(kind, style ?? (was?.kind === kind ? was.style : undefined), saved),
             ...((style ?? (was?.kind === kind ? was.style : undefined)) ? { style: style ?? was!.style } : {}),
             ...(was?.kind === kind && (style === undefined || style === was.style) && was.knobs ? { knobs: was.knobs } : {}),
+            ...(saved ? { recipe: saved } : {}),
           };
           return {
-            label: `Add ${TRANSITION_INFO[kind].name} Transition`,
+            label: `Add ${info.name} Transition`,
             steps: halves.map((h) => ({ command: "effect.add", args: { clip: h.clip.id, type: CLIP_TRANSITIONS[h.edge], params } })),
             after: (r) => [
               { command: "selection.set", args: { clips: [clip.id], linked: false } },
@@ -521,10 +586,10 @@ export const transitions = defineFeature({
         if (!all.length) throw new Error("there is no cut to put a transition on: a transition goes where one clip ends and the next starts");
         const t = nearestCut(ctx.project, secondsToTicks(time ?? ctx.session.playhead))!;
         const there = at(ctx.project, t);
-        const props = kindProps(kind, there?.clip.props.transition as TransitionProps | undefined, style);
-        const ticks = fit(ctx.project, duration ?? TRANSITION_INFO[kind].seconds, t, all);
+        const props = kindProps(kind, there?.clip.props.transition as TransitionProps | undefined, style, saved);
+        const ticks = fit(ctx.project, duration ?? info.seconds, t, all);
         return {
-          label: `Add ${TRANSITION_INFO[kind].name} Transition`,
+          label: `Add ${info.name} Transition`,
           steps: place(ctx, [{ t, props, ticks, keep: duration === undefined }]),
           after: (r) => {
             const id = there?.clip.id ?? (r.at(-1) as string);
@@ -553,7 +618,7 @@ export const transitions = defineFeature({
         return {
           label: "Apply Transition to All",
           steps: place(ctx, placements),
-          note: `${TRANSITION_INFO[props.kind].name} on ${placements.length} more ${placements.length === 1 ? "cut" : "cuts"}`,
+          note: `${infoOf(props.kind, props.recipe).name} on ${placements.length} more ${placements.length === 1 ? "cut" : "cuts"}`,
         };
       },
     }),

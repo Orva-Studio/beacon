@@ -58,7 +58,7 @@ export const FORWARDED = [
   "import", "forget", "missing", "relink", "replace", "analysisSize", "forgetAll", "job", "jobs", "cancelJob", "resources", "preferences", "secrets",
   "setPreference", "recentItems", "itemUsed", "agentStatus", "shortcuts", "shortcutSet", "shortcutReset", "memory", "memoryChange", "settings",
   "setSettings", "uiOpen", "summary", "checkOutput", "recorderDevices", "recorderAccess", "recordStart", "recordStatus", "recordStop",
-  "session", "snapshot",
+  "session", "snapshot", "defineTransition", "removeTransition",
 ] as const satisfies readonly (keyof BeaconCore)[];
 
 /** Methods a client may call: the forwarded ones, those that start a job (answered with its id), the registry's, `hello` and `show`. */

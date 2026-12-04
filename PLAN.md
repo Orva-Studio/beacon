@@ -4117,7 +4117,9 @@ Resolve template previews the user recorded (Uppbeat: "Speed Ramp Transitions", 
   params}`), so agents can build on them with the primitives; agents still never write WGSL. Built the same day.
   Next: `transition_define` and Yours (an agent's recipe saved straight into Yours, its preview rendered on save; not
   staged in the AI panel). More ports later if wanted. Saving to Yours is the agent's only (the user, 2026-12-04): no
-  Save to Yours button in a transition's tab.
+  Save to Yours button in a transition's tab. Built 2026-12-04: transition_define (+ parts, recipe, yours,
+  remove), the Yours tab, a recipe copied into each transition using it; previews are 15 fps palette PNG strips kept in
+  the preference (at most 60 saved).
 - **16c decided, the user's test (2026-12-03)**: the tile previews (CSS imitations) "don't look very appealing", and
   the references each hold 10–15 variants where Beacon's settings change little. Decided: (1) previews are **real
   renders**: Beacon's own renderer draws each transition between two sample shots into a small looping sprite stored

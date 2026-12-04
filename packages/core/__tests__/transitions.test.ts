@@ -345,3 +345,72 @@ test("two-picture shaders (GL Transitions ports) read both sides in one pass: Ir
   }
   await core.close(h);
 }, 240_000);
+
+test("a transition an agent designs is saved to Yours with a rendered preview, placed by its kind with its recipe copied in, and still draws after it is deleted from Yours", async () => {
+  const core = new LocalCore({ cacheDir: join(dir, "cache-yours"), configDir: join(dir, "config-yours") });
+  const recipe: Recipe = { name: "Centre Iris", title: "A hard circle opens on the next shot", tab: "simple", seconds: 0.5, combine: "shader", shader: { id: "circle-open", params: [0.01] }, passes: [], controls: [] };
+  await expect(core.defineTransition({ ...recipe, combine: "melt" })).rejects.toThrow(/not a recipe: combine/);
+  const saved = await core.defineTransition(recipe);
+  expect(saved).toMatchObject({ kind: "yours-centre-iris", replaced: false });
+  const yours = async () => JSON.parse((await core.preferences()).find((p) => p.id === "transitionRecipes")!.value) as { kind: string; recipe: Recipe; preview: string; frames: number }[];
+  const [entry] = await yours();
+  expect(entry!.recipe).toEqual(recipe);
+  // A strip of 120-pixel frames, edge to edge, from the shot before to the one after.
+  expect(saved.preview.width).toBe(entry!.frames * 120);
+  expect(entry!.preview.length).toBeLessThan(120_000);
+  expect((await core.defineTransition({ ...recipe, title: "Again" })).replaced).toBe(true);
+  expect(await yours()).toHaveLength(1);
+
+  const h = await core.create({ path: join(dir, "yours.beproj") });
+  const [red, blue] = [await solid("red-yours", [255, 0, 0], [1920, 1080]), await solid("blue-yours", [0, 0, 255], [1920, 1080])];
+  const a = await core.import(h, [red, blue]);
+  const all = () => core.doc(h).tracks.flatMap((t) => t.clips);
+  await core.run(h, "clip.remove", { clips: all().filter((c) => c.assetId).map((c) => c.id) });
+  const track = (await core.run(h, "track.add", { name: "Main", index: 0 })).results[0];
+  const ids: string[] = [];
+  for (const [i, asset] of (a.assets as string[]).entries()) ids.push((await core.run(h, "clip.add", { track, type: "image", assetId: asset, start: i * 2, duration: 2 })).results[0] as string);
+  expect(await core.query(h, "transition.yours", {})).toEqual([{ kind: "yours-centre-iris", name: "Centre Iris", title: "Again", tab: "simple", saved: expect.any(String) }]);
+  expect(await core.query(h, "transition.recipe", { kind: "iris" })).toEqual(BUILTIN.iris);
+
+  const { width, height, fps } = core.doc(h).settings;
+  let n = 0;
+  const at = async (sec: number) => {
+    const name = `yours${n++}`;
+    const f = Math.round((sec * fps.num) / fps.den);
+    await renderProject(core.doc(h), core.registry, { output: { kind: "png", dir: join(dir, name) }, frames: [f], cacheDir: core.cacheDir });
+    const px = await rgba(join(dir, name, `f${String(f).padStart(6, "0")}.png`));
+    const get = (x: number, y: number) => [...px.subarray((y * width + x) * 4, (y * width + x) * 4 + 3)];
+    return { middle: get(width / 2, height / 2), corner: get(Math.round(width / 20), Math.round(height / 20)) };
+  };
+  const near = (got: number[], want: number[], by = 16) => expect(got.every((v, i) => Math.abs(v - want[i]!) <= by), `${got} ≈ ${want}`).toBe(true);
+  const [RED, BLUE] = [[255, 0, 0], [0, 0, 255]];
+
+  await core.run(h, "edit.addTransition", { kind: "yours-centre-iris", time: 2 });
+  const t = all().find((c) => c.type === "transition")!;
+  expect(t.props.transition).toMatchObject({ kind: "yours-centre-iris", recipe: { ...recipe, title: "Again" } });
+  expect(ticksToSeconds(t.duration)).toBeCloseTo(0.5, 1);
+  let px = await at(2);
+  near(px.middle, BLUE);
+  near(px.corner, RED);
+
+  // Deleted from Yours: the project keeps its copy, and draws it the same; it can't be placed again.
+  expect(await core.removeTransition("yours-centre-iris")).toBe(true);
+  expect(await yours()).toEqual([]);
+  px = await at(2);
+  near(px.middle, BLUE);
+  near(px.corner, RED);
+  await expect(core.run(h, "edit.addTransition", { kind: "yours-centre-iris", time: 2 })).rejects.toThrow(/no transition "yours-centre-iris"/);
+  await expect(core.run(h, "edit.addTransition", { kind: "melt", time: 2 })).rejects.toThrow(/no transition "melt"/);
+
+  // On a clip's edge at the cut: both halves carry the recipe.
+  await core.run(h, "clip.remove", { clips: [t.id] });
+  await core.defineTransition(recipe);
+  await core.run(h, "edit.addTransition", { kind: "yours-centre-iris", clip: ids[0], time: 1.9 });
+  const halves = all().flatMap((c) => c.effects.filter((e) => e.type.startsWith("transition-")));
+  expect(halves).toHaveLength(2);
+  for (const fx of halves) expect(fx.params).toMatchObject({ kind: "yours-centre-iris", recipe });
+  px = await at(2);
+  near(px.middle, BLUE);
+  near(px.corner, RED);
+  await core.close(h);
+}, 60_000);
