@@ -228,8 +228,17 @@ pub fn render(spec: &TextSpec) -> Result<Pixels> {
         }
     };
     if let Some(o) = spec.outline.as_ref().filter(|_| pad > 0.0) {
-        let stroked = lay_out(spec, Some(o))?;
+        // Stroked opaque and composited once at the outline's alpha: stroked translucent, the strokes of
+        // neighbouring letters (and a variable font's overlapping contours) add up into darker patches.
+        let [r, g, b, a] = o.color;
+        let stroked = lay_out(spec, Some(&Outline { color: [r, g, b, 1.0], width: o.width }))?;
+        let raw = foreign_types::ForeignType::as_ptr(&ctx) as *mut std::ffi::c_void;
+        ctx.set_alpha(a);
+        unsafe { CGContextBeginTransparencyLayer(raw, std::ptr::null()) };
+        ctx.set_alpha(1.0);
         draw(&stroked.lines, &stroked.at);
+        unsafe { CGContextEndTransparencyLayer(raw) };
+        ctx.set_alpha(1.0);
     }
     draw(&lines, &at);
     drop(ctx);
@@ -284,6 +293,8 @@ unsafe extern "C" {
     fn CTLineGetTrailingWhitespaceWidth(line: core_text::line::CTLineRef) -> f64;
     fn CTLineGetStringRange(line: core_text::line::CTLineRef) -> CFRange;
     fn CTLineGetOffsetForStringIndex(line: core_text::line::CTLineRef, index: isize, secondary: *mut f64) -> f64;
+    fn CGContextBeginTransparencyLayer(ctx: *mut std::ffi::c_void, aux: *const std::ffi::c_void);
+    fn CGContextEndTransparencyLayer(ctx: *mut std::ffi::c_void);
 }
 
 /// Polylines stroked with round caps and joins (sketch callouts).
@@ -370,6 +381,21 @@ mod tests {
         assert!((9..=15).contains(&red), "{red} red pixels");
         assert!(white.abs_diff(before.len()) <= 2, "{white} white of {}", before.len());
         assert!(after.first().unwrap()[1] < 60 && after.last().unwrap()[1] < 60);
+    }
+
+    #[test]
+    fn a_translucent_outline_is_even_where_letters_outlines_overlap() {
+        let mut two = spec(Some(Outline { color: [0.0, 0.0, 0.0, 0.5], width: 6.0 }));
+        two.text = "II".into();
+        two.tracking = -4.0;
+        let p = render(&two).unwrap();
+        let y = p.height as usize / 2;
+        let row: Vec<[u8; 4]> = (0..p.width as usize).map(|x| p.data[(y * p.width as usize + x) * 4..][..4].try_into().unwrap()).collect();
+        let white: Vec<usize> = (0..row.len()).filter(|&x| row[x][0] > 240).collect();
+        let gap = white.windows(2).find(|w| w[1] - w[0] > 1).expect("two stems");
+        // Between the stems both letters' outlines cover the same pixels; the outline is still 50%, not 75%.
+        let outline: Vec<u8> = row[gap[0] + 1..gap[1]].iter().filter(|p| p[0] < 10).map(|p| p[3]).collect();
+        assert!(outline.len() >= 4 && outline.iter().all(|a| (120..=136).contains(a)), "{:?} between the stems", &row[gap[0]..=gap[1]]);
     }
 
     #[test]
