@@ -31,7 +31,7 @@ import {
 import { visualSize } from "../media";
 import { actions, animationActions } from "./actions";
 import { clipCommands, packMagnetic } from "./clips";
-import { commentCommands } from "./comments";
+import { commentActions, commentCommands } from "./comments";
 import { sectionCommands } from "./sections";
 
 
@@ -317,7 +317,7 @@ export const timeline = defineFeature({
   commands: [...clipCommands, ...commands, ...sectionCommands, ...commentCommands],
   queries,
   normalize: packMagnetic,
-  actions: [...actions, ...animationActions],
+  actions: [...actions, ...animationActions, ...commentActions],
   panelItems: [
     { id: "visual:clip-speed", label: "Clip Speed", title: "Play the clip faster or slower", command: "edit.clipSpeed", args: {}, traits: ["video", "audio", "stitched"] },
   ],

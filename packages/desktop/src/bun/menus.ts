@@ -417,7 +417,8 @@ export function createMenus(app: MenusApp) {
   function commentMenu({ comment }: { comment: string }) {
     if (!app.current()) return;
     const own = (label: string, op: string) => ({ label, action: `comment:${op}:${comment}` });
-    ContextMenu.showContextMenu([own("Edit…", "edit"), SEPARATOR, own("Delete Comment", "remove")]);
+    const c = core.doc(app.current()!.path).comments.find((x) => x.id === comment);
+    ContextMenu.showContextMenu([own("Edit…", "edit"), own(c?.end === undefined ? "Make a Stretch" : "Make a Moment", "span"), SEPARATOR, own("Delete Comment", "remove")]);
   }
 
   /** Track menu items, as track commands. */
@@ -553,6 +554,7 @@ export function createMenus(app: MenusApp) {
       } else message("sectionAction", { section: id, op: "rename" });
     } else if (kind === "comment") {
       if (op === "remove") void core.run(current.path, "comment.remove", { comment: id }, { label: "Delete Comment" }).catch(fail);
+      else if (op === "span") void core.run(current.path, "comment.span", { comment: id }).catch(fail);
       else message("commentAction", { comment: id, op: "edit" });
     }
   });

@@ -6852,6 +6852,35 @@ test.skipIf(skip)("Comment on Clip (the clip menu) writes a comment over the cli
   }
 });
 
+test.skipIf(skip)("a comment at a moment becomes one over a stretch from its right-click menu (comment.span), whose end then drags on the Comments lane; the same turns it back into a moment", async () => {
+  const steps = (await ui.core.history(ui.handle)).undo.length;
+  await run("timeline.snapping", { on: false });
+  try {
+    const box = await timelineBox();
+    const s = await session();
+    const header = headerWidth(ui.core.doc(ui.handle).tracks);
+    const span = s.timeline.end - s.timeline.start;
+    const xAt = (time: number) => box.x + header + ((time - s.timeline.start) / span) * (box.w - header);
+    const y = box.y + COMMENTS_TOP + LANE / 2;
+    const comment = () => ui.core.doc(ui.handle).comments[0]!;
+    const start = Math.round((s.timeline.start + span * 0.2) * 30) / 30;
+    await run("comment.add", { start, text: "Tighten this" });
+    await run("comment.span", { comment: comment().id });
+    expect(ticksToSeconds(comment().end!) - start).toBeCloseTo(Math.min(3, span * 0.8), 1);
+    expect((await ui.core.history(ui.handle)).undo.at(-1)).toBe("Make Comment a Stretch");
+    await Bun.sleep(300);
+    const end = ticksToSeconds(comment().end!);
+    await page.drag([xAt(end) - 2, y], [xAt(end + span * 0.1), y]);
+    await arrived(() => ticksToSeconds(comment().end!) > end + span * 0.05);
+    expect(ticksToSeconds(comment().start)).toBeCloseTo(start, 2);
+    await run("comment.span", { comment: comment().id });
+    expect(comment().end).toBeUndefined();
+  } finally {
+    for (let n = (await ui.core.history(ui.handle)).undo.length - steps; n > 0; n--) await ui.core.undo(ui.handle);
+    await run("timeline.snapping", { on: true });
+  }
+}, 30_000);
+
 test.skipIf(skip)("Comments: a lane under the Sections band; a plain press scrubs, a double-click-drag writes one over a stretch, ⌥-drag one over others, ⇧M one at the playhead (typed first, ⇧Enter a new line); they overlap each other and sections; hovered, its text shows; a click picks it and takes the playhead there, a double-click edits, a drag moves it, right-click offers its menu, ⌫ deletes it", async () => {
   const steps = (await ui.core.history(ui.handle)).undo.length;
   await run("timeline.snapping", { on: false });
