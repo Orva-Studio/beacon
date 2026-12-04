@@ -4183,6 +4183,30 @@ OrionEdits can't do: it hands back an MP4). Its parts, most built already:
 
 ## 16. Backlog (ideas parked, not scheduled)
 
+### Animating effects' settings (the user, 2026-12-04; next, in a new session)
+
+Animating Monitor's Blur (or any effect's slider: Film Look, Blur region…) does nothing today: animations only reach a
+clip's prop groups' \`animatable\` fields (\`resolveProps\`), effects get their saved \`params\` as they are
+(\`effectHook\` in \`packages/model/src/evaluate.ts\`), and Animate turns \`clip.set\` edits inside a block into its \`to\`
+but not \`effect.set\`, so the new value covers the whole clip. The only workaround is splitting the clip (a jump, no
+ramp).
+
+- **Targets:** an animation can name a clip's effect and one of its params, e.g. \`effect.<effect id>.<param>\`; the
+  registry's validation accepts number and colour params of an effect on that clip (choices like Monitor's Shot or Room
+  don't ramp).
+- **Evaluation:** effects get each animated param at the frame's media time (\`animatedValue\`), as props do; audio
+  effects' params the same where they are numbers.
+- **Animate:** a slider dragged in an effect's section while the playhead is inside a block sets the block's \`to\`,
+  as canvas and property edits do; the effect section shows which of its settings animate.
+- **Agents:** \`animation_add\` takes the same targets (its description says how), so Claude can animate them.
+- **Tests:** a core test that Monitor's Blur ramps between two frames (and holds after the block); a UI flow for the
+  slider in Animate; undo exactness of the new targets.
+
+Also open from 2026-12-04, waiting on the user's answer: learned shortcuts (removals at launch get no toast; a
+shortcut removed for going unused is offered again at once: \`offers\` in \`packages/core/src/learned.ts\` never reads
+\`removed\`; or ask before removing instead), and right-click menus right-aligning every shortcut (\`item()\` in
+\`packages/desktop/src/bun/menus.ts\` writes non-⌘/⌃ keys after the name, which only the menu bar needs).
+
 ### Smart zoom from the cursor (the user, 2026-12-03; candidate)
 
 Like Screen Studio's auto zoom: while the user moves about the screen explaining something, Beacon zooms in on the
