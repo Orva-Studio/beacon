@@ -10,9 +10,10 @@ import type { PassUse, RGBA } from "@beacon/model";
 /**
  * How the two sides meet: a cut at the middle (each half processed on its own), or both drawn together; `reveal`
  * draws the picture coming in under the one going out, for `leaving` passes (masks) to cut away; `flicker` jumps
- * between the two around the cut.
+ * between the two around the cut; `shader` runs one of the two-picture shaders (`SHADER_INFO`, ported from GL
+ * Transitions) over both.
  */
-export const COMBINES = ["cut", "crossfade", "slide", "push", "wipe", "reveal", "flicker"] as const;
+export const COMBINES = ["cut", "crossfade", "slide", "push", "wipe", "reveal", "flicker", "shader"] as const;
 export type Combine = (typeof COMBINES)[number];
 
 /** The shape of a pass's strength over the transition, `p` 0 → 1 with the cut at 0.5. */
@@ -61,6 +62,45 @@ export const PRIMITIVE_INFO = {
   flare: { about: "A long streak of light in the colour crossing the frame, a burst at the cut", params: ["height, 0–1 (0.5)", "length (1)"] },
 } as const satisfies Record<string, { about: string; params: readonly string[] }>;
 export type Primitive = keyof typeof PRIMITIVE_INFO;
+
+/**
+ * The two-picture shaders (render pass `transition-gl-<id>`), ported from GL Transitions (gl-transitions.com): who
+ * wrote each, what it does, and its own settings in order (0 or none: its default). They read the direction and the
+ * colour where said.
+ */
+export const SHADER_INFO = {
+  cube: { author: "gre", about: "The two shots are faces of a box turning a quarter turn, over a reflective floor", params: ["perspective, 0–1 (0.7)", "pull back mid-turn, 0–1 (0.3)", "reflection, 0–1 (0.4)", "height above the floor, 0–20 (3)", "shading, 0–1 (0.5)"] },
+  "inside-cube": { author: "gre", about: "Inside a cube, the view turns from one wall to the next (direction: where the shot goes; colour: the other walls)", params: ["field of view in degrees, 60–120 (90)", "shading, 0–1 (0.6)"] },
+  "page-curl": { author: "Hewlett-Packard (BSD)", about: "The shot curls away like a page, the next one under it", params: [] },
+  doorway: { author: "gre", about: "The shot opens like double doors, the next coming forward from behind", params: ["reflection, 0–1 (0.4)", "perspective, 0–1 (0.4)", "depth, 1–10 (3)"] },
+  swap: { author: "gre", about: "The two shots swap places in 3D over a reflective floor", params: ["reflection, 0–1 (0.4)", "perspective, 0–1 (0.2)", "depth (3)"] },
+  ripple: { author: "gre", about: "Ripples spread from the middle as they crossfade", params: ["frequency (100)", "speed (50)"] },
+  "water-drop": { author: "Paweł Płóciennik", about: "A drop falls in like still water, the next shot inside the spreading ripple", params: ["frequency, 10–80 (30)", "speed, 0–80 (30)", "where across, 0–1 (0.5)", "where up, 0–1 (0.5)", "bend, 0–0.08 (0.015)", "glints, 0–1 (0.5)"] },
+  swirl: { author: "Sergey Kosarevsky", about: "The shot twists into a swirl and untwists as the next", params: ["turns, −3–3 (1)", "radius in frame heights (0.9)", "where across (0.5)", "where up (0.5)"] },
+  "directional-warp": { author: "pschroen", about: "A wipe along the direction with a warped, smeared edge", params: ["edge softness (0.1)"] },
+  "cross-warp": { author: "Eke Péter", about: "The shot zooms in as the next zooms out into place, sweeping across", params: [] },
+  morph: { author: "paniq", about: "A crossfade in which each shot is pushed about by the other's colours", params: ["strength (0.1)"] },
+  dreamy: { author: "mikolalysenko", about: "A crossfade with a gentle wave", params: [] },
+  pixelize: { author: "gre", about: "Both shots break into squares, crossfade, then sharpen", params: ["squares across at the most (20)", "steps (50)"] },
+  mosaic: { author: "Xaychru", about: "The view pans over a mosaic of turned tiles and settles on the next shot", params: [] },
+  hexagonalize: { author: "Fernando Kuteken", about: "Both shots turn into hexagons, crossfade, then sharpen", params: ["steps (50)", "hexagons across (20)"] },
+  "cross-zoom": { author: "rectalogic", about: "A crossfade through a strong zoom blur", params: ["blur, 0–1 (0.4)"] },
+  "zoom-in-circles": { author: "dycm8009", about: "Rings of the shot zoom at different speeds before the next shows", params: [] },
+  "grid-flip": { author: "TimDonselaar", about: "The shot splits into cards that turn over one after another, the next on their backs (colour: behind them)", params: ["columns (4)", "rows (4)", "gap opening time, 0–0.4 (0.1)", "gap width, 0–0.4 (0.05)", "shuffle, 0–1 (0.1)"] },
+  "window-slices": { author: "gre", about: "The next shot shows through slices that widen", params: ["slices (10)", "softness (0.5)"] },
+  "polka-dots": { author: "bobylito", about: "The next shot shows through growing dots", params: ["dots across (20)", "from across, 0–1 (0)", "from up, 0–1 (0)"] },
+  "circle-open": { author: "gre", about: "A soft circle opens on the next shot", params: ["softness (0.3)", "close instead, 1 (0)"] },
+  "tv-off": { author: "gre", about: "The shot collapses to a glowing line and a dot like an old TV, the next powering on (colour: the screen off)", params: ["glow, 0–2 (1)"] },
+} as const satisfies Record<string, { author: string; about: string; params: readonly string[] }>;
+export type Shader = keyof typeof SHADER_INFO;
+export const SHADERS = Object.keys(SHADER_INFO) as [Shader, ...Shader[]];
+
+export const ShaderUseSchema = z.strictObject({
+  id: z.enum(SHADERS),
+  /** Its own settings, in its order. */
+  params: z.array(z.number()).max(20).optional(),
+});
+export type ShaderUse = z.infer<typeof ShaderUseSchema>;
 export const PRIMITIVES = Object.keys(PRIMITIVE_INFO) as [Primitive, ...Primitive[]];
 
 export const PassStepSchema = z.strictObject({
@@ -96,7 +136,8 @@ export const KnobSchema = z.strictObject({
   percent: z.boolean().optional(),
   primitive: z.enum(PRIMITIVES).optional(),
   param: z.int().min(0).max(19).optional(),
-  field: z.enum(["amount", "rate", "speed"]).optional(),
+  /** `shader`: `param` of the recipe's two-picture shader rather than of its passes. */
+  field: z.enum(["amount", "rate", "speed", "shader"]).optional(),
 });
 export type Knob = z.infer<typeof KnobSchema>;
 
@@ -114,6 +155,8 @@ const RecipeFields = {
    * at the cut at half strength; `blend`: frames averaged into each frame at speed, for its motion blur.
    */
   time: z.strictObject({ speed: z.number().min(1).max(30), blend: z.int().min(1).max(8) }).optional(),
+  /** The two-picture shader `combine: "shader"` runs. */
+  shader: ShaderUseSchema.optional(),
   passes: z.array(PassStepSchema).max(8),
   /** The controls it answers to, beside its length. */
   controls: z.array(z.enum(["strength", "direction", "color"])),
@@ -142,6 +185,7 @@ export function styled(recipe: Recipe, style?: string, knobs?: Record<string, nu
   if (!knobs || !recipe.knobs) return out;
   let passes = out.passes;
   let time = out.time;
+  let shader = out.shader;
   for (const k of recipe.knobs) {
     const v = knobs[k.id];
     if (v === undefined || !Number.isFinite(v)) continue;
@@ -150,18 +194,26 @@ export function styled(recipe: Recipe, style?: string, knobs?: Record<string, nu
       if (time) time = { ...time, speed: x };
       continue;
     }
+    if (k.field === "shader") {
+      if (shader && k.param !== undefined) shader = { ...shader, params: put(shader.params, k.param, x) };
+      continue;
+    }
     passes = passes.map((step) => {
       if (k.primitive && step.primitive !== k.primitive) return step;
       if (k.field === "amount" || k.field === "rate") return { ...step, [k.field]: x };
       if (k.param === undefined) return step;
-      const params = [...(step.params ?? [])];
-      while (params.length < k.param) params.push(0);
-      params[k.param] = x;
-      return { ...step, params };
+      return { ...step, params: put(step.params, k.param, x) };
     });
   }
-  return { ...out, passes, ...(time ? { time } : {}) };
+  return { ...out, passes, ...(time ? { time } : {}), ...(shader ? { shader } : {}) };
 }
+
+const put = (params: readonly number[] | undefined, i: number, x: number) => {
+  const out = [...(params ?? [])];
+  while (out.length < i) out.push(0);
+  out[i] = x;
+  return out;
+};
 
 /** What a control shows: the transition's own setting, else what its style sets, else the control's default. */
 export function knobValue(recipe: Recipe, k: Knob, style?: string, knobs?: Record<string, number>): number {
@@ -169,6 +221,7 @@ export function knobValue(recipe: Recipe, k: Knob, style?: string, knobs?: Recor
   if (own !== undefined) return own;
   const r = styled(recipe, style);
   if (k.field === "speed") return r.time?.speed ?? k.default;
+  if (k.field === "shader") return (k.param !== undefined && r.shader?.params?.[k.param]) || k.default;
   const step = r.passes.find((s) => !k.primitive || s.primitive === k.primitive);
   const v = k.field ? step?.[k.field] : k.param !== undefined ? step?.params?.[k.param] : undefined;
   return v ? v : k.default;
@@ -456,6 +509,148 @@ export const BUILTIN = {
       { id: "drift", label: "Drift", min: 0.01, max: 2, default: 0.5, primitive: "light-leak", param: 1 },
     ],
   },
+  cube: {
+    name: "Cube",
+    title: "The two shots are faces of a box turning a quarter turn",
+    tab: "simple",
+    seconds: 0.8,
+    combine: "shader",
+    shader: { id: "cube" },
+    passes: [],
+    controls: [],
+    styles: {
+      outside: { name: "Outside" },
+      flat: { name: "No Floor", shader: { id: "cube", params: [0.7, 0.3, 0.001, 3, 0.5] } },
+      inside: { name: "Inside", title: "Inside a cube, the view turns from one wall to the next", shader: { id: "inside-cube" }, controls: ["direction", "color"], color: [0.09, 0.09, 0.1, 1] },
+    },
+    knobs: [
+      { id: "perspective", label: "Perspective", min: 0.05, max: 1, default: 0.7, field: "shader", param: 0 },
+      { id: "reflection", label: "Reflection", min: 0.001, max: 1, default: 0.4, percent: true, field: "shader", param: 2 },
+    ],
+  },
+  "page-curl": { name: "Page Curl", title: "The shot curls away like a page, the next one under it", tab: "simple", seconds: 1, combine: "shader", shader: { id: "page-curl" }, passes: [], controls: [] },
+  doorway: {
+    name: "Doorway",
+    title: "The shot opens like double doors, the next coming forward from behind",
+    tab: "simple",
+    seconds: 1,
+    combine: "shader",
+    shader: { id: "doorway" },
+    passes: [],
+    controls: [],
+    styles: { doors: { name: "Doors" }, swap: { name: "Swap", title: "The two shots swap places in 3D", shader: { id: "swap" } } },
+    knobs: [{ id: "reflection", label: "Reflection", min: 0.001, max: 1, default: 0.4, percent: true, field: "shader", param: 0 }],
+  },
+  iris: {
+    name: "Iris",
+    title: "A soft circle opens on the next shot",
+    tab: "simple",
+    seconds: 0.6,
+    combine: "shader",
+    shader: { id: "circle-open" },
+    passes: [],
+    controls: [],
+    styles: { open: { name: "Open" }, close: { name: "Close", title: "A soft circle closes on the next shot", shader: { id: "circle-open", params: [0.3, 1] } } },
+    knobs: [{ id: "softness", label: "Edge Softness", min: 0.01, max: 1, default: 0.3, field: "shader", param: 0 }],
+  },
+  ripple: {
+    name: "Ripple",
+    title: "Ripples spread from the middle as the shots crossfade",
+    tab: "stylised",
+    seconds: 1,
+    combine: "shader",
+    shader: { id: "ripple" },
+    passes: [],
+    controls: [],
+    styles: { ripple: { name: "Ripple" }, drop: { name: "Water Drop", title: "A drop falls in like still water, the next shot inside the ripple", seconds: 1.2, shader: { id: "water-drop" } } },
+  },
+  swirl: {
+    name: "Swirl",
+    title: "The shot twists into a swirl and untwists as the next",
+    tab: "stylised",
+    seconds: 0.9,
+    combine: "shader",
+    shader: { id: "swirl" },
+    passes: [],
+    controls: [],
+    styles: { left: { name: "Anticlockwise" }, right: { name: "Clockwise", shader: { id: "swirl", params: [-1] } }, tight: { name: "Tight", shader: { id: "swirl", params: [2, 0.5] } } },
+    knobs: [{ id: "turns", label: "Turns", min: -3, max: 3, default: 1, field: "shader", param: 0 }],
+  },
+  warp: {
+    name: "Warp",
+    title: "A wipe along the direction with a warped, smeared edge",
+    tab: "stylised",
+    seconds: 0.7,
+    combine: "shader",
+    shader: { id: "directional-warp" },
+    passes: [],
+    controls: ["direction"],
+    styles: {
+      wipe: { name: "Warp Wipe" },
+      sweep: { name: "Zoom Sweep", title: "The shot zooms in as the next zooms out into place, sweeping across", shader: { id: "cross-warp" }, controls: [] },
+      morph: { name: "Morph", title: "A crossfade in which each shot is pushed about by the other's colours", shader: { id: "morph" }, controls: [] },
+      dreamy: { name: "Dreamy", title: "A crossfade with a gentle wave", shader: { id: "dreamy" }, controls: [] },
+    },
+  },
+  pixelize: {
+    name: "Pixelize",
+    title: "Both shots break into squares, crossfade, then sharpen",
+    tab: "stylised",
+    seconds: 0.8,
+    combine: "shader",
+    shader: { id: "pixelize" },
+    passes: [],
+    controls: [],
+    styles: {
+      squares: { name: "Squares" },
+      hexagons: { name: "Hexagons", shader: { id: "hexagonalize" } },
+      mosaic: { name: "Mosaic", title: "The view pans over a mosaic of turned tiles and settles on the next shot", seconds: 1.2, shader: { id: "mosaic" } },
+    },
+  },
+  "cross-zoom": {
+    name: "Cross Zoom",
+    title: "A crossfade through a strong zoom blur",
+    tab: "stylised",
+    seconds: 0.7,
+    combine: "shader",
+    shader: { id: "cross-zoom" },
+    passes: [],
+    controls: [],
+    styles: { blur: { name: "Zoom Blur" }, circles: { name: "Circles", title: "Rings of the shot zoom at different speeds before the next shows", shader: { id: "zoom-in-circles" } } },
+    knobs: [{ id: "blur", label: "Blur", min: 0.05, max: 1, default: 0.4, field: "shader", param: 0 }],
+  },
+  grid: {
+    name: "Grid",
+    title: "The shot splits into cards that turn over one after another, the next on their backs",
+    tab: "stylised",
+    seconds: 1.2,
+    combine: "shader",
+    shader: { id: "grid-flip" },
+    passes: [],
+    controls: ["color"],
+    color: [0, 0, 0, 1],
+    styles: {
+      flip: { name: "Card Flip" },
+      slices: { name: "Slices", title: "The next shot shows through slices that widen", seconds: 0.7, shader: { id: "window-slices" }, controls: [] },
+      dots: { name: "Polka Dots", title: "The next shot shows through growing dots", seconds: 0.8, shader: { id: "polka-dots" }, controls: [] },
+    },
+    knobs: [
+      { id: "columns", label: "Columns", min: 1, max: 12, default: 4, field: "shader", param: 0 },
+      { id: "rows", label: "Rows", min: 1, max: 12, default: 4, field: "shader", param: 1 },
+    ],
+  },
+  "tv-off": {
+    name: "TV Off",
+    title: "The shot collapses to a glowing line and a dot like an old TV, the next powering on",
+    tab: "stylised",
+    seconds: 0.9,
+    combine: "shader",
+    shader: { id: "tv-off" },
+    passes: [],
+    controls: ["color"],
+    color: [0, 0, 0, 1],
+    knobs: [{ id: "glow", label: "Glow", min: 0.05, max: 2, default: 1, field: "shader", param: 0 }],
+  },
 } as const satisfies Record<string, Recipe>;
 
 export type BuiltinKind = keyof typeof BUILTIN;
@@ -474,6 +669,11 @@ export function ramped(edge: "start" | "end", t: number, h0: number, half: numbe
 
 const eased = (x: number, ease: Ease = "smooth") =>
   ease === "linear" ? x : ease === "in" ? x * x : ease === "out" ? 1 - (1 - x) * (1 - x) : x * x * (3 - 2 * x);
+
+/** The two-picture shader's pass at one moment (its `with`, the side coming in, is added by whoever draws it). */
+export function shaderPass(shader: ShaderUse, at: PassInput): PassUse {
+  return { pass: `transition-gl-${shader.id}`, params: [at.p, at.strength, at.dx, at.dy, ...at.color, 0, -1, 0, ...(shader.params ?? [])] };
+}
 
 /** A pass's envelope at `p`, 0–1. */
 export function envelope(shape: Envelope = "peak", p: number, ease?: Ease): number {

@@ -26,7 +26,8 @@ import {
 } from "@beacon/model";
 import { cuts, nearestCut, sharedCuts } from "./cuts";
 import { across, CLIP_TRANSITIONS, transitionEdge, transitionPartner } from "./label";
-import { BUILTIN, PRIMITIVES, ramped, recipePasses, styled, type BuiltinKind, type Combine, type Recipe } from "./recipe";
+import { BUILTIN, PRIMITIVES, ramped, recipePasses, SHADERS, shaderPass, styled, type BuiltinKind, type Combine, type PassInput, type Recipe } from "./recipe";
+import glWgsl from "./gl.wgsl" with { type: "text" };
 import wgsl from "./transitions.wgsl" with { type: "text" };
 
 export { cuts, nearestCut, sharedCuts, CLIP_TRANSITIONS };
@@ -45,7 +46,8 @@ const describeKind = (k: TransitionKind) => {
   return `${k} (${r.title.toLowerCase()}${styles}${knobs})`;
 };
 const twoSided = (r: Recipe) => r.combine !== "cut" || !!r.time;
-const kindsWhere = (test: (r: Recipe) => boolean) => TRANSITION_KINDS.filter((k) => test(recipeOf(k)));
+/** The kinds where `test` holds for the kind or one of its styles. */
+const kindsWhere = (test: (r: Recipe) => boolean) => TRANSITION_KINDS.filter((k) => [undefined, ...Object.keys(recipeOf(k).styles ?? {})].some((st) => test(styled(recipeOf(k), st))));
 
 /**
  * The kinds drawn as layers of their own rather than passes over what is there: both sides of the cut at once, or a
@@ -54,6 +56,8 @@ const kindsWhere = (test: (r: Recipe) => boolean) => TRANSITION_KINDS.filter((k)
 export const TWO_SIDED: readonly TransitionKind[] = kindsWhere((r) => r.combine !== "cut" || !!r.time);
 /** The kinds with a direction: where a whip throws the picture, or where a slide, push or wipe moves. */
 export const DIRECTED: readonly TransitionKind[] = kindsWhere((r) => r.controls.includes("direction"));
+/** The kinds with a colour (a flash's, a dip's, the paper's, the screen switched off). */
+export const COLORED: readonly TransitionKind[] = kindsWhere((r) => r.controls.includes("color"));
 /** The kinds with a strength (how far, how hard, how bright). */
 export const STRENGTHENED: readonly TransitionKind[] = kindsWhere((r) => r.controls.includes("strength"));
 
@@ -93,7 +97,7 @@ const clipTransitionSchema = z.strictObject({
   duration: z.number().positive().max(10).meta({ slider: { min: 0.1, max: 2 } }),
   strength: z.number().min(0).max(1).meta({ percent: true, when: { kind: [...STRENGTHENED] } }),
   direction: z.enum(["left", "right", "up", "down"]).meta({ when: { kind: [...DIRECTED] } }),
-  color: RgbaSchema.meta({ when: { kind: ["flash", "dip"] } }),
+  color: RgbaSchema.meta({ when: { kind: [...COLORED] } }),
   style: z.string().max(40).optional(),
   knobs: z.record(z.string(), z.number()).optional(),
 });
@@ -127,7 +131,17 @@ const shifted = (k: number, [mx, my]: readonly [number, number], w: number, h: n
  * canvas-sized group over `background`: a crossfade, a slide in over it, a push out of the frame, or a wipe.
  * Either side may be empty (a clip with nothing across its cut fades, slides or wipes to nothing).
  */
-export function between(kind: Combine, p: number, direction: keyof typeof MOVES, from: Layer[], to: Layer[], canvas: { width: number; height: number }, background: RGBA, leaving: PassUse[] = []): Layer[] {
+export function between(
+  kind: Combine,
+  p: number,
+  direction: keyof typeof MOVES,
+  from: Layer[],
+  to: Layer[],
+  canvas: { width: number; height: number },
+  background: RGBA,
+  leaving: PassUse[] = [],
+  shader?: PassUse,
+): Layer[] {
   const [w, h] = [canvas.width, canvas.height];
   const group = (layers: Layer[], extra: Partial<VisualLayer> = {}): VisualLayer => ({ kind: "visual", content: { type: "group", background, layers }, size: [w, h], transform: IDENTITY, ...extra });
   const sides = (a: Partial<VisualLayer> | undefined, b: Partial<VisualLayer> | undefined) => [...(from.length && a ? [group(from, a)] : []), ...(to.length && b ? [group(to, b)] : [])];
@@ -136,6 +150,13 @@ export function between(kind: Combine, p: number, direction: keyof typeof MOVES,
   switch (kind) {
     case "cut":
       return sides(p < 0.5 ? {} : undefined, p < 0.5 ? undefined : {});
+    case "shader": {
+      // One pass over the side going out reading the side coming in; where it draws neither (a cube's floor), the
+      // background, not the tracks under the transition.
+      if (!shader) return sides(p < 0.5 ? {} : undefined, p < 0.5 ? undefined : {});
+      const under: Layer[] = background[3] > 0 ? [{ kind: "visual", content: { type: "solid", color: background }, size: [w, h], transform: IDENTITY }] : [];
+      return [...under, group(from, { passes: [{ ...shader, with: group(to) }] })];
+    }
     case "reveal":
       // The one coming in underneath, the one going out over it with its masks.
       return [...(to.length ? [group(to)] : []), ...(from.length ? [group(from, leaving.length ? { passes: leaving } : {})] : [])];
@@ -190,12 +211,17 @@ function clipBetween(edge: "start" | "end", e: ClipEval & { main: VisualLayer },
   const [dx, dy] = DIRECTIONS[p.direction];
   const input = { p: at, seconds: ticksToSeconds(e.time - h0) + (edge === "start" ? p.duration : 0), strength: p.strength, dx, dy, color: p.color };
   const leaving = recipePasses(recipe, input, "leaving");
+  const shader = shaderOf(recipe, input);
   const layers =
-    edge === "end" ? between(recipe.combine, at, p.direction, own, other, ctx.canvas, [0, 0, 0, 0], leaving) : between(recipe.combine, at, p.direction, other, own, ctx.canvas, [0, 0, 0, 0], leaving);
+    edge === "end"
+      ? between(recipe.combine, at, p.direction, own, other, ctx.canvas, [0, 0, 0, 0], leaving, shader)
+      : between(recipe.combine, at, p.direction, other, own, ctx.canvas, [0, 0, 0, 0], leaving, shader);
   const passes = recipePasses(recipe, input);
   e.layers.length = 0;
   e.layers.push(...withPasses(layers, passes, ctx.canvas));
 }
+
+const shaderOf = (recipe: Recipe, input: PassInput) => (recipe.combine === "shader" && recipe.shader ? shaderPass(recipe.shader, input) : undefined);
 
 /** `t`, or the clip's first moment of media if `t` is before it: a ramp's clock can reach back past the file's start. */
 const inMedia = (clip: Clip, t: number) => Math.max(t, Math.ceil(timelineTimeAt(clip, 0)));
@@ -271,7 +297,7 @@ function pictureBetween(e: ClipEval, t: TransitionProps, ctx: EvalContext) {
   }
   const [dx, dy] = DIRECTIONS[t.direction];
   const input = { p, seconds: ticksToSeconds(e.time - e.clip.start), strength: t.strength, dx, dy, color: t.color };
-  if (!recipe.time) layers = between(recipe.combine, p, t.direction, side(before), side(after), ctx.canvas, background, recipePasses(recipe, input, "leaving"));
+  if (!recipe.time) layers = between(recipe.combine, p, t.direction, side(before), side(after), ctx.canvas, background, recipePasses(recipe, input, "leaving"), shaderOf(recipe, input));
   e.layers.push(...withPasses(layers!, recipePasses(recipe, input), ctx.canvas));
 }
 
@@ -393,13 +419,14 @@ const mainOnly = (ctx: ActionContext) => {
  */
 export const transitions = defineFeature({
   id: "transitions",
-  // 2: more kinds (Crossfade, Slide, Push, Wipe, then the recipes of primitives), the data otherwise the same; an
-  // older Beacon must not open what it can't draw.
-  version: 4,
+  // 2: more kinds (Crossfade, Slide, Push, Wipe, then the recipes of primitives; 5, the two-picture shaders), the data
+  // otherwise the same; an older Beacon must not open what it can't draw.
+  version: 5,
   migrations: [
     { version: 2, migrate: (doc) => doc },
     { version: 3, migrate: (doc) => doc },
     { version: 4, migrate: (doc) => doc },
+    { version: 5, migrate: (doc) => doc },
   ],
   panelItems: TRANSITION_KINDS.map((kind) => ({
     id: `transition:${kind}`,
@@ -441,6 +468,7 @@ export const transitions = defineFeature({
   passes: [
     ...PRIMITIVES.filter((k) => k !== "blur").map((k) => ({ id: `transition-${k}`, wgsl, steps: [`fs_${k.replaceAll("-", "_")}`] })),
     { id: "transition-blur", wgsl, steps: ["fs_blur_h", "fs_blur_v"] },
+    ...SHADERS.map((k) => ({ id: `transition-gl-${k}`, wgsl: glWgsl, steps: [`fs_gl_${k.replaceAll("-", "_")}`] })),
   ],
   actions: [
     defineAction({

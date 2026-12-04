@@ -24,15 +24,50 @@
   --tr-n: 24;
   --tr-mid: 34.78%;
 }
+.tr-cross-zoom--circles {
+  background-image: url("transition-art/cross-zoom--circles.webp");
+  --tr-n: 28;
+  --tr-mid: 62.96%;
+}
+.tr-cross-zoom {
+  background-image: url("transition-art/cross-zoom.webp");
+  --tr-n: 28;
+  --tr-mid: 44.44%;
+}
 .tr-crossfade {
   background-image: url("transition-art/crossfade.webp");
   --tr-n: 24;
   --tr-mid: 43.48%;
 }
+.tr-cube--flat {
+  background-image: url("transition-art/cube--flat.webp");
+  --tr-n: 30;
+  --tr-mid: 55.17%;
+}
+.tr-cube--inside {
+  background-image: url("transition-art/cube--inside.webp");
+  --tr-n: 30;
+  --tr-mid: 51.72%;
+}
+.tr-cube {
+  background-image: url("transition-art/cube.webp");
+  --tr-n: 30;
+  --tr-mid: 55.17%;
+}
 .tr-dip {
   background-image: url("transition-art/dip.webp");
   --tr-n: 26;
   --tr-mid: 28.00%;
+}
+.tr-doorway--swap {
+  background-image: url("transition-art/doorway--swap.webp");
+  --tr-n: 34;
+  --tr-mid: 57.58%;
+}
+.tr-doorway {
+  background-image: url("transition-art/doorway.webp");
+  --tr-n: 34;
+  --tr-mid: 57.58%;
 }
 .tr-film-burn--burn {
   background-image: url("transition-art/film-burn--burn.webp");
@@ -79,6 +114,21 @@
   --tr-n: 20;
   --tr-mid: 42.11%;
 }
+.tr-grid--dots {
+  background-image: url("transition-art/grid--dots.webp");
+  --tr-n: 38;
+  --tr-mid: 32.43%;
+}
+.tr-grid--slices {
+  background-image: url("transition-art/grid--slices.webp");
+  --tr-n: 38;
+  --tr-mid: 45.95%;
+}
+.tr-grid {
+  background-image: url("transition-art/grid.webp");
+  --tr-n: 38;
+  --tr-mid: 45.95%;
+}
 .tr-ink--centre {
   background-image: url("transition-art/ink--centre.webp");
   --tr-n: 28;
@@ -123,6 +173,16 @@
   background-image: url("transition-art/ink.webp");
   --tr-n: 28;
   --tr-mid: 44.44%;
+}
+.tr-iris--close {
+  background-image: url("transition-art/iris--close.webp");
+  --tr-n: 26;
+  --tr-mid: 40.00%;
+}
+.tr-iris {
+  background-image: url("transition-art/iris.webp");
+  --tr-n: 26;
+  --tr-mid: 48.00%;
 }
 .tr-light-leak--bloom {
   background-image: url("transition-art/light-leak--bloom.webp");
@@ -199,6 +259,26 @@
   --tr-n: 34;
   --tr-mid: 54.55%;
 }
+.tr-page-curl {
+  background-image: url("transition-art/page-curl.webp");
+  --tr-n: 34;
+  --tr-mid: 39.39%;
+}
+.tr-pixelize--hexagons {
+  background-image: url("transition-art/pixelize--hexagons.webp");
+  --tr-n: 30;
+  --tr-mid: 44.83%;
+}
+.tr-pixelize--mosaic {
+  background-image: url("transition-art/pixelize--mosaic.webp");
+  --tr-n: 30;
+  --tr-mid: 27.59%;
+}
+.tr-pixelize {
+  background-image: url("transition-art/pixelize.webp");
+  --tr-n: 30;
+  --tr-mid: 44.83%;
+}
 .tr-push {
   background-image: url("transition-art/push.webp");
   --tr-n: 22;
@@ -244,6 +324,16 @@
   --tr-n: 30;
   --tr-mid: 41.38%;
 }
+.tr-ripple--drop {
+  background-image: url("transition-art/ripple--drop.webp");
+  --tr-n: 34;
+  --tr-mid: 45.45%;
+}
+.tr-ripple {
+  background-image: url("transition-art/ripple.webp");
+  --tr-n: 34;
+  --tr-mid: 51.52%;
+}
 .tr-shake {
   background-image: url("transition-art/shake.webp");
   --tr-n: 20;
@@ -284,10 +374,50 @@
   --tr-n: 30;
   --tr-mid: 31.03%;
 }
+.tr-swirl--right {
+  background-image: url("transition-art/swirl--right.webp");
+  --tr-n: 32;
+  --tr-mid: 35.48%;
+}
+.tr-swirl--tight {
+  background-image: url("transition-art/swirl--tight.webp");
+  --tr-n: 32;
+  --tr-mid: 45.16%;
+}
+.tr-swirl {
+  background-image: url("transition-art/swirl.webp");
+  --tr-n: 32;
+  --tr-mid: 35.48%;
+}
+.tr-tv-off {
+  background-image: url("transition-art/tv-off.webp");
+  --tr-n: 32;
+  --tr-mid: 67.74%;
+}
 .tr-vhs {
   background-image: url("transition-art/vhs.webp");
   --tr-n: 28;
   --tr-mid: 48.15%;
+}
+.tr-warp--dreamy {
+  background-image: url("transition-art/warp--dreamy.webp");
+  --tr-n: 28;
+  --tr-mid: 44.44%;
+}
+.tr-warp--morph {
+  background-image: url("transition-art/warp--morph.webp");
+  --tr-n: 28;
+  --tr-mid: 44.44%;
+}
+.tr-warp--sweep {
+  background-image: url("transition-art/warp--sweep.webp");
+  --tr-n: 28;
+  --tr-mid: 40.74%;
+}
+.tr-warp {
+  background-image: url("transition-art/warp.webp");
+  --tr-n: 28;
+  --tr-mid: 44.44%;
 }
 .tr-whip-pan {
   background-image: url("transition-art/whip-pan.webp");

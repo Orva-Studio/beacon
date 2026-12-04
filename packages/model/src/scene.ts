@@ -14,6 +14,11 @@ export interface PassUse {
   params: number[];
   /** A `.cube` file the pass reads as its `lut` texture. */
   lut?: string;
+  /**
+   * A second picture the pass reads as `other`: this layer drawn into a texture the size of the pass's input, as it
+   * would be drawn onto the target (a transition's incoming side).
+   */
+  with?: VisualLayer;
 }
 
 export type Content =

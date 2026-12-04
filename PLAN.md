@@ -4110,6 +4110,13 @@ Resolve template previews the user recorded (Uppbeat: "Speed Ramp Transitions", 
   sliding past (projector flow, film leaks), the glitter in the ink ones, real paper texture (they're filmed or
   rendered overlays; the two-input pass and an overlay import would get closer). Next: the two-input pass and GL
   Transitions ports, then the MCP recipe tools and Yours.
+- **16c, GL Transitions (2026-12-04, decided with the user)**: a hand-picked first batch, not all 467: 22 ports in 11
+  families with styles (Cube, Page Curl, Doorway, Iris in Simple; Ripple, Swirl, Warp, Pixelize, Cross Zoom, Grid, TV
+  Off in Stylised), credited in About and THIRD_PARTY_NOTICES. The renderer's two-input pass is `PassUse.with`: a
+  layer drawn into the pass's texture and read as `other`. A recipe's `combine: "shader"` names a port (`shader: {id,
+  params}`), so agents can build on them with the primitives; agents still never write WGSL. Built the same day.
+  Next: `transition_define` and Yours (an agent's recipe saved straight into Yours, its preview rendered on save; not
+  staged in the AI panel). More ports later if wanted.
 - **16c decided, the user's test (2026-12-03)**: the tile previews (CSS imitations) "don't look very appealing", and
   the references each hold 10–15 variants where Beacon's settings change little. Decided: (1) previews are **real
   renders**: Beacon's own renderer draws each transition between two sample shots into a small looping sprite stored

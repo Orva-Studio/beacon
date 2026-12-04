@@ -10,12 +10,23 @@ import { $ } from "bun";
 import { signApp } from "./sign";
 import { patchInfoPlist } from "./src/bun/info-plist";
 
+const CREDITS = `<div style="font: 11px -apple-system; text-align: center">
+Transitions ported from <a href="https://gl-transitions.com">GL Transitions</a> (MIT): gre, Paweł Płóciennik,
+Sergey Kosarevsky, pschroen, Eke Péter, paniq, mikolalysenko, Xaychru, Fernando Kuteken, rectalogic, dycm8009,
+TimDonselaar, bobylito. Page Curl © 2010 Hewlett-Packard (BSD 3-Clause).<br>
+FFmpeg (LGPL 2.1). Full notices: THIRD_PARTY_NOTICES in the app.
+</div>`;
+
 const wrapper = process.env.ELECTROBUN_WRAPPER_BUNDLE_PATH;
 const dir = process.env.ELECTROBUN_BUILD_DIR;
 if (!dir) throw new Error("build-hook.ts runs from electrobun build");
 
 if (!wrapper) {
-  for (const app of readdirSync(dir).filter((f) => f.endsWith(".app"))) patchInfoPlist(join(dir, app, "Contents/Info.plist"));
+  for (const app of readdirSync(dir).filter((f) => f.endsWith(".app"))) {
+    patchInfoPlist(join(dir, app, "Contents/Info.plist"));
+    // The standard About panel shows the bundle's Credits.html.
+    writeFileSync(join(dir, app, "Contents/Resources/Credits.html"), CREDITS);
+  }
 } else {
   const resources = join(wrapper, "Contents/Resources");
   const packed = readdirSync(resources).find((f) => f.endsWith(".tar.zst"));

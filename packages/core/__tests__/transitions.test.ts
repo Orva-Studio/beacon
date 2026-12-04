@@ -6,7 +6,7 @@ import { tool } from "@beacon/media";
 import { renderProject } from "@beacon/render";
 import { secondsToTicks, ticksToSeconds, type Clip } from "@beacon/model";
 import { LocalCore } from "../src";
-import { BUILTIN, ramped } from "@beacon/features";
+import { BUILTIN, ramped, type Recipe } from "@beacon/features";
 
 const dir = mkdtempSync(join(tmpdir(), "beacon-transitions-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -297,3 +297,51 @@ test("cuts a frame apart on two tracks are one cut: a transition there gets its 
   expect(transition().duration).toBe(secondsToTicks(0.6));
   await core.close(h);
 });
+
+test("two-picture shaders (GL Transitions ports) read both sides in one pass: Iris opens on the next shot in the middle, the last still at the corners, on a clip pair and over the whole picture; every port and style draws", async () => {
+  const core = new LocalCore({ cacheDir: join(dir, "cache-gl") });
+  const h = await core.create({ path: join(dir, "gl.beproj") });
+  const [red, blue] = [await solid("red-gl", [255, 0, 0], [1920, 1080]), await solid("blue-gl", [0, 0, 255], [1920, 1080])];
+  const a = await core.import(h, [red, blue]);
+  const all = () => core.doc(h).tracks.flatMap((t) => t.clips);
+  await core.run(h, "clip.remove", { clips: all().filter((c) => c.assetId).map((c) => c.id) });
+  const track = (await core.run(h, "track.add", { name: "Main", index: 0 })).results[0];
+  const ids: string[] = [];
+  for (const [i, asset] of (a.assets as string[]).entries()) ids.push((await core.run(h, "clip.add", { track, type: "image", assetId: asset, start: i * 2, duration: 2 })).results[0] as string);
+  const { width, height, fps } = core.doc(h).settings;
+  let n = 0;
+  const at = async (sec: number) => {
+    const name = `gl${n++}`;
+    const f = Math.round((sec * fps.num) / fps.den);
+    await renderProject(core.doc(h), core.registry, { output: { kind: "png", dir: join(dir, name) }, frames: [f], cacheDir: core.cacheDir });
+    const px = await rgba(join(dir, name, `f${String(f).padStart(6, "0")}.png`));
+    const get = (x: number, y: number) => [...px.subarray((y * width + x) * 4, (y * width + x) * 4 + 3)];
+    let lit = 0;
+    for (let i = 0; i < px.length; i += 4) if (Math.max(px[i]!, px[i + 1]!, px[i + 2]!) > 30) lit++;
+    return { middle: get(width / 2, height / 2), corner: get(Math.round(width / 20), Math.round(height / 20)), lit: lit / (width * height) };
+  };
+  const near = (got: number[], want: number[], by = 16) => expect(got.every((v, i) => Math.abs(v - want[i]!) <= by), `${got} ≈ ${want}`).toBe(true);
+  const [RED, BLUE] = [[255, 0, 0], [0, 0, 255]];
+
+  await core.run(h, "edit.addTransition", { kind: "iris", clip: ids[0], time: 1.9, duration: 0.5 });
+  let px = await at(2);
+  near(px.middle, BLUE);
+  near(px.corner, RED);
+  for (const id of ids) for (const fx of all().find((c) => c.id === id)!.effects) await core.run(h, "effect.remove", { clip: id, effect: fx.id });
+
+  await core.run(h, "edit.addTransition", { kind: "iris", time: 2, duration: 1 });
+  px = await at(2);
+  near(px.middle, BLUE);
+  near(px.corner, RED);
+  // At its first frame a shader shows the side going out as it is.
+  await core.run(h, "edit.addTransition", { kind: "cube", time: 2 });
+  near((await at(ticksToSeconds(all().find((c) => c.type === "transition")!.start))).middle, RED);
+
+  for (const [kind, r] of Object.entries(BUILTIN).filter(([, r]) => (r as Recipe).combine === "shader")) {
+    for (const style of [undefined, ...Object.keys((r as Recipe).styles ?? {})]) {
+      await core.run(h, "edit.addTransition", { kind, time: 2, ...(style ? { style } : {}) });
+      expect((await at(2.05)).lit, `${kind} ${style ?? ""}`).toBeGreaterThan(0.002);
+    }
+  }
+  await core.close(h);
+}, 240_000);

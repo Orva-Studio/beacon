@@ -5,7 +5,7 @@ the real app; **headless** is an agent (UI-harness flows, renders, core queries)
 window. A change to something after its check moves it back to *Not checked yet*. Update this file when a
 feature lands and when it is checked.
 
-## Transitions as recipes of primitives; Blocks, VHS, RGB Split, Light Leak; Simple and Stylised tabs (`feat/transition-recipes`, Phase 16c)
+## Transitions as recipes of primitives; Blocks, VHS, RGB Split, Light Leak; Simple and Stylised tabs; GL Transitions ports (`feat/transition-recipes`, Phase 16c)
 
 ### Checked headless only
 
@@ -22,6 +22,8 @@ feature lands and when it is checked.
 | **Each family's own controls** (a recipe's knobs: Ink's start point, wobble, softness, droplets; Ripped Paper's hole size and edge; Light Leak's size and drift; Blocks' and VHS's jumps a second; Whip Pan's and Speed Ramp's top speed…), with a reset to the style's own value; agents set them as `knobs` | 2026-12-03 | (this branch) | UI flow (Ink's Wobble shown, gone for Drips); typecheck |
 | **Previews rendered by Beacon** (`scripts/transition-previews.ts`): each transition and style between two drawn sample shots, as a strip of frames beside styles.css (not inlined: 2.3 MB), the still the frame that shows it best, played on hover on the tile and in the Style list | 2026-12-03 | (this branch) | UI flow screenshots of the tiles and the Style list looked at by the agent; every still looked at |
 | **The Style list closes when a style is chosen** (it sat in a `<label>`, which clicked its button again) | 2026-12-03 | (this branch) | UI flow |
+| **Two-picture shaders, the renderer's second input**: a pass can read a second picture (`PassUse.with`, drawn as the layer would be, bound as `other`), so a transition reads both sides in one shader | 2026-12-04 | (this branch) | core test (Iris on a clip pair and over the whole picture: the next shot in the middle, the last at the corners; a shader's first frame is the side going out); clippy; the existing transition tests unchanged |
+| **GL Transitions ports** (22, MIT; Page Curl BSD): Cube (Outside, No Floor, Inside), Page Curl, Doorway (Doors, Swap), Iris (Open, Close) in Simple; Ripple (Water Drop), Swirl (3), Warp (Warp Wipe, Zoom Sweep, Morph, Dreamy), Pixelize (Squares, Hexagons, Mosaic), Cross Zoom (Circles), Grid (Card Flip, Slices, Polka Dots), TV Off in Stylised; their settings as knobs; credits in About (Credits.html) and THIRD_PARTY_NOTICES; data version 5 | 2026-12-04 | (this branch) | core test (every port and style draws at its cut); contact sheets of every one across a cut of two fixture clips looked at by the agent (Warp's direction flipped after that look); previews rendered; UI flow (the new tiles in Simple and Stylised; Cube's Inside style shows Direction, Outside doesn't) |
 | **A transition at cuts a frame apart plays** (the user's bug: shown scrubbing, not playing): cuts on other tracks within a sixth of a second count as one cut when a transition is fitted, and another kind picked for a transition keeps its place and length (the kind list re-fitted it between the two cuts, two frames) | 2026-12-03 | (this branch) | core test (fails before the fix with the project's two frames); UI flow (the kind list keeps the length); a copy of the user's project: lengthened, kind changed, placed fresh, and a frame rendered mid-way |
 | **Data version 4** for transitions (`style`, `knobs`) | 2026-12-03 | (this branch) | typecheck; migration is the identity |
 | **Data version 3** for transitions (the new kinds) | 2026-12-03 | (this branch) | typecheck; migration is the identity |
@@ -29,6 +31,9 @@ feature lands and when it is checked.
 
 ### Not checked yet
 
+- In the app: the GL Transitions ports (Cube, Page Curl, Doorway, Iris, Ripple, Swirl, Warp, Pixelize, Cross Zoom, Grid, TV Off and their styles) on your footage, over the whole picture and on a clip pair, in a Short and a long video; which to keep, which look dated
+- In the app: the preview's frame rate through the heavier ports (Cube, Grid, Cross Zoom, Swirl): both sides drawn, then one shader
+- In the app: About Beacon shows the GL Transitions credits (a build of the app)
 - In the app: the transition at 92 s in the Riemann project, lengthened with Duration (it was left two frames long), plays; then another kind picked from the list keeps its length
 - In the app: Blocks, VHS, RGB Split and Light Leak on a clip pair and over the whole picture, on a talking-head take, in a Short and a long video: do they read as the references do?
 - In the app: the four new tiles' hover previews

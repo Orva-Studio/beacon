@@ -1,6 +1,6 @@
 import { ticksToSeconds, type Clip } from "@beacon/model";
 import type { Recipe, TransitionProps } from "@beacon/features";
-import { TRANSITION_RECIPES, knobValue } from "@beacon/features/ui";
+import { TRANSITION_RECIPES, knobValue, styled } from "@beacon/features/ui";
 import type { Host } from "./app";
 import { Button, ColorRow, ListSelect, Section, Select, Slider } from "./controls";
 
@@ -82,6 +82,7 @@ export function TransitionTab({ clip, host }: { clip: Clip; host: Host }) {
   const set = (fields: Partial<TransitionProps>, label: string, key?: string) => host.run("clip.set", { clip: clip.id, props: { transition: fields } }, label, key);
   const seconds = ticksToSeconds(clip.duration);
   const mid = ticksToSeconds(clip.start + clip.duration / 2);
+  const { controls } = styled(recipe(t.kind), t.style);
   return (
     <Section>
       <div className="flex flex-col gap-3 py-1" data-transition-tab>
@@ -106,8 +107,8 @@ export function TransitionTab({ clip, host }: { clip: Clip; host: Host }) {
           onChange={(v, key) => v > 0 && host.run("clip.trim", { clip: clip.id, start: Math.max(0, mid - v / 2), end: mid + v / 2 }, "Transition Duration", key)}
         />
         <StyleControls value={t} set={set} />
-        {recipe(t.kind).controls.includes("strength") && <Slider label="Strength" unit="%" value={Math.round(t.strength * 100)} max={100} onChange={(v, key) => set({ strength: Math.max(0, Math.min(100, v)) / 100 }, "Transition Strength", key)} />}
-        {recipe(t.kind).controls.includes("direction") && (
+        {controls.includes("strength") && <Slider label="Strength" unit="%" value={Math.round(t.strength * 100)} max={100} onChange={(v, key) => set({ strength: Math.max(0, Math.min(100, v)) / 100 }, "Transition Strength", key)} />}
+        {controls.includes("direction") && (
           <label className="flex flex-col gap-1">
             <span className="text-label font-medium text-text-muted">Direction</span>
             <Select value={t.direction} onChange={(e) => set({ direction: e.target.value as TransitionProps["direction"] }, "Transition Direction")} data-transition-direction>
@@ -119,7 +120,7 @@ export function TransitionTab({ clip, host }: { clip: Clip; host: Host }) {
             </Select>
           </label>
         )}
-        {recipe(t.kind).controls.includes("color") && <ColorRow label="Color" color={t.color} opacity={false} onChange={(c, key) => set({ color: c }, "Transition Color", key)} />}
+        {controls.includes("color") && <ColorRow label="Color" color={t.color} opacity={false} onChange={(c, key) => set({ color: c }, "Transition Color", key)} />}
         <Button title="Put this transition on every cut where all tracks cut together" onClick={() => host.run("edit.transitionToAll", { clip: clip.id })} data-transition-all>
           Apply to All
         </Button>

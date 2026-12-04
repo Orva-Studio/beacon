@@ -7069,7 +7069,7 @@ test.skipIf(skip)("Transitions: a panel of tiles previewed on hover, in Simple a
   await run("panel.show", { tool: "transitions" });
   await page.until(`!!document.querySelector('[data-item="transition:dip"]')`);
   const tiles = () => page.evaluate<string[]>("[...document.querySelectorAll('[data-transition-preview]')].map((e) => e.dataset.transitionPreview)");
-  expect(await tiles()).toEqual(["blur", "dip", "crossfade", "slide", "push", "wipe"]);
+  expect(await tiles()).toEqual(["blur", "dip", "crossfade", "slide", "push", "wipe", "cube", "page-curl", "doorway", "iris"]);
   const stylised = async () => {
     await page.click(...(await centre('[data-transition-tabs] button:last-child')));
     await page.until(`!!document.querySelector('[data-item="transition:zoom"]')`);
@@ -7114,6 +7114,16 @@ test.skipIf(skip)("Transitions: a panel of tiles previewed on hover, in Simple a
   await arrived(() => (transitions()[0]?.props.transition as { kind: string }).kind === "flash");
   expect((transitions()[0]!.props.transition as { style?: string }).style).toBeUndefined();
 
+  // A style can bring its own controls: Cube turned from outside has none, from inside a direction and a colour.
+  await page.evaluate(`(() => { const s = document.querySelector('[data-transition-kind]'); s.value = 'cube'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await arrived(() => (transitions()[0]?.props.transition as { kind: string }).kind === "cube");
+  await page.until("!!document.querySelector('[data-transition-style]')");
+  expect(await page.evaluate<boolean>("!!document.querySelector('[data-transition-direction]')")).toBe(false);
+  await run("clip.set", { clip: t.id, props: { transition: { style: "inside" } } });
+  await page.until("!!document.querySelector('[data-transition-direction]')");
+  await page.evaluate(`(() => { const s = document.querySelector('[data-transition-kind]'); s.value = 'flash'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await arrived(() => (transitions()[0]?.props.transition as { kind: string }).kind === "flash");
+
   // Apply to All: the cut at 4 s gets it too (and any other where every track cuts), as one undo step.
   await page.click(...(await centre("[data-transition-all]")));
   await arrived(() => transitions().length >= 2);
@@ -7133,7 +7143,7 @@ test.skipIf(skip)("Transitions: a panel of tiles previewed on hover, in Simple a
   await ui.core.itemUsed("transition:whip");
   await stylised();
   await page.until(`document.querySelector('[data-transition-preview]')?.dataset.transitionPreview === "whip"`);
-  expect(await tiles()).toEqual(["whip", "zoom", "flash", "shake", "glitch", "glitch-blocks", "vhs", "rgb-split", "ripped-paper", "ink", "burst", "light-sweep", "liquid", "splat", "film-burn", "flicker", "whip-pan", "speed-ramp", "light-leak"]);
+  expect(await tiles()).toEqual(["whip", "zoom", "flash", "shake", "glitch", "glitch-blocks", "vhs", "rgb-split", "ripped-paper", "ink", "burst", "light-sweep", "liquid", "splat", "film-burn", "flicker", "whip-pan", "speed-ramp", "light-leak", "ripple", "swirl", "warp", "pixelize", "cross-zoom", "grid", "tv-off"]);
   await page.drag(await centre('[data-item="transition:zoom"]'), [box.x + xAt(4.4), box.y + row.y + row.h / 2], undefined, 20);
   await arrived(() => transitions().length === 2);
   const zoom = transitions().find((c) => (c.props.transition as { kind: string }).kind === "zoom")!;
