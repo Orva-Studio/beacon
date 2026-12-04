@@ -15,6 +15,11 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
 use crate::{guard, str_arg};
 
+/// Tests make no sound: `BEACON_SILENT=1`.
+fn silent() -> bool {
+    std::env::var_os("BEACON_SILENT").is_some_and(|v| v == "1")
+}
+
 /// Decoded audio kept ahead of the device.
 const AHEAD_SECONDS: usize = 2;
 
@@ -66,6 +71,9 @@ pub extern "C" fn beacon_audio_new() -> *mut FfiAudio {
         let channels = config.channels as usize;
         let state = Arc::new(Mutex::new(Play::default()));
         let cb = state.clone();
+        // Under tests (BEACON_SILENT=1) the device plays zero-gain silence: still open and running, so the clock,
+        // latency and what was "heard" are measured as ever.
+        let gain = if silent() { 0.0 } else { 1.0 };
         let stream = device
             .build_output_stream(
                 config,
@@ -97,6 +105,7 @@ pub extern "C" fn beacon_audio_new() -> *mut FfiAudio {
                             }
                             (0.0, 0.0)
                         };
+                        let (l, r) = (l * gain, r * gain);
                         for (i, s) in frame.iter_mut().enumerate() {
                             *s = match i {
                                 0 => l,

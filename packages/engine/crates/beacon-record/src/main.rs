@@ -39,7 +39,10 @@ fn record(args: &[String]) -> Result<(), String> {
         if tones && next.peek().is_some_and(|&at| begun.elapsed().as_secs_f64() >= at) {
             next.next();
             take.mark();
-            let _ = std::process::Command::new("/usr/bin/afplay").arg("/System/Library/Sounds/Ping.aiff").spawn();
+            // Under tests (BEACON_SILENT=1) the mark is made without the beep.
+            if !std::env::var_os("BEACON_SILENT").is_some_and(|v| v == "1") {
+                let _ = std::process::Command::new("/usr/bin/afplay").arg("/System/Library/Sounds/Ping.aiff").spawn();
+            }
         }
         take.poll_cursor();
         take.checkpoint();

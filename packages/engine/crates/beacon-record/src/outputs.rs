@@ -103,6 +103,10 @@ pub fn list() -> Vec<Value> {
 
 /// Makes the device with this UID the Mac's sound output; returns the UID of the one it replaced.
 pub fn set_default(uid: &str) -> Result<Option<String>, String> {
+    // Under tests (BEACON_SILENT=1) the Mac's output device is never switched.
+    if std::env::var_os("BEACON_SILENT").is_some_and(|v| v == "1") {
+        return Ok(None);
+    }
     let target = get_list(SYSTEM, b"dev#", GLOBAL).into_iter().find(|&d| get_string(d, b"uid ").as_deref() == Some(uid)).ok_or_else(|| format!("no sound output \"{uid}\""))?;
     let before = get::<u32>(SYSTEM, b"dOut", GLOBAL).and_then(|d| get_string(d, b"uid "));
     let status = unsafe { AudioObjectSetPropertyData(SYSTEM, &address(b"dOut", GLOBAL), 0, std::ptr::null(), size_of::<u32>() as u32, (&raw const target).cast()) };
