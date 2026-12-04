@@ -26,7 +26,7 @@ test("the server stays lean: short instructions, core tools loaded, no duplicate
     const tools = (await client.listTools()).tools;
     const names = new Set(tools.map((t) => t.name));
     expect(tools.filter((t) => t._meta?.["anthropic/alwaysLoad"]).map((t) => t.name).sort()).toEqual(
-      ["asset_place", "frame_at", "frames_sheet", "memory_list", "project_describe", "project_open", "script", "status", "timeline_clips", "timeline_rippleDelete", "transaction", "transcript_cut", "transcript_get"],
+      ["asset_place", "frame_at", "frames_sheet", "memory_list", "project_describe", "project_open", "script", "status", "timeline_clips", "timeline_rippleDelete", "track_tidy", "transaction", "transcript_cut", "transcript_get"],
     );
     // Read whole, not saved to a file the agent must read back.
     expect(tools.find((t) => t.name === "transcript_get")!._meta?.["anthropic/maxResultSizeChars"]).toBe(200_000);

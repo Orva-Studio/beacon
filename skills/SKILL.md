@@ -103,7 +103,9 @@ that ended by itself imported; `recorder_stop` with `discard` throws a take away
   the clip on the lowest row free then above everything showing then (so it
   draws over it), making a row only when none is free. Give clips their own
   rows only when they show at the same time and one must draw over another.
-  `track_tidy` packs rows never busy together, nothing changing on screen.
+  `track_tidy` packs rows never busy together, nothing changing on screen:
+  run it at the end of any big edit (a rough cut, B-roll, captions, many clips
+  added or moved), so the user doesn't come back to rows they don't need.
 - Remove Silences' `quiet` (dB under the voice, the user's setting in
   `transcript_silences`) goes with `min` and `keep` to `transcript_removeSilences`.
 - `timeline_rippleDelete` removes time ranges from every track at once and

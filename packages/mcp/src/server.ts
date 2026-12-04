@@ -62,7 +62,7 @@ function commandReply(r: CommandResult): string {
 /** Loaded with the server instead of found through tool search: what nearly every task starts with. */
 const CORE_TOOLS = new Set([
   "project_open", "project_describe", "timeline_clips", "transcript_get", "transaction", "script", "status",
-  "frame_at", "frames_sheet", "timeline_rippleDelete", "transcript_cut", "asset_place", "memory_list",
+  "frame_at", "frames_sheet", "timeline_rippleDelete", "transcript_cut", "asset_place", "memory_list", "track_tidy",
 ]);
 
 /**
