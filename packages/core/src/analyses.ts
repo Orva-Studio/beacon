@@ -389,6 +389,12 @@ export class Analyses {
     return typeof def.needs === "function" ? def.needs(this.config.pref) : def.needs;
   }
 
+  /** Where a resource is, once downloaded. */
+  resourceFile(id: string): string | undefined {
+    const def = this.parts.registry.resources.get(id);
+    return def && this.#resourceReady(id) ? this.#resourcePath(def) : undefined;
+  }
+
   resources(): ResourceInfo[] {
     return [...this.parts.registry.resources.values()].map((def) => this.#resourceInfo(def));
   }

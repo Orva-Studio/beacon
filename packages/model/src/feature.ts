@@ -528,6 +528,8 @@ export interface TaskEnv {
   asset: (path: string, kind: "audio" | "video" | "image") => Promise<Omit<Asset, "id">>;
   /** The canvas at a timeline time as the export draws it, written to `path` as a PNG `width` pixels wide (0: the canvas's). */
   frame: (time: number, path: string, width?: number) => Promise<void>;
+  /** Downloads a feature's resource (checked by its hash) unless it is here; where it is. */
+  fetchResource: (id: string) => Promise<string>;
 }
 
 export interface ActionContext {
@@ -544,6 +546,8 @@ export interface ActionContext {
   data<T>(assetId: string, key: string): T | undefined;
   pref: Preferences;
   memory: Memory;
+  /** Where a feature's downloaded resource is; undefined until it is downloaded (a task's `fetchResource` gets it). */
+  resource?: (id: string) => string | undefined;
 }
 
 /**

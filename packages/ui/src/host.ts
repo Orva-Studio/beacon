@@ -65,6 +65,7 @@ export function createHost(request: Request, extras: Partial<Host> = {}): Host {
     chooseFile: (extensions) => request("chooseFile", { extensions }),
     importFile: (path) => request("importFile", { path }),
     addOverlay: (path) => request("addOverlay", { path }),
+    removeOverlay: (id) => request("removeOverlay", { id }),
     startExport: (params) => request("startExport", params),
     startRecording: (sources) => request("startRecording", { sources }),
     narrationDevices: () => request("narrationDevices", {}),

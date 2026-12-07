@@ -42,6 +42,7 @@ export class Tasks {
   constructor(
     readonly parts: CoreParts,
     readonly config: AppConfig,
+    readonly resources: { file: (id: string) => string | undefined; fetch: (id: string) => Promise<string> },
   ) {}
 
   /** An editor action: its editor steps, then its document steps as one undo step, then editor steps that follow from them; a task it starts runs as a job. */
@@ -72,7 +73,7 @@ export class Tasks {
   #actionContext(p: OpenProject): ActionContext {
     const { registry } = this.parts;
     const scope = editScope(p.store.doc, p.session.state.group, nestedOf(registry));
-    return { project: p.store.doc, session: p.session.state, registry, scope: { tracks: scopedProject(p.store.doc, scope).tracks, group: scope.group }, data: p.data.get, pref: p.data.pref, memory: p.memory };
+    return { project: p.store.doc, session: p.session.state, registry, scope: { tracks: scopedProject(p.store.doc, scope).tracks, group: scope.group }, data: p.data.get, pref: p.data.pref, memory: p.memory, resource: this.resources.file };
   }
 
   #applyPlan(p: OpenProject, plan: ActionPlan, label: string): CommandResult {
@@ -120,6 +121,7 @@ export class Tasks {
         mediaDir,
         bounceAudio: (clips, range, path) => this.#bounceAudio(p, clips, range, scratch(path, mediaDir)),
         asset: async (path, kind) => ({ kind, path, fingerprint: fileFingerprint(path), derived: await probeAsset(path) }),
+        fetchResource: (id) => this.resources.fetch(id),
         frame: async (time, path, width = 0) => {
           scratch(path, mediaDir);
           const doc = p.store.doc;

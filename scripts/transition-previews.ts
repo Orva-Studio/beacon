@@ -91,6 +91,11 @@ try {
   const track = (await core.run(h, "track.add", { name: "Main", index: 0 })).results[0];
   await core.run(h, "clip.add", { track, type: "image", assetId: a, start: 0, duration: 3 });
   await core.run(h, "clip.add", { track, type: "image", assetId: b, start: 3, duration: 3 });
+  // Beacon's overlay videos are downloaded once, as an app does on first use.
+  for (const name of names) {
+    const pack = (BUILTIN as Record<string, Recipe>)[name.split(":")[0]!]?.overlay?.pack;
+    if (pack) await (await core.fetchResource(`overlay-${pack}`)).done;
+  }
   for (const name of names) {
     const [kind, style] = name.split(":") as [string, string | undefined];
     await core.run(h, "edit.addTransition", { kind, time: 3, ...(style ? { style } : {}) });

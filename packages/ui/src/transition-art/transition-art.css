@@ -4,6 +4,11 @@
   --tr-n: 22;
   --tr-mid: 42.86%;
 }
+.tr-burnt-film {
+  background-image: url("transition-art/burnt-film.webp");
+  --tr-n: 58;
+  --tr-mid: 73.68%;
+}
 .tr-burst--calm {
   background-image: url("transition-art/burst--calm.webp");
   --tr-n: 24;
@@ -114,6 +119,11 @@
   --tr-n: 20;
   --tr-mid: 42.11%;
 }
+.tr-glitter-burst {
+  background-image: url("transition-art/glitter-burst.webp");
+  --tr-n: 44;
+  --tr-mid: 30.23%;
+}
 .tr-grid--dots {
   background-image: url("transition-art/grid--dots.webp");
   --tr-n: 38;
@@ -168,6 +178,11 @@
   background-image: url("transition-art/ink--swirl.webp");
   --tr-n: 28;
   --tr-mid: 33.33%;
+}
+.tr-ink-bloom {
+  background-image: url("transition-art/ink-bloom.webp");
+  --tr-n: 54;
+  --tr-mid: 33.96%;
 }
 .tr-ink {
   background-image: url("transition-art/ink.webp");
@@ -263,6 +278,11 @@
   background-image: url("transition-art/page-curl.webp");
   --tr-n: 34;
   --tr-mid: 39.39%;
+}
+.tr-paper-rip {
+  background-image: url("transition-art/paper-rip.webp");
+  --tr-n: 54;
+  --tr-mid: 24.53%;
 }
 .tr-pixelize--hexagons {
   background-image: url("transition-art/pixelize--hexagons.webp");
@@ -398,6 +418,11 @@
   background-image: url("transition-art/vhs.webp");
   --tr-n: 28;
   --tr-mid: 48.15%;
+}
+.tr-warm-leak {
+  background-image: url("transition-art/warm-leak.webp");
+  --tr-n: 44;
+  --tr-mid: 76.74%;
 }
 .tr-warp--dreamy {
   background-image: url("transition-art/warp--dreamy.webp");

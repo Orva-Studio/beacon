@@ -412,6 +412,7 @@ export type AppRPC = {
       setPreference: { params: { id: string; value: string }; response: RunReply & { result?: PreferenceInfo[] } };
       /** Transitions › Yours › Add Overlay…: replies with the preferences as they now are. */
       addOverlay: { params: { path: string }; response: RunReply & { result?: PreferenceInfo[] } };
+      removeOverlay: { params: { id: string }; response: RunReply & { result?: PreferenceInfo[] } };
       /** Saves an API key in the Keychain, or removes it (null). */
       setSecret: { params: { id: string; value: string | null }; response: RunReply & { result?: PreferenceInfo[] } };
       cancelJob: { params: { id: string }; response: RunReply };

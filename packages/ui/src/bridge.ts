@@ -156,8 +156,8 @@ export async function tileChoice(core: Pick<LocalCore, "run" | "itemUsed">, h: s
 /** The items of a tile's right-click menu, as [label, choice]. */
 export const tileMenuItems = (tile: TileMenu): [string, string][] => [[tile.add, "add"]];
 
-type Shared = "run" | "query" | "undo" | "redo" | "undoAgents" | "cancelExport" | "cancelJob" | "proxySpace" | "deleteAllProxies" | "setPreference" | "setSecret" | "addOverlay" | "itemUsed" | "analyze" | "binFrame" | "frameImage" | "previewEffect" | "reveal";
-type RequestCore = Pick<LocalCore, "run" | "query" | "undo" | "redo" | "undoAgents" | "cancelJob" | "analysisSize" | "forgetAll" | "setPreference" | "setSecret" | "addOverlay" | "preferences" | "itemUsed" | "analyze" | "assetThumbnail" | "frame" | "session" | "previewEffect" | "reveal">;
+type Shared = "run" | "query" | "undo" | "redo" | "undoAgents" | "cancelExport" | "cancelJob" | "proxySpace" | "deleteAllProxies" | "setPreference" | "setSecret" | "addOverlay" | "removeOverlay" | "itemUsed" | "analyze" | "binFrame" | "frameImage" | "previewEffect" | "reveal";
+type RequestCore = Pick<LocalCore, "run" | "query" | "undo" | "redo" | "undoAgents" | "cancelJob" | "analysisSize" | "forgetAll" | "setPreference" | "setSecret" | "addOverlay" | "removeOverlay" | "preferences" | "itemUsed" | "analyze" | "assetThumbnail" | "frame" | "session" | "previewEffect" | "reveal">;
 
 const failed = (e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : String(e) });
 const done = async (fn: () => Promise<unknown>) => {
@@ -206,6 +206,7 @@ export function coreRequests(core: RequestCore, project: () => string | undefine
     setPreference: ({ id, value }) => answer(async () => (await core.setPreference(id, value), core.preferences())),
     setSecret: ({ id, value }) => answer(async () => (await core.setSecret(id, value), core.preferences())),
     addOverlay: ({ path }) => answer(async () => (await core.addOverlay(path), core.preferences())),
+    removeOverlay: ({ id }) => answer(async () => (await core.removeOverlay(id), core.preferences())),
     itemUsed: ({ item }) => answer(() => core.itemUsed(item)),
     analyze: async ({ key, asset }) => {
       const h = project();

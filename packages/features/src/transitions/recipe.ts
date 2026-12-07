@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { PassUse, RGBA, VisualLayer } from "@beacon/model";
+import { PACK_IDS } from "./pack";
 
 /**
  * A transition is a recipe (Phase 16c): how the picture before the cut meets the one after it (`combine`), then
@@ -145,10 +146,12 @@ export type Knob = z.infer<typeof KnobSchema>;
  * A video played over the cut (a light leak, film burn, ink): its second `at` lands on the cut. `screen` for light on
  * black (the black disappears), `alpha` for one with transparency, `matte` (with `combine: reveal`) clears the picture
  * going out where the overlay is bright (`invert`: where it is dark), showing the next, all of it by the cut. `library`: one of the user's
- * overlays (transition.overlays), added to the project's Media Bin as `assetId` when placed.
+ * overlays (transition.overlays), `pack`: one of Beacon's (downloaded on first use), either added to the project's
+ * Media Bin as `assetId` when placed.
  */
 export const OverlaySchema = z.strictObject({
   library: z.string().regex(/^[a-z0-9][a-z0-9-]{0,40}$/).optional(),
+  pack: z.enum(PACK_IDS).optional(),
   assetId: z.string().min(1).optional(),
   mode: z.enum(["screen", "alpha", "matte"]),
   at: z.number().min(0),
@@ -724,6 +727,56 @@ export const BUILTIN = {
       { id: "columns", label: "Columns", min: 1, max: 12, default: 4, field: "shader", param: 0 },
       { id: "rows", label: "Rows", min: 1, max: 12, default: 4, field: "shader", param: 1 },
     ],
+  },
+  "warm-leak": {
+    name: "Warm Leak",
+    title: "Filmed light: warm amber and magenta washing over the cut",
+    tab: "stylised",
+    seconds: 1.5,
+    combine: "crossfade",
+    passes: [],
+    controls: [],
+    overlay: { pack: "warm-leak", mode: "screen", at: 2.7 },
+  },
+  "burnt-film": {
+    name: "Burnt Film",
+    title: "Filmed 16mm burn flaring to white across the cut",
+    tab: "stylised",
+    seconds: 2.2,
+    combine: "crossfade",
+    passes: [],
+    controls: [],
+    overlay: { pack: "burnt-film", mode: "screen", at: 2.6 },
+  },
+  "glitter-burst": {
+    name: "Glitter Burst",
+    title: "Filmed golden glitter bursting over the cut",
+    tab: "stylised",
+    seconds: 1.5,
+    combine: "crossfade",
+    passes: [],
+    controls: [],
+    overlay: { pack: "glitter-burst", mode: "screen", at: 1.7 },
+  },
+  "ink-bloom": {
+    name: "Ink Bloom",
+    title: "Filmed ink blooming from the middle, the next shot where it spreads",
+    tab: "stylised",
+    seconds: 2,
+    combine: "reveal",
+    passes: [],
+    controls: [],
+    overlay: { pack: "ink-bloom", mode: "matte", at: 4.6, speed: 3.6, invert: true },
+  },
+  "paper-rip": {
+    name: "Paper Rip",
+    title: "Filmed paper ripping open on the next shot",
+    tab: "stylised",
+    seconds: 2,
+    combine: "reveal",
+    passes: [],
+    controls: [],
+    overlay: { pack: "paper-rip", mode: "matte", at: 4.6, speed: 1.8, invert: true },
   },
   "tv-off": {
     name: "TV Off",

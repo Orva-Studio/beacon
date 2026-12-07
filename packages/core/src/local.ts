@@ -185,7 +185,10 @@ export class LocalCore implements BeaconCore {
     this.#analyses = new Analyses(this.#parts, this.#jobs, this.#config, (fn) => this.watchApp(fn));
     this.#exporter = new Exporter(this.#parts, this.#jobs, this.#config, this.#analyses);
     this.#importer = new Importer(this.#parts, this.#config, this.#analyses);
-    this.#tasks = new Tasks(this.#parts, this.#config);
+    this.#tasks = new Tasks(this.#parts, this.#config, {
+      file: (id) => this.#analyses.resourceFile(id),
+      fetch: async (id) => ((await this.#analyses.fetchResource(id).done) as { path: string }).path,
+    });
     this.#recording = new Recording(this.#parts, this.#config, this.#analyses, (h, files, o) => this.import(h, files, o));
   }
 

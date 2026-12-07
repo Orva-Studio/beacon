@@ -93,9 +93,15 @@ function ItemsPanel({ title, items: all, host, short }: { title: string; items: 
     const i = used?.indexOf(it.item) ?? -1;
     return i < 0 ? Infinity : i;
   };
-  const items = !cut ? all : tab === "yours" ? yours.map(yoursItem) : all.filter((it) => tabOf(it) === tab).sort((a, b) => (tab === "stylised" ? rank(a) - rank(b) : 0));
-  const saved = (kind: string) => (tab === "yours" ? yours.find((y) => y.kind === kind) : undefined);
-  const forget = (kind: string) => void host.setPreference(YOURS_PREF, JSON.stringify(yours.filter((y) => y.kind !== kind)));
+  // The user's overlay videos are Stylised transitions, at the end of that tab; Yours is what agents designed.
+  const overlay = (y: YoursEntry) => !!y.recipe.overlay?.library;
+  const mine = yours.filter(overlay);
+  const items = !cut ? all : tab === "yours" ? yours.filter((y) => !overlay(y)).map(yoursItem) : all.filter((it) => tabOf(it) === tab).sort((a, b) => (tab === "stylised" ? rank(a) - rank(b) : 0));
+  const saved = (kind: string) => yours.find((y) => y.kind === kind);
+  const forget = (kind: string) => {
+    const library = saved(kind)?.recipe.overlay?.library;
+    void (library ? host.removeOverlay(library) : host.setPreference(YOURS_PREF, JSON.stringify(yours.filter((y) => y.kind !== kind))));
+  };
   const [adding, setAdding] = useState(false);
   const [overlayError, setOverlayError] = useState<string>();
   // An overlay video (a light leak, film burn, ink) of the user's: Beacon reads how to lay it on and makes its transition.
@@ -111,6 +117,24 @@ function ItemsPanel({ title, items: all, host, short }: { title: string; items: 
     host.run(command, args);
     host.itemUsed(it.item);
   };
+  const tile = (it: Item) => (
+    <ItemTile
+      key={it.item}
+      art={cut ? undefined : it.art}
+      picture={cut ? saved(it.art!) ? <YoursPreview entry={saved(it.art!)!} forget={() => forget(it.art!)} /> : <TransitionPreview kind={it.art!} /> : undefined}
+      title={`${it.title}. ${hint}`}
+      data-item={it.item}
+      selected={selected === it.item}
+      onPointerDown={(e) => pressItem(e, it, (command, args) => use(it, command, args), { click: () => setSelected(it.item) })}
+      onDoubleClick={() => use(it, it.command, it.args)}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        host.tileMenu({ item: it.item, add: it.command === "edit.addAnnotation" ? "Add at Playhead" : cut ? "Add at Nearest Cut" : "Add to Selected Media", command: it.command, args: it.args });
+      }}
+    >
+      {it.label}
+    </ItemTile>
+  );
   return (
     <Panel title={title}>
       {cut && (
@@ -120,51 +144,47 @@ function ItemsPanel({ title, items: all, host, short }: { title: string; items: 
           options={[
             { value: "simple", label: "Simple", title: "Quiet transitions for any video" },
             { value: "stylised", label: "Stylised", title: "Energetic transitions, made for Shorts; your most used first" },
-            { value: "yours", label: "Yours", title: "Your overlays, and transitions an agent designed for you, kept for every project" },
+            { value: "yours", label: "Yours", title: "Transitions an agent designed for you, kept for every project" },
           ]}
           onChange={setTab}
           data-transition-tabs
         />
       )}
-      {tab === "yours" && cut && (
-        <div className="mb-3 flex flex-col items-center gap-1">
-          <Button onClick={() => void addOverlay()} disabled={adding} title="A video of yours laid over the cut: a light leak or film burn on black, an ink or paper reveal, or one with transparency" data-add-overlay>
-            {adding ? "Reading Overlay…" : "Add Overlay…"}
-          </Button>
-          {overlayError && (
-            <div className="text-center text-label text-danger" data-overlay-error>
-              {overlayError}
-            </div>
-          )}
-        </div>
-      )}
-      {tab === "yours" && cut && !yours.length ? (
+      {tab === "yours" && cut && !items.length ? (
         <div className="mt-4 px-2 text-center text-label text-text-faint" data-yours-empty>
-          Add an overlay video of yours, or ask an agent connected to Beacon (Claude Code, Codex…) to design a transition: it appears here, for every project.
+          Ask an agent connected to Beacon (Claude Code, Codex…) to design a transition: it appears here, for every project.
         </div>
       ) : (
         <div className="mb-3 text-center text-label text-text-faint">{hint}</div>
       )}
       <div className="grid grid-cols-2 gap-2">
-        {items.map((it) => (
-          <ItemTile
-            key={it.item}
-            art={cut ? undefined : it.art}
-            picture={cut ? saved(it.art!) ? <YoursPreview entry={saved(it.art!)!} forget={() => forget(it.art!)} /> : <TransitionPreview kind={it.art!} /> : undefined}
-            title={`${it.title}. ${hint}`}
-            data-item={it.item}
-            selected={selected === it.item}
-            onPointerDown={(e) => pressItem(e, it, (command, args) => use(it, command, args), { click: () => setSelected(it.item) })}
-            onDoubleClick={() => use(it, it.command, it.args)}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              host.tileMenu({ item: it.item, add: it.command === "edit.addAnnotation" ? "Add at Playhead" : cut ? "Add at Nearest Cut" : "Add to Selected Media", command: it.command, args: it.args });
-            }}
-          >
-            {it.label}
-          </ItemTile>
-        ))}
+        {items.map(tile)}
       </div>
+      {cut && tab === "stylised" && (
+        <>
+          <div className="mt-4 mb-2 text-label text-text-muted" data-your-overlays>
+            Your overlays
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {mine.map(yoursItem).map(tile)}
+            <ItemTile
+              className="cursor-default"
+              picture={<span className="flex aspect-[3/2] w-full items-center justify-center rounded-md border border-dashed border-text-faint/40 text-title text-text-muted">{adding ? "…" : "+"}</span>}
+              title="Add a video of yours to lay over cuts: a light leak or film burn on black, an ink or paper reveal, or one with transparency. Beacon reads how to lay it on"
+              disabled={adding}
+              onClick={() => void addOverlay()}
+              data-add-overlay
+            >
+              {adding ? "Reading…" : "Add Overlay…"}
+            </ItemTile>
+          </div>
+          {overlayError && (
+            <div className="mt-2 text-center text-label text-danger" data-overlay-error>
+              {overlayError}
+            </div>
+          )}
+        </>
+      )}
     </Panel>
   );
 }

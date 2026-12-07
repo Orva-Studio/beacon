@@ -4187,7 +4187,12 @@ making the transitions flashier).
   Beacon, why is it in Yours if an agent didn't make it". Decided: Beacon's own overlays are **tiles in Stylised**
   among the others, the user's own in a **Your overlays** section at its end with an Add tile (no button on top; Yours
   is agent-made only); Beacon's pack is **5 overlays generated** on the user's Replicate (not 20), the user choosing;
-  the clips **download on first use** (previews ship with the app), as the speech model does.
+  the clips **download on first use** (previews ship with the app), as the speech model does. Same day: hosted as
+  the `overlays-1` pre-release (never latest: the updater reads the latest release); built-in tiles Warm Leak, Burnt
+  Film, Glitter Burst, Ink Bloom, Paper Rip beside the shader ones (the user: own tiles, own names); placing one not
+  downloaded starts a download job then places it (`TaskEnv.fetchResource`, `ActionContext.resource`); its video in
+  the Media Bin is held on the transition (`assetId`, data version 9); overlays only over the whole picture (dropped
+  on a clip's edge: the cut there).
 - **Test clips (2026-12-07):** five light leaks on black from Mixkit (its free licence; testing only, never shipped
   or committed) in `$BEACON_FIXTURES/overlays-test/`. Still needed: an overlay with alpha and an ink or paper reveal.
 

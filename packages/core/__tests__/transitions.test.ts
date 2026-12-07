@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { tool } from "@beacon/media";
@@ -617,3 +617,48 @@ test("reading overlays: light on black is Screen at its brightest, ink spreading
   expect(ink).toMatchObject({ mode: "matte", invert: true });
   expect(ink.cover).toBeGreaterThan(0.5);
 }, 60_000);
+
+test("Beacon's own overlays are Stylised transitions: placing one adds its downloaded video to the Media Bin on the transition, dropped on a clip's edge it goes over the whole picture at that cut, and another kind there drops it", async () => {
+  const cacheDir = join(dir, "cache-pack");
+  const core = new LocalCore({ cacheDir, configDir: join(dir, "config-pack") });
+  expect(BUILTIN["warm-leak"]).toMatchObject({ tab: "stylised", overlay: { pack: "warm-leak", mode: "screen" } });
+  // Where the download lands, a stand-in: its right half white in its middle second.
+  const [w, hh] = [320, 180];
+  const raw = new Uint8Array(w * hh * 50);
+  for (let f = 22; f < 32; f++) for (let y = 0; y < hh; y++) raw.fill(255, f * w * hh + y * w + w / 2, f * w * hh + (y + 1) * w);
+  mkdirSync(join(cacheDir, "overlays"), { recursive: true });
+  const file = join(cacheDir, "overlays", "warm-leak.mp4");
+  Bun.spawnSync([tool("ffmpeg"), "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", `${w}x${hh}`, "-r", "10", "-i", "-", "-c:v", "h264_videotoolbox", "-b:v", "4M", "-pix_fmt", "yuv420p", file], { stdin: raw });
+
+  const h = await core.create({ path: join(dir, "pack.beproj") });
+  const all = () => core.doc(h).tracks.flatMap((t) => t.clips);
+  const a = await core.import(h, [await solid("k-red", [255, 0, 0], [1920, 1080]), await solid("k-blue", [0, 0, 255], [1920, 1080])]);
+  const [red, blue] = a.assets as string[];
+  await core.run(h, "clip.remove", { clips: all().map((c) => c.id) });
+  const track = (await core.run(h, "track.add", { name: "Main", index: 0 })).results[0];
+  for (const [i, asset] of [red, blue].entries()) await core.run(h, "clip.add", { track, type: "image", assetId: asset, start: i * 2, duration: 2 });
+
+  // Dropped on the red clip's end: over the whole picture at the cut, not on the clip.
+  const redClip = all().find((c) => c.assetId === red)!;
+  await core.run(h, "edit.addTransition", { kind: "warm-leak", clip: redClip.id, time: 1.9 });
+  expect(all().find((c) => c.id === redClip.id)!.effects).toEqual([]);
+  const t = all().find((c) => c.type === "transition")!;
+  expect(ticksToSeconds(t.start + t.duration / 2)).toBe(2);
+  const props = t.props.transition as { kind: string; assetId?: string };
+  const asset = core.doc(h).assets[props.assetId!]!;
+  expect(asset).toMatchObject({ path: file, name: "Warm Leak" });
+
+  const { width, height, fps } = core.doc(h).settings;
+  const f = Math.round((2 * fps.num) / fps.den);
+  await renderProject(core.doc(h), core.registry, { output: { kind: "png", dir: join(dir, "pack-frame") }, frames: [f], cacheDir });
+  const px = await rgba(join(dir, "pack-frame", `f${String(f).padStart(6, "0")}.png`));
+  const i = ((height / 2) * width + (width * 3) / 4) * 4;
+  expect([...px.subarray(i, i + 3)].every((v) => v > 230)).toBe(true);
+
+  // Another kind at the cut: no longer holds the video, so Remove Unused Media can take it.
+  await core.run(h, "edit.addTransition", { kind: "crossfade", time: 2 });
+  expect((all().find((c) => c.type === "transition")!.props.transition as { assetId?: string }).assetId).toBeUndefined();
+  await core.run(h, "edit.removeUnusedMedia", {});
+  expect(core.doc(h).assets[props.assetId!]).toBeUndefined();
+  await core.close(h);
+}, 120_000);
