@@ -55,7 +55,7 @@ feature lands and when it is checked.
 - In the app: ⌘K, type a transition's name: its preview shows, and plays while the row is chosen
 - Over MCP: after Claude Code's next big edit, the rows are tidy without asking
 - In the app: right-click a comment at a moment › Make a Stretch, drag its edges; Make a Moment turns it back
-- Over MCP in the app: ask Claude Code to design a transition; it appears in Yours with its preview, places on your footage, and the × deletes it
+- In the app: Punch Glitch (designed over MCP on 2026-12-07, placed at 144.3 s in the test copy) shows in Yours with its preview; × deletes it
 - In the app: two touching sections, the right one's start dragged to shorten it
 - In the app: the GL Transitions ports (Cube, Page Curl, Doorway, Iris, Ripple, Swirl, Warp, Pixelize, Cross Zoom, Grid, TV Off and their styles) on your footage, over the whole picture and on a clip pair, in a Short and a long video; which to keep, which look dated
 - In the app: the preview's frame rate through the heavier ports (Cube, Grid, Cross Zoom, Swirl): both sides drawn, then one shader

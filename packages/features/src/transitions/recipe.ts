@@ -31,7 +31,7 @@ export type Ease = (typeof EASES)[number];
 export const PRIMITIVE_INFO = {
   zoom: { about: "Punch in with a radial blur, landing zoomed (its own shape)", params: [] },
   whip: { about: "Slide out along the direction with motion blur, the next in after it (its own shape)", params: [] },
-  flash: { about: "A burst of the colour at the cut (its own shape)", params: [] },
+  flash: { about: "A burst of the colour at the cut, always full at the cut: amount is how long it lingers, not how bright (its own shape; for a softer flash, exposure with envelope peak)", params: [] },
   shake: { about: "The frame jolted and turned (its own shape)", params: [] },
   glitch: { about: "Torn bands, split colours and scan lines (its own shape)", params: [] },
   blur: { about: "Out of focus (its own shape)", params: [] },
