@@ -5,6 +5,20 @@ the real app; **headless** is an agent (UI-harness flows, renders, core queries)
 window. A change to something after its check moves it back to *Not checked yet*. Update this file when a
 feature lands and when it is checked.
 
+## v0.24.1 fixes: New Project without ~/Movies/Beacon, see-through text outlines (`fix/v0.24.1`)
+
+### Checked headless only
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **New Project on a Mac without ~/Movies/Beacon** (shared with the user, 2026-12-07: a new install refused "~/Movies/Beacon doesn't exist"): Beacon's own folder is made when first needed; a folder the user chose that has gone is still refused | 2026-12-07 | (this branch) | desktop test (`windows.test.ts`: fails before the fix with the same message); reviewed by Codex |
+| **A see-through text outline is even where letters meet** (the user, 2026-12-04): stroked opaque and composited once at the outline's alpha, so neighbouring letters' strokes no longer add up into darker patches | 2026-12-04 | (this branch) | cargo test (`text.rs`: fails before the fix); the user's caption settings rendered and looked at by the agent; reviewed by Codex |
+
+### Not checked yet
+
+- In the app: New Project with ~/Movies/Beacon renamed away (put it back after): it is made and the project opens
+- In the app: a caption or callout with a see-through outline: even where letters meet
+
 ## Beta readiness: Relaunch after Screen Recording, Send Feedback (`feat/beta-ready`)
 
 ### Checked by hand

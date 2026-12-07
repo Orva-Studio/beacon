@@ -329,3 +329,33 @@ test("a project another process holds: a dialog naming it; Open a Copy beside it
     core.closeAll();
   }
 }, 60_000);
+
+test("New Project on a Mac that has never had ~/Movies/Beacon makes it; a folder the user chose that has gone is refused", async () => {
+  const core = new LocalCore({ cacheDir: join(dir, "cache-n"), configDir: join(dir, "config-n") });
+  const home = join(dir, "Movies-n", "Beacon");
+  const windows: FakeWindow[] = [new FakeWindow()];
+  const projects = createProjects({
+    core,
+    projectsDir: home,
+    focused: () => windows[0],
+    windows: () => windows,
+    newWindow: () => {
+      const w = new FakeWindow();
+      windows.push(w);
+      return w;
+    },
+    watch: () => bridge,
+    shown: async () => {},
+    leaving: () => {},
+    recentChanged: () => {},
+    openFileDialog: async () => [],
+    confirmTrash: async () => false,
+    moveToTrash: () => false,
+    lockedDialog: async () => "cancel",
+  });
+  // The sheet sends back the folder it was offered, which is Beacon's own.
+  await projects.createProject("fds", undefined, false, home);
+  expect(existsSync(join(home, "fds.beproj"))).toBe(true);
+  await expect(projects.createProject("x", undefined, false, join(dir, "gone"))).rejects.toThrow("doesn't exist");
+  for (const w of [...windows]) await projects.closeWindow(w);
+});
