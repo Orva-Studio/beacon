@@ -4183,6 +4183,11 @@ making the transitions flashier).
   `transition_removeOverlay`, `transition_overlays`. Then **the panel**: Add Overlay… in Yours (a file picker; its
   transition's tile and preview there like any of Yours). Next: the user's check in the app; then agents designing
   on overlays (a recipe of an overlay plus passes) tried over MCP.
+- **Changed by the user's look (2026-12-07):** "why do I have a file picker, why isn't it in the ui if it comes with
+  Beacon, why is it in Yours if an agent didn't make it". Decided: Beacon's own overlays are **tiles in Stylised**
+  among the others, the user's own in a **Your overlays** section at its end with an Add tile (no button on top; Yours
+  is agent-made only); Beacon's pack is **5 overlays generated** on the user's Replicate (not 20), the user choosing;
+  the clips **download on first use** (previews ship with the app), as the speech model does.
 - **Test clips (2026-12-07):** five light leaks on black from Mixkit (its free licence; testing only, never shipped
   or committed) in `$BEACON_FIXTURES/overlays-test/`. Still needed: an overlay with alpha and an ink or paper reveal.
 
