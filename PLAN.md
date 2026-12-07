@@ -4134,6 +4134,27 @@ Resolve template previews the user recorded (Uppbeat: "Speed Ramp Transitions", 
   list re-fitted it between a graphic's cut and the camera's a frame later; near cuts are now one cut and a kind change
   keeps the length.
 
+- **Released in v0.25.0 (2026-12-07)**, 16a–16c. The user, testing it: "a great first take", but the flashier
+  references (glitter ink, film leaks and burns, projector flow, paper) look flatter: they are filmed or rendered
+  footage, which primitives only imitate.
+
+#### 16d — Overlay transitions (the user, 2026-12-07; planning, waiting on the user's choices)
+
+A transition that plays a short video over the cut (a light leak, a film burn, ink, paper, glitter) and hides the cut
+inside it, as the references do. Lifts the earlier "only if an agent needs them" (the user, 2026-12-07: focus on
+making the transitions flashier).
+
+- **Today:** no blend modes and no track mattes. Video with transparency already plays (the motion graphics are
+  alpha .movs over the camera).
+- **How an overlay meets the cut (proposed defaults):** Beacon reads the overlay once (an analysis): whether it is on
+  black (drawn with **Screen**, so the black disappears) or transparent (drawn with its **alpha**), and the frame where
+  it covers the most, which is put on the cut. A reveal overlay (ink, paper) can also be a **matte**: the next shot
+  shows where it has passed. All three are a recipe's new `overlay` combine, so styles, knobs and agents work as now.
+- **Open choices (asked 2026-12-07):** where overlays come from (the user's own files, a starter pack made for Beacon,
+  generated on demand); what to test with; agents' part.
+- **Order:** the overlay combine with Screen and alpha, then the matte, then the panel (an Overlays family or tab),
+  then agents.
+
 ### Phase 17 — Themes (the user, 2026-12-02; after Phase 16)
 
 A theme is a finished look for a short, applied in one go and swapped later, kept editable on the timeline (what
