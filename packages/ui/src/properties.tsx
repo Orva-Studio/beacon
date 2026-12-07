@@ -958,6 +958,11 @@ function Effect({ clip, effect, targets, partner, host, def, selected }: { clip:
                 options.push(...yours.map((y) => ({ id: y.kind, label: y.recipe.name, art: undefined })));
                 if (own && !options.some((o) => o.id === v)) options.push({ id: String(v), label: own.name, art: undefined });
               }
+              // A saved transition's recipe comes with it, copied into the project.
+              const choose = (id: string) => {
+                const saved = transitionEdge(effect.type) && k === "kind" ? yours.find((y) => y.kind === id) : undefined;
+                if (id !== String(v)) set({ [k]: id, ...(saved ? { recipe: saved.recipe } : {}) });
+              };
               if (options.some((o) => o.art))
                 return (
                   <Row key={k} label={label}>
@@ -966,9 +971,7 @@ function Effect({ clip, effect, targets, partner, host, def, selected }: { clip:
                       options={options}
                       onPreview={(id) => host.previewEffect(id === null ? null : { clip: clip.id, effect: effect.id, params: { ...effect.params, [k]: id } })}
                       onChange={(id) => {
-                        // A saved transition's recipe comes with it, copied into the project.
-                        const saved = transitionEdge(effect.type) && k === "kind" ? yours.find((y) => y.kind === id) : undefined;
-                        if (id !== String(v)) set({ [k]: id, ...(saved ? { recipe: saved.recipe } : {}) });
+                        choose(id);
                         host.previewEffect(null);
                       }}
                       data-effect-param={k}
@@ -978,12 +981,12 @@ function Effect({ clip, effect, targets, partner, host, def, selected }: { clip:
               if (options.length === 2)
                 return (
                   <Row key={k} label={label}>
-                    <Toggle value={String(v)} options={options.map((o) => ({ value: o.id, label: o.label }))} onChange={(id) => set({ [k]: id })} data-effect-param={k} />
+                    <Toggle value={String(v)} options={options.map((o) => ({ value: o.id, label: o.label }))} onChange={choose} data-effect-param={k} />
                   </Row>
                 );
               return (
                 <Row key={k} label={label}>
-                  <Select value={String(v)} onChange={(e) => set({ [k]: e.target.value })} data-effect-param={k}>
+                  <Select value={String(v)} onChange={(e) => choose(e.target.value)} data-effect-param={k}>
                     {options.map((o) => (
                       <option key={o.id} value={o.id}>
                         {o.label}

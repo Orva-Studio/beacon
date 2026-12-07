@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { tool } from "@beacon/media";
@@ -360,6 +360,17 @@ test("a transition an agent designs is saved to Yours with a rendered preview, p
   expect(entry!.preview.length).toBeLessThan(120_000);
   expect((await core.defineTransition({ ...recipe, title: "Again" })).replaced).toBe(true);
   expect(await yours()).toHaveLength(1);
+  // A long one is sampled more sparsely, not cut short: its last frame is the shot after, unlike its first.
+  const long = (await core.defineTransition({ ...recipe, name: "Slow Iris", seconds: 5 })).preview;
+  expect((await yours()).find((y) => y.kind === "yours-slow-iris")!.frames).toBe(40);
+  const png = join(dir, "slow.png");
+  await Bun.write(png, long.png);
+  const strip = await rgba(png);
+  // A corner, which the iris reaches last: still the shot before when the strip stopped at the cut.
+  const corner = (frame: number) => [...strip.subarray((4 * long.width + frame * 120 + 4) * 4, (4 * long.width + frame * 120 + 4) * 4 + 3)];
+  const [first, last] = [corner(0), corner(39)];
+  expect(first.some((v, i) => Math.abs(v - last[i]!) > 40)).toBe(true);
+  await core.removeTransition("yours-slow-iris");
 
   const h = await core.create({ path: join(dir, "yours.beproj") });
   const [red, blue] = [await solid("red-yours", [255, 0, 0], [1920, 1080]), await solid("blue-yours", [0, 0, 255], [1920, 1080])];
@@ -414,3 +425,49 @@ test("a transition an agent designs is saved to Yours with a rendered preview, p
   near(px.corner, RED);
   await core.close(h);
 }, 60_000);
+
+test("a project saved by v0.24 (transitions data version 1) opens unchanged and its transitions still draw: a Dip over the picture, a Whip on two clips' edges", async () => {
+  const core = new LocalCore({ cacheDir: join(dir, "cache-v1") });
+  const path = join(dir, "v1.beproj");
+  let h = await core.create({ path });
+  const [red, blue] = [await solid("red-v1", [255, 0, 0]), await solid("blue-v1", [0, 0, 255])];
+  const media = () => core.doc(h).tracks.flatMap((t) => t.clips).filter((c) => c.assetId);
+  const a = await core.import(h, [red, blue]);
+  await core.run(h, "clip.remove", { clips: media().map((c) => c.id) });
+  const track = (await core.run(h, "track.add", { name: "Main", index: 0 })).results[0];
+  for (const [i, asset] of (a.assets as string[]).entries()) await core.run(h, "clip.add", { track, type: "image", assetId: asset, start: i * 2, duration: 2 });
+  await core.close(h);
+
+  // As v0.24 saved them: no style, knobs or recipe.
+  const whip = { kind: "whip", duration: 0.15, strength: 0.5, direction: "left", color: [1, 1, 1, 1] };
+  const dip = { strength: 0.5, direction: "left", kind: "dip", color: [0, 0, 0, 1] };
+  const file = join(path, "project.json");
+  const doc = JSON.parse(readFileSync(file, "utf8"));
+  doc.features.transitions = 1;
+  const [first, second] = doc.tracks.find((t: { name: string }) => t.name === "Main").clips;
+  first.effects.push({ id: "fx-out", type: "transition-out", enabled: true, params: whip });
+  second.effects.push({ id: "fx-in", type: "transition-in", enabled: true, params: whip });
+  doc.tracks.push({ ...doc.tracks[0], id: "track-tr", name: "Transitions", clips: [{ id: "clip-dip", type: "transition", start: secondsToTicks(1.7), duration: secondsToTicks(0.6), mediaStart: 0, props: { transition: dip }, effects: [], animations: [] }] });
+  writeFileSync(file, JSON.stringify(doc));
+
+  h = await core.open(path);
+  const clips = core.doc(h).tracks.flatMap((t) => t.clips);
+  expect(clips.find((c) => c.id === "clip-dip")!.props.transition).toEqual(dip);
+  expect(clips.flatMap((c) => c.effects).filter((e) => e.type.startsWith("transition-")).map((e) => e.params)).toEqual([whip, whip]);
+  // Dip black at the cut; just before it the Whip moves the picture, which taking the Whip off shows.
+  const frame = async (name: string, f: number) => {
+    await renderProject(core.doc(h), core.registry, { output: { kind: "png", dir: join(dir, name) }, frames: [f], cacheDir: core.cacheDir });
+    return rgba(join(dir, name, `f${String(f).padStart(6, "0")}.png`));
+  };
+  const { width, height } = core.doc(h).settings;
+  const centre = ((height / 2) * width + width / 2) * 4;
+  const atCut = await frame("v1-cut", 60);
+  expect(Math.max(...atCut.subarray(centre, centre + 3))).toBeLessThan(20);
+  await core.run(h, "clip.remove", { clips: ["clip-dip"] });
+  const whipped = await frame("v1-whip", 59);
+  const edges = core.doc(h).tracks.flatMap((t) => t.clips.flatMap((c) => c.effects.filter((e) => e.type.startsWith("transition-")).map((e) => ({ clip: c.id, effect: e.id }))));
+  for (const e of edges) await core.run(h, "effect.remove", e);
+  const plain = await frame("v1-plain", 59);
+  expect(whipped.some((v, i) => Math.abs(v - plain[i]!) > 40)).toBe(true);
+  await core.close(h);
+});

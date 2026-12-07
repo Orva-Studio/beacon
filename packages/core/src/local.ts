@@ -1131,10 +1131,12 @@ export class LocalCore implements BeaconCore {
         await this.run(h, "clip.set", { clip: t.id, props: { transition: { kind, recipe, style: undefined, knobs: undefined, ...(r.color ? { color: r.color } : {}) } } });
         await this.run(h, "clip.trim", { clip: t.id, start: 3 - r.seconds / 2, end: 3 + r.seconds / 2 });
         const from = 3 - r.seconds / 2 - lead / fps;
-        const frames = Math.min(40, Math.round(r.seconds * fps) + lead + tail);
         // Its last frame is the sea after the transition: the sheet stopping a frame short of `to` only repeats it.
-        const img = await this.sheet(h, { from, to: from + (frames - 1) / fps, count: frames, columns: frames, width: 120, gap: 0 });
-        return { ...img, png: await palettePng(img.png), frames, still: Math.min(frames - 1, lead + Math.round((r.seconds * fps) / 2)) };
+        const to = 3 + r.seconds / 2 + (tail - 1) / fps;
+        // A long one keeps its whole span, sampled more sparsely, rather than stopping at the cut.
+        const frames = Math.min(40, Math.round((to - from) * fps) + 1);
+        const img = await this.sheet(h, { from, to, count: frames, columns: frames, width: 120, gap: 0 });
+        return { ...img, png: await palettePng(img.png), frames, still: Math.round(((3 - from) / (to - from)) * (frames - 1)) };
       } finally {
         await this.close(h);
       }

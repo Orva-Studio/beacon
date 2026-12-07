@@ -7274,6 +7274,15 @@ test.skipIf(skip)("Transitions: a panel of tiles previewed on hover, in Simple a
   expect(Number(clip(piece.id).effects.find((e) => e.id === fx.id)!.params.duration)).toBeCloseTo(0.65, 1);
   expect(Number(clip(before.id).effects.find((e) => e.id === out.id)!.params.duration)).toBeCloseTo(0.65, 1);
 
+  // A saved transition chosen in the edge's Kind menu (a plain menu: its options have no pictures) brings its recipe.
+  const saved = { name: "Edge Iris", title: "A hard circle opens on the next shot", tab: "simple" as const, seconds: 0.5, combine: "shader" as const, shader: { id: "circle-open" as const, params: [0.01] }, passes: [], controls: [] };
+  const { kind: yoursKind } = await ui.core.defineTransition(saved);
+  await page.until(`!!document.querySelector('[data-effect-param="kind"] option[value="${yoursKind}"]')`);
+  await page.evaluate(`(() => { const s = document.querySelector('[data-effect-param="kind"]'); s.value = ${JSON.stringify(yoursKind)}; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  await arrived(() => clip(piece.id).effects.find((e) => e.id === fx.id)!.params.kind === yoursKind);
+  expect(clip(piece.id).effects.find((e) => e.id === fx.id)!.params.recipe).toEqual(saved);
+  await ui.core.removeTransition(yoursKind);
+
   // A Crossfade from the fx section's kind menu keeps the pair; its Apply to All puts the pair on the track's other cut
   // (the clip at 2 s), one undo step.
   await run("effect.set", { effects: [{ clip: piece.id, effect: fx.id }, { clip: before.id, effect: out.id }], params: { kind: "crossfade" } });

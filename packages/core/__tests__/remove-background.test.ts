@@ -127,6 +127,8 @@ test.skipIf(!existsSync(TAKE))("an export of part of the timeline doesn't wait f
   const { h, camera } = await take(core, "range");
   await core.run(h, "clip.split", { at: 1, clips: [camera.id] });
   const later = core.doc(h).tracks.flatMap((t) => t.clips).find((c) => c.type === "video" && c.start > 0)!;
+  // Further away than a transition can reach (5 s), which may draw a clip across a cut before it starts.
+  await core.run(h, "clip.move", { clip: later.id, start: 10 });
   await core.run(h, "effect.add", { clip: later.id, type: "remove-background" });
   const job = await core.export(h, { output: join(dir, "range.mp4"), from: 0, to: 0.5 });
   const stages: string[] = [];
