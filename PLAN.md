@@ -4150,8 +4150,11 @@ making the transitions flashier).
   black (drawn with **Screen**, so the black disappears) or transparent (drawn with its **alpha**), and the frame where
   it covers the most, which is put on the cut. A reveal overlay (ink, paper) can also be a **matte**: the next shot
   shows where it has passed. All three are a recipe's new `overlay` combine, so styles, knobs and agents work as now.
-- **Open choices (asked 2026-12-07):** where overlays come from (the user's own files, a starter pack made for Beacon,
-  generated on demand); what to test with; agents' part.
+- **Decided (the user, 2026-12-07):** overlays come from **the user's own files** (any pack they're licensed for)
+  and later **a starter pack in Beacon** (how its footage is made or bought: decided later; built with the user's
+  files first). Tested with **free test clips** under permissive licences, never shipped. **Agents use them in
+  recipes**: they list the user's overlays and build transitions from them, saved to Yours. Not now: generating
+  overlays on demand.
 - **Order:** the overlay combine with Screen and alpha, then the matte, then the panel (an Overlays family or tab),
   then agents.
 
