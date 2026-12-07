@@ -4155,7 +4155,24 @@ making the transitions flashier).
   files first). Tested with **free test clips** under permissive licences, never shipped. **Agents use them in
   recipes**: they list the user's overlays and build transitions from them, saved to Yours. Not now: generating
   overlays on demand.
-- **Order:** the overlay combine with Screen and alpha, then the matte, then the panel (an Overlays family or tab),
+- **Design (2026-12-07, to approve):**
+  - **A recipe's `overlay`**: `{ asset, mode: screen | alpha | matte, at }`, `at` the overlay's second that lands
+    on the cut (found by the analysis, adjustable). Drawn by a new `overlay` pass whose second picture (`PassUse.with`,
+    as the GL ports read the incoming shot) is the overlay video at `at` plus the time from the cut: Screen
+    (`1 − (1 − a)(1 − b)`) or alpha-over on the whole picture; `matte` is an `on: "leaving"` pass with `combine:
+    reveal`, the outgoing shot cleared where the overlay is bright or opaque.
+  - **Files:** the user's overlays live in Beacon's library (Settings' folder, copied in); placed, one is imported
+    into the project as a Media Bin asset (so standalone projects carry it and relinking works) and the copied
+    recipe points at that asset.
+  - **Analysis** (`overlay`, per asset): alpha or not from the stream's pixel format; per frame, mean brightness (on
+    black) or coverage (alpha) at a small size; the peak is `at`, the mode Screen or alpha. A preview strip as Yours.
+  - **Panel:** Overlays as a family in Yours (each overlay a tile with its preview), Add Overlay… to import files.
+  - **Agents:** `transition_overlays` lists them (name, mode, length, peak); a recipe's `overlay` names one, so
+    `transition_define` builds on it (an overlay plus zoom, glitch…).
+  - **Tests:** core: Screen keeps the picture under black and brightens under light; alpha-over; the matte reveals
+    the next shot where the overlay has passed; the analysis finds the peak of a generated test clip; undo; a
+    standalone project carries the file. UI flow: import, tile, place.
+- **Order:** the overlay pass with Screen and alpha, then the matte, then the library and analysis, then the panel,
   then agents.
 
 ### Phase 17 — Themes (the user, 2026-12-02; after Phase 16)
