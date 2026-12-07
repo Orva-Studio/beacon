@@ -7167,7 +7167,7 @@ test.skipIf(skip)("Overlays in Stylised: Beacon's own among its tiles, the user'
   await page.until(`!!document.querySelector('[data-transition-tabs]')`);
   await page.click(...(await centre("[data-transition-tabs] button:nth-child(2)")));
   await page.until("!!document.querySelector('[data-add-overlay]')");
-  for (const kind of ["burnt-film", "ink-bloom", "paper-rip"]) expect(await page.evaluate<boolean>(`!!document.querySelector('[data-item="transition:${kind}"] [data-transition-preview]')`), kind).toBe(true);
+  for (const kind of ["ink-bloom", "paper-rip"]) expect(await page.evaluate<boolean>(`!!document.querySelector('[data-item="transition:${kind}"] [data-transition-preview]')`), kind).toBe(true);
 
   const broken = join(dir, "Not A Video.mp4");
   writeFileSync(broken, "no");
@@ -7292,7 +7292,7 @@ test.skipIf(skip)("Transitions: a panel of tiles previewed on hover, in Simple a
   // Stylised A–Z too: using one doesn't move it.
   await ui.core.itemUsed("transition:whip");
   await stylised();
-  expect(await tiles()).toEqual(["glitch-blocks", "burnt-film", "burst", "cross-zoom", "film-burn", "flash", "flicker", "glitch", "grid", "ink", "ink-bloom", "light-leak", "light-sweep", "paper-rip", "pixelize", "liquid", "rgb-split", "ripped-paper", "ripple", "shake", "speed-ramp", "splat", "swirl", "tv-off", "vhs", "warp", "whip", "whip-pan", "zoom"]);
+  expect(await tiles()).toEqual(["glitch-blocks", "burst", "cross-zoom", "film-burn", "flash", "flicker", "glitch", "grid", "ink", "ink-bloom", "light-leak", "light-sweep", "paper-rip", "pixelize", "liquid", "rgb-split", "ripped-paper", "ripple", "shake", "speed-ramp", "splat", "swirl", "tv-off", "vhs", "warp", "whip", "whip-pan", "zoom"]);
   await page.drag(await centre('[data-item="transition:zoom"]'), [box.x + xAt(4.4), box.y + row.y + row.h / 2], undefined, 20);
   await arrived(() => transitions().length === 2);
   const zoom = transitions().find((c) => (c.props.transition as { kind: string }).kind === "zoom")!;

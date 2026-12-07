@@ -4188,9 +4188,9 @@ making the transitions flashier).
   among the others, the user's own in a **Your overlays** section at its end with an Add tile (no button on top; Yours
   is agent-made only); Beacon's pack is **5 overlays generated** on the user's Replicate (not 20), the user choosing;
   the clips **download on first use** (previews ship with the app), as the speech model does. Same day: hosted as
-  the `overlays-1` pre-release (never latest: the updater reads the latest release); built-in tiles Burnt Film, Ink
-  Bloom, Paper Rip beside the shader ones (the user: own tiles, own names; Warm Leak and Glitter Burst dropped on
-  their look, placed ones migrate to Light Leak and Burst, data version 10). Transition tiles A–Z in every tab, with no
+  the `overlays-1` pre-release (never latest: the updater reads the latest release); built-in tiles Ink Bloom and
+  Paper Rip beside the shader ones (the user: own tiles, own names; Warm Leak, Glitter Burst and Burnt Film dropped
+  on their look, placed ones migrate to Light Leak, Burst and Film Burn, data version 10). Transition tiles A–Z in every tab, with no
   tooltips (the user's call, 2026-12-07); placing one not
   downloaded starts a download job then places it (`TaskEnv.fetchResource`, `ActionContext.resource`); its video in
   the Media Bin is held on the transition (`assetId`, data version 9); overlays only over the whole picture (dropped

@@ -495,9 +495,9 @@ const mainOnly = (ctx: ActionContext) => {
  * everything drawn under it, as blur regions do. Zoom, Whip, Flash, Shake, Glitch, Blur and Dip need nothing past
  * either side of the cut: each is an "out" half before it and an "in" half after.
  */
-/** v10: Warm Leak and Glitter Burst were taken out before release; one placed in testing becomes the shader nearest it. */
+/** v10: Warm Leak, Glitter Burst and Burnt Film were taken out before release; one placed in testing becomes the shader nearest it. */
 function droppedOverlays(doc: unknown): unknown {
-  const nearest: Record<string, string> = { "warm-leak": "light-leak", "glitter-burst": "burst" };
+  const nearest: Record<string, string> = { "warm-leak": "light-leak", "glitter-burst": "burst", "burnt-film": "film-burn" };
   eachRawClip(doc, (c) => {
     const t = c.props?.transition as Record<string, unknown> | undefined;
     const kind = nearest[String(t?.kind)];

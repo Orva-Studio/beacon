@@ -728,16 +728,6 @@ export const BUILTIN = {
       { id: "rows", label: "Rows", min: 1, max: 12, default: 4, field: "shader", param: 1 },
     ],
   },
-  "burnt-film": {
-    name: "Burnt Film",
-    title: "Filmed 16mm burn flaring to white across the cut",
-    tab: "stylised",
-    seconds: 2.2,
-    combine: "crossfade",
-    passes: [],
-    controls: [],
-    overlay: { pack: "burnt-film", mode: "screen", at: 2.6 },
-  },
   "ink-bloom": {
     name: "Ink Bloom",
     title: "Filmed ink blooming from the middle, the next shot where it spreads",

@@ -4,11 +4,6 @@
   --tr-n: 22;
   --tr-mid: 42.86%;
 }
-.tr-burnt-film {
-  background-image: url("transition-art/burnt-film.webp");
-  --tr-n: 58;
-  --tr-mid: 73.68%;
-}
 .tr-burst--calm {
   background-image: url("transition-art/burst--calm.webp");
   --tr-n: 24;

@@ -4,7 +4,6 @@
  * project's Media Bin like the user's own. How each is laid on and where its peak is were read by `analyzeOverlay`.
  */
 export const PACK = {
-  "burnt-film": { name: "Burnt Film", sha256: "fc4878ef33483f25ffe119e7ff9da3d4bf9fd749f25ef67d0a3e0e147f2cba9e", bytes: 6_798_483 },
   "ink-bloom": { name: "Ink Bloom", sha256: "a1895348fc7d0de910cd5c8154344103b3871d38546a35a3fe7235c7fbf63339", bytes: 4_525_361 },
   "paper-rip": { name: "Paper Rip", sha256: "b7aed71e13f3c05e9e54c9453b0a3cb7ba051a7619132f9b430f9469673a7344", bytes: 2_293_562 },
 } as const;
