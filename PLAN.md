@@ -4174,6 +4174,8 @@ making the transitions flashier).
     standalone project carries the file. UI flow: import, tile, place.
 - **Order:** the overlay pass with Screen and alpha, then the matte, then the library and analysis, then the panel,
   then agents.
+- **Test clips (2026-12-07):** five light leaks on black from Mixkit (its free licence; testing only, never shipped
+  or committed) in `$BEACON_FIXTURES/overlays-test/`. Still needed: an overlay with alpha and an ink or paper reveal.
 
 ### Phase 17 — Themes (the user, 2026-12-02; after Phase 16)
 
