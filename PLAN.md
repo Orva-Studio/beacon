@@ -4186,6 +4186,17 @@ making the transitions flashier).
 - **Test clips (2026-12-07):** five light leaks on black from Mixkit (its free licence; testing only, never shipped
   or committed) in `$BEACON_FIXTURES/overlays-test/`. Still needed: an overlay with alpha and an ink or paper reveal.
 
+#### After 16d — SubQ Savant as a third AI provider (the user, 2026-12-07; decided, not started)
+
+The user has used SubQ's Savant (`subq-savant-1.4`, api.subq.ai/v1, OpenAI-compatible, about $0.10 / $0.50 per 1M
+tokens in third-party listings; its Responses API is in preview) and wants it beside OpenAI and Claude. **Decided:
+everywhere OpenAI is** (music suggestions, Remove Retakes' judge, B-roll planning, Film Look Auto Tune, motion
+graphics), on the user's own SubQ key in Settings › AI; **after overlay transitions**, on its own branch. Found in
+its docs (2026-12-07): structured output as OpenAI's; web search is `web_search_preview`; `reasoning.effort` is
+low/high/max (no off, no medium); images only as uploaded `file_id`s (`POST /v1/files`), not data URLs; `tool_choice`
+not documented; no `[DONE]` in streams; a reasoning item first in `output`. Still to read: its Chat Completions,
+rate-limit and pricing pages (blocked to the agent's fetch).
+
 ### Phase 17 — Themes (the user, 2026-12-02; after Phase 16)
 
 A theme is a finished look for a short, applied in one go and swapped later, kept editable on the timeline (what
