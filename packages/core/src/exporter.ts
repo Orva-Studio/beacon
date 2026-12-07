@@ -60,7 +60,7 @@ export class Exporter {
     for (const f of sides) this.checkOutput(p, f.path, { overwrite: opts.overwrite });
     mkdirSync(opts.output.endsWith("/") ? output : dirname(output), { recursive: true });
     // What effects need (a matte) is made first: the export never draws a clip without it.
-    const needed = this.analyses.effectJobs(p, true);
+    const needed = this.analyses.effectJobs(p, true, { from: secondsToTicks(range.from), to: secondsToTicks(range.to) });
     // What it waits for, as the export card says it: the effect that needs it and what it is doing ("Remove Background: finding the person").
     const waitingFor = (key: string) => {
       const fx = [...registry.effects.values()].find((e) => e.needs?.includes(key));
