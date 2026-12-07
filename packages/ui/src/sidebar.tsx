@@ -84,19 +84,15 @@ export const ToolPanel = memo(function ToolPanel({
 function ItemsPanel({ title, items: all, host, short }: { title: string; items: Item[]; host: Host; short?: boolean }) {
   const [selected, setSelected] = useState<string>();
   const cut = all.some((it) => it.command === "edit.addTransition");
-  // Transitions in two tabs, opening on the one for the format; Stylised the user's most used first.
+  // Transitions in tabs, opening on the one for the format; each A–Z.
   const [tab, setTab] = useState<"simple" | "stylised" | "yours">(short ? "stylised" : "simple");
   const yours = useYours();
-  const used = useView((v) => v.usedItems);
   const tabOf = (it: Item) => TRANSITION_RECIPES[it.art as keyof typeof TRANSITION_RECIPES]?.tab ?? "stylised";
-  const rank = (it: Item) => {
-    const i = used?.indexOf(it.item) ?? -1;
-    return i < 0 ? Infinity : i;
-  };
   // The user's overlay videos are Stylised transitions, at the end of that tab; Yours is what agents designed.
   const overlay = (y: YoursEntry) => !!y.recipe.overlay?.library;
   const mine = yours.filter(overlay);
-  const items = !cut ? all : tab === "yours" ? yours.filter((y) => !overlay(y)).map(yoursItem) : all.filter((it) => tabOf(it) === tab).sort((a, b) => (tab === "stylised" ? rank(a) - rank(b) : 0));
+  const az = (a: Item, b: Item) => a.label.localeCompare(b.label);
+  const items = !cut ? all : (tab === "yours" ? yours.filter((y) => !overlay(y)).map(yoursItem) : all.filter((it) => tabOf(it) === tab)).sort(az);
   const saved = (kind: string) => yours.find((y) => y.kind === kind);
   const forget = (kind: string) => {
     const library = saved(kind)?.recipe.overlay?.library;
@@ -122,7 +118,7 @@ function ItemsPanel({ title, items: all, host, short }: { title: string; items: 
       key={it.item}
       art={cut ? undefined : it.art}
       picture={cut ? saved(it.art!) ? <YoursPreview entry={saved(it.art!)!} forget={() => forget(it.art!)} /> : <TransitionPreview kind={it.art!} /> : undefined}
-      title={`${it.title}. ${hint}`}
+      title={cut ? undefined : `${it.title}. ${hint}`}
       data-item={it.item}
       selected={selected === it.item}
       onPointerDown={(e) => pressItem(e, it, (command, args) => use(it, command, args), { click: () => setSelected(it.item) })}
@@ -143,7 +139,7 @@ function ItemsPanel({ title, items: all, host, short }: { title: string; items: 
           value={tab}
           options={[
             { value: "simple", label: "Simple", title: "Quiet transitions for any video" },
-            { value: "stylised", label: "Stylised", title: "Energetic transitions, made for Shorts; your most used first" },
+            { value: "stylised", label: "Stylised", title: "Energetic transitions, made for Shorts" },
             { value: "yours", label: "Yours", title: "Transitions an agent designed for you, kept for every project" },
           ]}
           onChange={setTab}
@@ -166,7 +162,7 @@ function ItemsPanel({ title, items: all, host, short }: { title: string; items: 
             Your overlays
           </div>
           <div className="grid grid-cols-2 gap-2">
-            {mine.map(yoursItem).map(tile)}
+            {mine.map(yoursItem).sort(az).map(tile)}
             <ItemTile
               className="cursor-default"
               picture={<span className="flex aspect-[3/2] w-full items-center justify-center rounded-md border border-dashed border-text-faint/40 text-title text-text-muted">{adding ? "…" : "+"}</span>}

@@ -119,11 +119,6 @@
   --tr-n: 20;
   --tr-mid: 42.11%;
 }
-.tr-glitter-burst {
-  background-image: url("transition-art/glitter-burst.webp");
-  --tr-n: 44;
-  --tr-mid: 30.23%;
-}
 .tr-grid--dots {
   background-image: url("transition-art/grid--dots.webp");
   --tr-n: 38;
@@ -418,11 +413,6 @@
   background-image: url("transition-art/vhs.webp");
   --tr-n: 28;
   --tr-mid: 48.15%;
-}
-.tr-warm-leak {
-  background-image: url("transition-art/warm-leak.webp");
-  --tr-n: 44;
-  --tr-mid: 76.74%;
 }
 .tr-warp--dreamy {
   background-image: url("transition-art/warp--dreamy.webp");

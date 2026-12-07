@@ -4,6 +4,7 @@ import {
   defineAction,
   defineQuery,
   defineFeature,
+  eachRawClip,
   IDENTITY,
   parseColor,
   RgbaSchema,
@@ -494,11 +495,25 @@ const mainOnly = (ctx: ActionContext) => {
  * everything drawn under it, as blur regions do. Zoom, Whip, Flash, Shake, Glitch, Blur and Dip need nothing past
  * either side of the cut: each is an "out" half before it and an "in" half after.
  */
+/** v10: Warm Leak and Glitter Burst were taken out before release; one placed in testing becomes the shader nearest it. */
+function droppedOverlays(doc: unknown): unknown {
+  const nearest: Record<string, string> = { "warm-leak": "light-leak", "glitter-burst": "burst" };
+  eachRawClip(doc, (c) => {
+    const t = c.props?.transition as Record<string, unknown> | undefined;
+    const kind = nearest[String(t?.kind)];
+    if (t && kind) {
+      const { assetId: _a, ...rest } = t;
+      c.props.transition = { ...rest, kind };
+    }
+  });
+  return doc;
+}
+
 export const transitions = defineFeature({
   id: "transitions",
   // 2: more kinds (Crossfade, Slide, Push, Wipe, then the recipes of primitives; 5, the two-picture shaders), the data
   // otherwise the same; an older Beacon must not open what it can't draw. 6: saved recipes' kinds, their recipe carried.
-  version: 9,
+  version: 10,
   migrations: [
     { version: 2, migrate: (doc) => doc },
     { version: 3, migrate: (doc) => doc },
@@ -508,6 +523,7 @@ export const transitions = defineFeature({
     { version: 7, migrate: (doc) => doc },
     { version: 8, migrate: (doc) => doc },
     { version: 9, migrate: (doc) => doc },
+    { version: 10, migrate: droppedOverlays },
   ],
   resources: PACK_RESOURCES,
   preferences: [

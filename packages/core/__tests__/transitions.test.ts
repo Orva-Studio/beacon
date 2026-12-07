@@ -621,13 +621,13 @@ test("reading overlays: light on black is Screen at its brightest, ink spreading
 test("Beacon's own overlays are Stylised transitions: placing one adds its downloaded video to the Media Bin on the transition, dropped on a clip's edge it goes over the whole picture at that cut, and another kind there drops it", async () => {
   const cacheDir = join(dir, "cache-pack");
   const core = new LocalCore({ cacheDir, configDir: join(dir, "config-pack") });
-  expect(BUILTIN["warm-leak"]).toMatchObject({ tab: "stylised", overlay: { pack: "warm-leak", mode: "screen" } });
-  // Where the download lands, a stand-in: its right half white in its middle second.
+  expect(BUILTIN["burnt-film"]).toMatchObject({ tab: "stylised", overlay: { pack: "burnt-film", mode: "screen" } });
+  // Where the download lands, a stand-in: its right half white around its 2.6 s peak.
   const [w, hh] = [320, 180];
   const raw = new Uint8Array(w * hh * 50);
-  for (let f = 22; f < 32; f++) for (let y = 0; y < hh; y++) raw.fill(255, f * w * hh + y * w + w / 2, f * w * hh + (y + 1) * w);
+  for (let f = 21; f < 31; f++) for (let y = 0; y < hh; y++) raw.fill(255, f * w * hh + y * w + w / 2, f * w * hh + (y + 1) * w);
   mkdirSync(join(cacheDir, "overlays"), { recursive: true });
-  const file = join(cacheDir, "overlays", "warm-leak.mp4");
+  const file = join(cacheDir, "overlays", "burnt-film.mp4");
   Bun.spawnSync([tool("ffmpeg"), "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", `${w}x${hh}`, "-r", "10", "-i", "-", "-c:v", "h264_videotoolbox", "-b:v", "4M", "-pix_fmt", "yuv420p", file], { stdin: raw });
 
   const h = await core.create({ path: join(dir, "pack.beproj") });
@@ -640,13 +640,13 @@ test("Beacon's own overlays are Stylised transitions: placing one adds its downl
 
   // Dropped on the red clip's end: over the whole picture at the cut, not on the clip.
   const redClip = all().find((c) => c.assetId === red)!;
-  await core.run(h, "edit.addTransition", { kind: "warm-leak", clip: redClip.id, time: 1.9 });
+  await core.run(h, "edit.addTransition", { kind: "burnt-film", clip: redClip.id, time: 1.9 });
   expect(all().find((c) => c.id === redClip.id)!.effects).toEqual([]);
   const t = all().find((c) => c.type === "transition")!;
   expect(ticksToSeconds(t.start + t.duration / 2)).toBe(2);
   const props = t.props.transition as { kind: string; assetId?: string };
   const asset = core.doc(h).assets[props.assetId!]!;
-  expect(asset).toMatchObject({ path: file, name: "Warm Leak" });
+  expect(asset).toMatchObject({ path: file, name: "Burnt Film" });
 
   const { width, height, fps } = core.doc(h).settings;
   const f = Math.round((2 * fps.num) / fps.den);
@@ -662,3 +662,24 @@ test("Beacon's own overlays are Stylised transitions: placing one adds its downl
   expect(core.doc(h).assets[props.assetId!]).toBeUndefined();
   await core.close(h);
 }, 120_000);
+
+test("a Warm Leak or Glitter Burst placed while they were in testing (data version 9) opens as Light Leak or Burst, without its video", async () => {
+  const core = new LocalCore({ cacheDir: join(dir, "cache-v9") });
+  const path = join(dir, "v9.beproj");
+  let h = await core.create({ path });
+  await core.close(h);
+  const file = join(path, "project.json");
+  const doc = JSON.parse(readFileSync(file, "utf8"));
+  doc.features.transitions = 9;
+  const leak = { strength: 0.5, direction: "left", kind: "warm-leak", color: [1, 1, 1, 1], assetId: "asset-gone" };
+  const glitter = { ...leak, kind: "glitter-burst" };
+  const clip = (id: string, at: number, transition: object) => ({ id, type: "transition", start: secondsToTicks(at), duration: secondsToTicks(1.5), mediaStart: 0, props: { transition }, effects: [], animations: [] });
+  doc.tracks.push({ ...doc.tracks[0], id: "track-tr", name: "Transitions", clips: [clip("clip-leak", 1, leak), clip("clip-glitter", 4, glitter)] });
+  writeFileSync(file, JSON.stringify(doc));
+  h = await core.open(path);
+  const { assetId: _a, ...rest } = leak;
+  const now = (id: string) => core.doc(h).tracks.flatMap((t) => t.clips).find((c) => c.id === id)!.props.transition;
+  expect(now("clip-leak")).toEqual({ ...rest, kind: "light-leak" });
+  expect(now("clip-glitter")).toEqual({ ...rest, kind: "burst" });
+  await core.close(h);
+});
