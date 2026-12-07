@@ -8,6 +8,8 @@ import { errorText, type ProjectWindow, type Current } from "./app";
 
 export interface ProjectsApp {
   core: LocalCore;
+  /** Where new projects go unless New Project is given another folder (~/Movies/Beacon); made when first needed. */
+  projectsDir?: string;
   /** The window menus and keys act on, if any. */
   focused(): ProjectWindow | undefined;
   /** Every editor window. */
@@ -35,11 +37,8 @@ export interface ProjectsApp {
 /** File > Open Recent and the start screen: the last projects opened, newest first, with when (ms since 1970). */
 type Recent = { path: string; opened: number };
 
-/** Where new projects (and copies of Camtasia projects) go, unless New Project was given another folder. */
-const PROJECTS = join(homedir(), "Movies/Beacon");
-
 /** `name`.beproj in `folder`, numbered if taken. */
-function freshProject(name: string, folder = PROJECTS): string {
+function freshProject(name: string, folder: string): string {
   mkdirSync(folder, { recursive: true });
   for (let n = 1; ; n++) {
     const path = join(folder, `${name}${n > 1 ? ` ${n}` : ""}.beproj`);
@@ -55,6 +54,7 @@ const isProject = (path: string) => /\.(cmproj|beproj)\/?$/.test(path);
  */
 export function createProjects(app: ProjectsApp) {
   const { core } = app;
+  const PROJECTS = app.projectsDir ?? join(homedir(), "Movies/Beacon");
   /** Said in the focused window's status line, for what concerns the app rather than one window. */
   const status = (text: string) => app.focused()?.status(text);
 
@@ -265,7 +265,7 @@ export function createProjects(app: ProjectsApp) {
 
   async function openProject(path: string) {
     if (path.endsWith(".cmproj")) {
-      const to = freshProject(basename(path, ".cmproj"));
+      const to = freshProject(basename(path, ".cmproj"), PROJECTS);
       status(`Importing ${basename(path)}…`);
       await core.create({ path: to, cmproj: path });
       await open(to);
@@ -330,7 +330,8 @@ export function createProjects(app: ProjectsApp) {
   }
 
   async function createProject(name: string, canvas?: CanvasValues, standalone = false, folder?: string) {
-    if (folder && !existsSync(folder)) throw new Error(`${folder} doesn't exist`);
+    // Beacon's own folder is made on a Mac that has never had it; one the user chose must still be there.
+    if (folder && folder !== PROJECTS && !existsSync(folder)) throw new Error(`${folder} doesn't exist`);
     const to = freshProject(projectName(name), folder ?? projectsFolder());
     const last = lastNewProject();
     core.writeConfig("new-project.json", { ...last, ...(folder ? { folder } : {}), standalone });
