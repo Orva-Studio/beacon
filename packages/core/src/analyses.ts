@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { jobSignal } from "@beacon/media";
-import { secondsToTicks, walkClips, type AppSettings, type Asset, type JobAnalyzerDef, type ResourceDef } from "@beacon/model";
+import { secondsToTicks, walkClips, type AppSettings, type Asset, type Ticks, type JobAnalyzerDef, type ResourceDef } from "@beacon/model";
 import type { AppEvent, ImportResult, Job, ResourceInfo } from "./api";
 import type { AppConfig } from "./config";
 import { download } from "./download";
@@ -159,11 +159,13 @@ export class Analyses {
    * running: after each edit, when the project is shown, and before an export, which waits for them. `strict`: a job
    * that can't start throws (export) rather than being left for the next edit.
    */
-  effectJobs(p: OpenProject, strict = false): Job[] {
+  /** `range` (timeline ticks): only clips that overlap it, as an export of part of the timeline needs. */
+  effectJobs(p: OpenProject, strict = false, range?: { from: Ticks; to: Ticks }): Job[] {
     const { registry } = this.parts;
     const doc = p.store.doc;
     const wanted = new Map<string, { key: string; asset: Asset }>();
-    for (const { clip } of walkClips(doc.tracks, registry)) {
+    for (const { clip, offset } of walkClips(doc.tracks, registry)) {
+      if (range && (offset + clip.start >= range.to || offset + clip.start + clip.duration <= range.from)) continue;
       const asset = clip.assetId ? doc.assets[clip.assetId] : undefined;
       if (!asset) continue;
       for (const fx of clip.effects) {

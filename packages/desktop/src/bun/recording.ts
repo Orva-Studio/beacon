@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync, existsSync } from "node:fs";
 import type { Pointer } from "bun:ffi";
 import { basename, dirname, join } from "node:path";
 import { BrowserView, BrowserWindow, GlobalShortcut, Tray } from "electrobun/main";
-import { syncKey, windowNumber, type LocalCore, type RecordResult } from "@beacon/core";
+import { silent, syncKey, windowNumber, type LocalCore, type RecordResult } from "@beacon/core";
 import { clock, panelHeight, recordingTitle, type PanelState, type RecorderLive, type RecordSources, type Send, type SettingsPatch } from "@beacon/ui";
 
 /** What recording needs of the app: its core and the window it records for. */
@@ -59,6 +59,8 @@ export function createRecording({ core, message, status, project, window, setSet
    * `run` runs, so the microphone hears the sync check's beeps over the room; then as it was.
    */
   async function loudly<T>(output: string | undefined, run: () => Promise<T>): Promise<T> {
+    // Under tests the Mac's output device, volume and mute are left as they are.
+    if (silent()) return run();
     const before = output ? (await core.recorderDevices()).outputs.find((o) => o.default)?.id : undefined;
     const switched = !!output && output !== before;
     if (switched) await core.recorderSetOutput(output);
@@ -85,7 +87,7 @@ export function createRecording({ core, message, status, project, window, setSet
   /** A test beep at the check's volume, through its speakers. */
   async function testBeep({ output }: { output?: string }) {
     await loudly(output, async () => {
-      await Bun.spawn(["/usr/bin/afplay", beepFile()], { stdout: "ignore", stderr: "ignore" }).exited;
+      if (!silent()) await Bun.spawn(["/usr/bin/afplay", beepFile()], { stdout: "ignore", stderr: "ignore" }).exited;
       await Bun.sleep(200);
     });
   }
@@ -117,7 +119,7 @@ export function createRecording({ core, message, status, project, window, setSet
         await Bun.sleep(800);
         for (let i = 0; i < 6; i++) {
           flash.webview.executeJavascript("flash()");
-          Bun.spawn(["/usr/bin/afplay", beep], { stdout: "ignore", stderr: "ignore" });
+          if (!silent()) Bun.spawn(["/usr/bin/afplay", beep], { stdout: "ignore", stderr: "ignore" });
           await Bun.sleep(1500);
         }
         await Bun.sleep(400);

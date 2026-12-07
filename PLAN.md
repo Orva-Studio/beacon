@@ -4051,6 +4051,89 @@ at frame by frame; preview playback holds its frame rate through a transition; e
   to All for clip transitions (every clip edge at a shared cut?).
 
 
+**16b decided (the user, 2026-12-02, after v0.24.0).** Crossfade, Slide, Push and Wipe first, GL Transitions later:
+- **Centred on the cut, from media past it**: the clip before plays on past its out point and the one after starts
+  before its in point (after Remove Silences, the pause that was cut); where the file runs out its edge frame is
+  held. Nothing on the timeline moves.
+- **Both ways, like the seven**: dragged onto a clip, between it and the clip across its cut on that track;
+  double-clicked or Apply to All, the whole picture before the cut into the whole picture after it.
+- **Audio stays a hard cut**: only the picture blends.
+- **Apply to All for clip transitions**: the same pair on every other cut between two clips on that track, one
+  undo step.
+- Built without a two-input pass: the other side is evaluated at the same time (`evalClip` past a clip's edge) and
+  drawn over with opacity, an offset or a crop; the two-input pass comes with GL Transitions.
+
+**16c decided (the user, 2026-12-03): transitions as recipes of primitives, for agents too.** From two DaVinci
+Resolve template previews the user recorded (Uppbeat: "Speed Ramp Transitions", "Glitch Transition Blue"):
+- **The references.** Speed ramp: the clip slows, then speeds up many times over its last 2–3 frames with motion
+  blur along its movement, hard cut at top speed, the next clip starts at that speed and slows over ~0.3–0.6 s.
+  Glitch: 0.4–0.8 s peaking at the cut; RGB split (red/cyan), sideways-shifted strips, blocks that grow to the
+  cut and shrink after, wavy rows with a colour shift, noise and scanlines; it changes in steps (~12–15 a second),
+  not smoothly. Resolve builds these as Fusion compositions saved as macros (`.setting`, packs often `.drfx`),
+  their animation tied to the transition's progress: Beacon can't import those (it doesn't run Fusion).
+- **A transition is a recipe**: data (JSON) listing primitives, each with a curve over the transition's progress
+  (into the cut, peak, out), a seed and a step rate. The kinds there are now become built-in recipes and must look
+  exactly as they do. Saved recipes are per user, used from any project.
+- **As many primitives as possible, shaders included** (the user): time (speed curve, freeze, reverse; frame
+  blending for the blur), move (scale, position, rotation, shake), blur (directional, radial, gaussian), glitch (RGB
+  split, strips, blocks/pixelate, row waves, noise, scanlines, colour shift/posterize), light (flash, exposure,
+  procedural light leak), combine (cut, crossfade, wipe, masks, slide/push), and two-input shaders ported from
+  GL Transitions (MIT, ~80) to WGSL, which brings the two-input pass 16b put off.
+- **Agents get the primitives, not raw shader code**: `transition_define` saves a recipe, `frames_sheet` judges it,
+  `edit.addTransition` places it. Raw WGSL from agents isn't offered (a bad shader stalls the GPU or breaks export).
+- **Tabs in the Transitions panel: Simple, Stylised, Yours** (the user). Simple: Crossfade, Dip, Slide, Push, Wipe,
+  Blur. Stylised: Zoom, Whip, Flash, Shake, Glitch, Speed Ramp and the glitch styles. Yours: saved recipes. All
+  work in Shorts and long videos; the panel opens on Stylised in a Short, Simple otherwise.
+- **Overlay-video transitions (light leaks, film burns as video files) only if an agent needs them** (the user):
+  parked until a look can't be drawn by primitives.
+- **Most used first, counted on the Mac** (the user, 2026-12-03): Stylised sorted by the user's own use, counted
+  locally, nothing sent. Anonymous counts (a weekly batch of which kinds were added, no ids or project details,
+  to Better Stack, behind a "Share anonymous usage" setting beside error reports) come once there are enough
+  testers to mean something; first used to choose what to build, then perhaps to rank by everyone's use.
+- **A saved recipe used in a project is copied into it** (the user, 2026-12-03): the project renders the same on
+  another Mac, after an update, or with the saved one changed or deleted.
+- **Agents build and change recipes; the app gives a recipe transition the usual length, strength and direction
+  controls** (the user, 2026-12-03). A visual recipe editor later, if wanted.
+- Order (the user, 2026-12-03: 16c starts before v0.25.0 is cut): then the recipe format, primitives and built-ins remade (identical
+  frames), the tabs; then Speed Ramp and glitch styles; then the MCP recipe tools and Yours; GL Transitions ports
+  alongside. The user can record more Uppbeat previews as references (uppbeat.io/motion-graphics/category/transitions).
+
+- **16c progress (2026-12-03, `feat/transition-recipes`)**: recipes and the first primitives are in; the eleven kinds
+  draw identical frames as built-in recipes; Blocks, VHS, RGB Split and Light Leak added; Simple / Stylised tabs with
+  Stylised sorted by the user's own use; transitions data version 2; Speed Ramp (a recipe's `time`: each side on its
+  own clock, frame blending). From the user's second batch of Uppbeat references (film leaks and burns, projector
+  flow, analogue light leaks, RGB liquid, vertical liquid, glitter ink, whip pan, ripped paper; on their Desktop):
+  two more ways for the sides to meet (`reveal`: the incoming shot under the outgoing one, which `on: "leaving"`
+  passes cut away; `flicker`), masks (holes, blob, spikes, light wipe) and generators (liquid bands, matte shapes,
+  flare), and Ripped Paper, Ink, Burst, Light Sweep, RGB Liquid, Splat, Film Burn, Flicker and Whip Pan; Light Leak
+  stronger (an exposure bloom, strips); data version 3. Not attempted: the references' 3D film strips and frames
+  sliding past (projector flow, film leaks), the glitter in the ink ones, real paper texture (they're filmed or
+  rendered overlays; the two-input pass and an overlay import would get closer). Next: the two-input pass and GL
+  Transitions ports, then the MCP recipe tools and Yours.
+- **16c, GL Transitions (2026-12-04, decided with the user)**: a hand-picked first batch, not all 467: 22 ports in 11
+  families with styles (Cube, Page Curl, Doorway, Iris in Simple; Ripple, Swirl, Warp, Pixelize, Cross Zoom, Grid, TV
+  Off in Stylised), credited in About and THIRD_PARTY_NOTICES. The renderer's two-input pass is `PassUse.with`: a
+  layer drawn into the pass's texture and read as `other`. A recipe's `combine: "shader"` names a port (`shader: {id,
+  params}`), so agents can build on them with the primitives; agents still never write WGSL. Built the same day.
+  Next: `transition_define` and Yours (an agent's recipe saved straight into Yours, its preview rendered on save; not
+  staged in the AI panel). More ports later if wanted. Saving to Yours is the agent's only (the user, 2026-12-04): no
+  Save to Yours button in a transition's tab. Built 2026-12-04: transition_define (+ parts, recipe, yours,
+  remove), the Yours tab, a recipe copied into each transition using it; previews are 15 fps palette PNG strips kept in
+  the preference (at most 60 saved).
+- **16c decided, the user's test (2026-12-03)**: the tile previews (CSS imitations) "don't look very appealing", and
+  the references each hold 10–15 variants where Beacon's settings change little. Decided: (1) previews are **real
+  renders**: Beacon's own renderer draws each transition between two sample shots into a small looping sprite stored
+  with the app (`scripts/transition-previews.ts`), played on hover, so a new transition gets one for free; (2)
+  variants are **styles**: one tile per family, a Style menu in its settings (a style is a partial recipe over the
+  family's), each style previewed; (3) each family has **its own controls** (a recipe's `knobs`: Ink's start point,
+  wobble and softness; Ripped Paper's hole size; Light Leak's size and drift; Glitch's block size and speed…), the
+  same for agents. Transitions data version 4 (`style`, `knobs`). Also found by the user's test: whole-picture
+  transitions missed a side when tracks cut a frame or two apart (fixed, each track meets at its own cut). Built the
+  same day: 45 styles over eight families, knobs on thirteen, previews rendered (2.3 MB of strips beside the view's
+  styles.css, loaded as tiles show). Fixed the next session: a transition shown when scrubbing but not playing was two frames long, as the kind
+  list re-fitted it between a graphic's cut and the camera's a frame later; near cuts are now one cut and a kind change
+  keeps the length.
+
 ### Phase 17 — Themes (the user, 2026-12-02; after Phase 16)
 
 A theme is a finished look for a short, applied in one go and swapped later, kept editable on the timeline (what
@@ -4099,6 +4182,52 @@ OrionEdits can't do: it hands back an MP4). Its parts, most built already:
 ---
 
 ## 16. Backlog (ideas parked, not scheduled)
+
+### Animating effects' settings (the user, 2026-12-04; next, in a new session)
+
+Animating Monitor's Blur (or any effect's slider: Film Look, Blur region…) does nothing today: animations only reach a
+clip's prop groups' `animatable` fields (`resolveProps`), effects get their saved `params` as they are
+(`effectHook` in `packages/model/src/evaluate.ts`), and Animate turns `clip.set` edits inside a block into its `to`
+but not `effect.set`, so the new value covers the whole clip. The only workaround is splitting the clip (a jump, no
+ramp).
+
+- **Targets:** an animation can name a clip's effect and one of its params, e.g. `effect.<effect id>.<param>`; the
+  registry's validation accepts number and colour params of an effect on that clip (choices like Monitor's Shot or Room
+  don't ramp).
+- **Evaluation:** effects get each animated param at the frame's media time (`animatedValue`), as props do; audio
+  effects' params the same where they are numbers.
+- **Animate:** a slider dragged in an effect's section while the playhead is inside a block sets the block's `to`,
+  as canvas and property edits do; the effect section shows which of its settings animate.
+- **Agents:** `animation_add` takes the same targets (its description says how), so Claude can animate them.
+- **Tests:** a core test that Monitor's Blur ramps between two frames (and holds after the block); a UI flow for the
+  slider in Animate; undo exactness of the new targets.
+
+Also open from 2026-12-04, waiting on the user's answer: learned shortcuts (removals at launch get no toast; a
+shortcut removed for going unused is offered again at once: `offers` in `packages/core/src/learned.ts` never reads
+`removed`; or ask before removing instead), and right-click menus right-aligning every shortcut (`item()` in
+`packages/desktop/src/bun/menus.ts` writes non-⌘/⌃ keys after the name, which only the menu bar needs).
+
+### Smart zoom from the cursor (the user, 2026-12-03; candidate)
+
+Like Screen Studio's auto zoom: while the user moves about the screen explaining something, Beacon zooms in on the
+part they're working in, follows it, and zooms back out when they move on; every zoom can then be adjusted. The parts
+are already here: the cursor log (positions, clicks; `docs/formats/trec.md`, the same in `.brec`), the zoom feature
+(`zoom_to`), and the `zoom-pass` workflow agents follow by hand today. What's missing is the primitive: one command
+(`zoom.auto`) that reads the cursor over a range and places ordinary zoom clips, opened as a review like Remove
+Silences, with how close, how long a zoom holds and how calm the following is as its settings. Agents call it instead
+of working the zooms out themselves; the result is plain zooms the user can move, trim or delete. Also
+*Recording metadata features* below (clicks, focused window).
+
+### Camera and screen layouts (the user, 2026-12-03; candidate)
+
+A take with camera and screen gets layouts to pick from in one click, per section or for the whole video: the face
+in a circle bottom left or bottom right, the person a third and the screen two thirds side by side, the camera full
+with the screen small, the screen full with no camera. A layout is data (the camera's and screen's frames, the
+camera's shape, its border and shadow), applied as ordinary transform, crop and round-corner settings so everything
+stays editable, with a short move when the layout changes mid-video. Agents get the same layouts by name. Shorts
+(9:16) get their own set: the person on top, the screen below. Others do it: Screen Studio, Loom, and Screendrop
+(github.com/fayazara/screendrop: camera layouts, background removal and an MCP server for agents, so it competes
+with Beacon directly).
 
 ### Agents' feedback on Beacon's tools (the user, 2026-12-02; candidate, about a day)
 

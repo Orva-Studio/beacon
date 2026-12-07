@@ -34,10 +34,10 @@ export class FrameRenderer {
     return this.#renderer(project).frame(JSON.stringify(this.#scene(project, t, data)), width);
   }
 
-  /** PNG grid of the canvas at each time, `columns` wide. */
-  sheet(project: Project, times: Ticks[], data: <T>(assetId: string, key: string) => T | undefined, columns: number, width: number): Uint8Array {
+  /** PNG grid of the canvas at each time, `columns` wide, `gap` pixels between frames. */
+  sheet(project: Project, times: Ticks[], data: <T>(assetId: string, key: string) => T | undefined, columns: number, width: number, gap = 4): Uint8Array {
     const scenes = times.map((t) => this.#scene(project, t, data));
-    return this.#renderer(project).sheet(JSON.stringify(scenes), columns, width, 4);
+    return this.#renderer(project).sheet(JSON.stringify(scenes), columns, width, gap);
   }
 
   close() {

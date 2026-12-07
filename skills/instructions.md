@@ -28,6 +28,9 @@ share its undo history with the user.
   gaps, all ranges in one call; `transcript_cut` removes words by index
   (re-read `transcript_get` after any edit: indices change).
 - Linked clips (a recording's camera and audio) move, cut and trim together.
+- Leave the rows tidy: after a big edit (B-roll, captions, many clips added
+  or moved), `track_tidy` packs rows never busy together and drops empty
+  ones, nothing changing on screen.
 - Comments (in `project_describe`) are the user's notes on what to change:
   do one, then `comment_remove` it.
 - Selection-based editor keys (`edit_*` in the app) aren't tools: call the

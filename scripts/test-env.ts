@@ -4,4 +4,8 @@ import { join } from "node:path";
 
 // Never the user's preferences, settings or keys (~/Library/Application Support/Beacon): a test that reads them
 // would depend on this Mac, and one that snapshots would write into the user's chosen folder.
+// Tests make no sound (BEACON_SILENT): headless Chrome muted, Beacon's output playing silence on the real device (its
+// timing still measured), no beeps, and the Mac's volume and output device left alone. Set here too, so a bare
+// `bun test <file>` is as quiet as the package scripts.
+process.env.BEACON_SILENT = "1";
 process.env.BEACON_CONFIG_DIR ??= mkdtempSync(join(tmpdir(), "beacon-test-config-"));

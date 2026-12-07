@@ -15,6 +15,7 @@ import {
 import { z } from "zod";
 import { asAuthor, CONTROL_SOCKET, RemoteCore, formatIssues, fpsRational, jsonSchemaOf, KeysSchema, SETTINGS_TABS, SettingsPatchSchema, UI_DIALOGS, VideoEncodingSchema, type CommandInfo, type CommandResult, type Image, type BeaconCore, type ProjectHandle } from "@beacon/core";
 import { DOCS, INSTRUCTIONS, WORKFLOWS, type Workflow } from "./docs";
+import { RecipeSchema, YOURS_PREF, yoursOf } from "@beacon/features";
 
 type Content = CallToolResult["content"];
 
@@ -61,7 +62,7 @@ function commandReply(r: CommandResult): string {
 /** Loaded with the server instead of found through tool search: what nearly every task starts with. */
 const CORE_TOOLS = new Set([
   "project_open", "project_describe", "timeline_clips", "transcript_get", "transaction", "script", "status",
-  "frame_at", "frames_sheet", "timeline_rippleDelete", "transcript_cut", "asset_place", "memory_list",
+  "frame_at", "frames_sheet", "timeline_rippleDelete", "transcript_cut", "asset_place", "memory_list", "track_tidy",
 ]);
 
 /**
@@ -105,6 +106,7 @@ const DOING: Record<string, string> = {
   transaction: "Editing",
   script: "Editing",
   export_start: "Starting an export",
+  transition_define: "Designing a transition",
 };
 function doing(name: string, description: string): string {
   if (DOING[name]) return DOING[name];
@@ -459,13 +461,32 @@ export function createServer(local: BeaconCore, version: string, opts: ServerOpt
     description:
       "App-wide choices, kept across projects: the transcriber (Whisper on this Mac, needing its speech model; Apple's on-device transcriber, no download; or Whisper through OpenAI's API, which uploads the audio and needs the user's API key). Each option says what it means and whether a key it needs is set. Ones with a `range` and no options are numbers: Remove Silences' and Remove Retakes' settings as the user last left them, which their reviews open with",
     schema: z.strictObject({}),
-    run: async () => core.preferences(),
+    // Saved transitions' previews are pictures for the panel: an agent gets their kinds and recipes.
+    run: async () =>
+      (await core.preferences()).map((p) => (p.id === YOURS_PREF ? { ...p, value: JSON.stringify(yoursOf(p.value).map(({ preview: _p, frames: _f, still: _s, ...y }) => y)) } : p)),
   });
   add("preference_set", {
     description:
       "Change an app-wide choice, e.g. id \"transcriber\", value \"apple\". Transcripts are kept per transcriber: media without one by the new choice is transcribed again (job_status), or waits for Whisper's model as an import does. An option needing an API key is refused until the user adds it in Settings. Choosing OpenAI uploads the user's audio to OpenAI and costs them: only when they ask. A number in its `range` for one that has one, only when the user asks (a review's own settings go to silences_review / retakes_review)",
     schema: z.strictObject({ id: z.string(), value: z.string() }),
     run: async ({ id, value }) => (await core.setPreference(id, value), core.preferences()),
+  });
+  add("transition_define", {
+    description:
+      "Save a transition of your own design for every project, into the Transitions panel's Yours tab, where the user places it like any other (edit_addTransition places it by its kind). A recipe: how the shot going out meets the one coming in (`combine`: cut, crossfade, slide, push, wipe, reveal, flicker, or shader with `shader` {id, params}, one of the two-picture shaders), then up to 8 `passes` of primitive shaders over the result, each shaped over the transition by an `envelope`; `controls` are the usual sliders it answers to (strength, direction, colour); `knobs` add sliders of its own; `styles` are variants. transition_parts lists the combines, primitives and shaders with their params; transition_recipe gives any built-in's recipe to start from. Saving one with the same name (or `kind`) replaces it. Its preview is rendered between two sample shots and returned: look at it, and save again until it looks right",
+    schema: z.strictObject({
+      recipe: RecipeSchema,
+      kind: z.string().regex(/^yours-[a-z0-9][a-z0-9-]{0,40}$/).optional().describe("The kind to save it as (default yours- and its name's slug); an existing one's to replace it"),
+    }),
+    async run({ recipe, kind }) {
+      const r = await core.defineTransition(recipe, kind ? { kind } : {});
+      return image(r.preview, `${r.replaced ? "replaced" : "saved"} ${r.kind} in Yours: its preview, frame by frame from the shot before to the one after`);
+    },
+  });
+  add("transition_remove", {
+    description: "Delete a saved transition from Yours (only when the user asks); transitions already placed in projects keep their copy",
+    schema: z.strictObject({ kind: z.string() }),
+    run: async ({ kind }) => text((await core.removeTransition(kind)) ? `removed ${kind}` : `no saved transition ${kind}`),
   });
   add("settings_get", {
     description:

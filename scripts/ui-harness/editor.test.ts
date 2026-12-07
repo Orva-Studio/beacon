@@ -2326,6 +2326,12 @@ test.skipIf(skip)("the command palette opens on ⌘K and adds what the panels do
   expect(all.some((e) => e.startsWith("app.") || e.includes("playhead"))).toBe(false);
   await page.screenshot(join(dir, "palette.png"));
 
+  // A transition shows its rendered preview (the user found its picture empty), loaded like the panel's tiles.
+  await type("ink");
+  await page.until("document.querySelector('[data-entry]')?.dataset.entry === 'transition:ink'");
+  await page.until("getComputedStyle(document.querySelector('[data-entry=\"transition:ink\"] .tr-sprite')).backgroundImage.includes('transition-art/ink.webp')");
+  await page.screenshot(join(dir, "palette-transition.png"));
+
   // An annotation goes in at the playhead.
   await type("rectangle");
   await page.until("document.querySelector('[data-entry]')?.dataset.entry === 'annotation:rectangle'");
@@ -6735,6 +6741,36 @@ test.skipIf(skip)("Sections: a band under the ruler; a plain drag on its empty t
   await run("timeline.snapping", { on: true });
 }, 30_000);
 
+// Where two sections touch, a press just right of the join took the left one's end (the user, 2026-12-04): the one
+// the pointer is over owns the join's side it is on.
+test.skipIf(skip)("where two sections touch, the start of the one on the right drags from just right of the join, the end of the one on the left from just left of it", async () => {
+  const steps = (await ui.core.history(ui.handle)).undo.length;
+  await run("timeline.snapping", { on: false });
+  const box = await timelineBox();
+  const s = await session();
+  const header = headerWidth(ui.core.doc(ui.handle).tracks);
+  const xAt = (t: number) => box.x + header + ((t - s.timeline.start) / (s.timeline.end - s.timeline.start)) * (box.w - header);
+  const y = box.y + RULER + BAND / 2;
+  const span = s.timeline.end - s.timeline.start;
+  const t = (f: number) => Math.round((s.timeline.start + span * f) * 30) / 30;
+  const join = t(0.4);
+  await run("section.add", { start: t(0.1), end: join, name: "Intro" });
+  await run("section.add", { start: join, end: t(0.7), name: "Explanation" });
+  await Bun.sleep(300);
+  const [intro, expl] = ui.core.doc(ui.handle).sections;
+  // The right one's start, pressed 3 points right of the join, made shorter.
+  await page.drag([xAt(join) + 3, y], [xAt(join + span * 0.1), y]);
+  await arrived(() => ui.core.doc(ui.handle).sections[1]!.start !== expl!.start);
+  expect(ui.core.doc(ui.handle).sections[0]).toMatchObject({ id: intro!.id, start: intro!.start, end: intro!.end });
+  expect(ticksToSeconds(ui.core.doc(ui.handle).sections[1]!.start)).toBeGreaterThan(join + span * 0.05);
+  // The left one's end, pressed 3 points left of where it ends, made shorter.
+  await page.drag([xAt(join) - 3, y], [xAt(join - span * 0.1), y]);
+  await arrived(() => ui.core.doc(ui.handle).sections[0]!.end !== intro!.end);
+  expect(ticksToSeconds(ui.core.doc(ui.handle).sections[0]!.end)).toBeLessThan(join - span * 0.05);
+  for (let n = (await ui.core.history(ui.handle)).undo.length - steps; n > 0; n--) await ui.core.undo(ui.handle);
+  await run("timeline.snapping", { on: true });
+}, 30_000);
+
 test.skipIf(skip)("a section's colour is chosen from its right-click menu's Colour (or by an agent), its bar drawn in it; Automatic goes back to its name's", async () => {
   const steps = (await ui.core.history(ui.handle)).undo.length;
   try {
@@ -6821,6 +6857,35 @@ test.skipIf(skip)("Comment on Clip (the clip menu) writes a comment over the cli
     while ((await ui.core.history(ui.handle)).undo.length > steps) await ui.core.undo(ui.handle);
   }
 });
+
+test.skipIf(skip)("a comment at a moment becomes one over a stretch from its right-click menu (comment.span), whose end then drags on the Comments lane; the same turns it back into a moment", async () => {
+  const steps = (await ui.core.history(ui.handle)).undo.length;
+  await run("timeline.snapping", { on: false });
+  try {
+    const box = await timelineBox();
+    const s = await session();
+    const header = headerWidth(ui.core.doc(ui.handle).tracks);
+    const span = s.timeline.end - s.timeline.start;
+    const xAt = (time: number) => box.x + header + ((time - s.timeline.start) / span) * (box.w - header);
+    const y = box.y + COMMENTS_TOP + LANE / 2;
+    const comment = () => ui.core.doc(ui.handle).comments[0]!;
+    const start = Math.round((s.timeline.start + span * 0.2) * 30) / 30;
+    await run("comment.add", { start, text: "Tighten this" });
+    await run("comment.span", { comment: comment().id });
+    expect(ticksToSeconds(comment().end!) - start).toBeCloseTo(Math.min(3, span * 0.8), 1);
+    expect((await ui.core.history(ui.handle)).undo.at(-1)).toBe("Make Comment a Stretch");
+    await Bun.sleep(300);
+    const end = ticksToSeconds(comment().end!);
+    await page.drag([xAt(end) - 2, y], [xAt(end + span * 0.1), y]);
+    await arrived(() => ticksToSeconds(comment().end!) > end + span * 0.05);
+    expect(ticksToSeconds(comment().start)).toBeCloseTo(start, 2);
+    await run("comment.span", { comment: comment().id });
+    expect(comment().end).toBeUndefined();
+  } finally {
+    for (let n = (await ui.core.history(ui.handle)).undo.length - steps; n > 0; n--) await ui.core.undo(ui.handle);
+    await run("timeline.snapping", { on: true });
+  }
+}, 30_000);
 
 test.skipIf(skip)("Comments: a lane under the Sections band; a plain press scrubs, a double-click-drag writes one over a stretch, ⌥-drag one over others, ⇧M one at the playhead (typed first, ⇧Enter a new line); they overlap each other and sections; hovered, its text shows; a click picks it and takes the playhead there, a double-click edits, a drag moves it, right-click offers its menu, ⌫ deletes it", async () => {
   const steps = (await ui.core.history(ui.handle)).undo.length;
@@ -7061,14 +7126,51 @@ test.skipIf(skip)("the project shown again (the reply to init) keeps the picture
   expect(await page.evaluate<boolean>(shown)).toBe(true);
 });
 
-test.skipIf(skip)("Transitions: a panel of tiles previewed on hover; double-clicking one puts it on the nearest cut (every track cut there) on a Transitions track, with its own tab; changing the kind keeps the clip; Apply to All covers the other cut where every track cuts", async () => {
+test.skipIf(skip)("Yours: a transition an agent saved shows in the Transitions panel's Yours tab with its rendered preview, is placed by a double-click with its recipe copied in, is in the Kind menu, and its × deletes it from Yours (the placed one keeps its copy)", async () => {
+  const steps = (await ui.core.history(ui.handle)).undo.length;
+  await ui.core.setPreference("transitionRecipes", "[]");
+  await run("clip.split", { at: 2 });
+  await run("playhead.set", { time: 2.1 });
+  await run("panel.show", { tool: "transitions" });
+  await page.until(`!!document.querySelector('[data-transition-tabs]')`);
+  await page.click(...(await centre("[data-transition-tabs] button:nth-child(3)")));
+  await page.until("!!document.querySelector('[data-yours-empty]')");
+  const recipe = { name: "Centre Iris", title: "A hard circle opens on the next shot", tab: "simple" as const, seconds: 0.5, combine: "shader" as const, shader: { id: "circle-open" as const, params: [0.01] }, passes: [], controls: [] };
+  const { kind } = await ui.core.defineTransition(recipe);
+  await page.until(`!!document.querySelector('[data-transition-preview="${kind}"]')`);
+  expect(await page.evaluate<boolean>(`getComputedStyle(document.querySelector('[data-transition-preview="${kind}"]')).backgroundImage.startsWith('url("data:image/png')`)).toBe(true);
+  expect(await page.evaluate<boolean>("!!document.querySelector('[data-yours-empty]')")).toBe(false);
+  await page.screenshot(join(dir, "transitions-yours.png"));
+  await page.dblclick(...(await centre(`[data-item="transition:${kind}"]`)));
+  await arrived(() => clips().some((c) => c.type === "transition"));
+  const t = clips().find((c) => c.type === "transition")!;
+  expect(t.props.transition).toMatchObject({ kind, recipe });
+  await page.until("!!document.querySelector('[data-transition-kind]')");
+  expect(await page.evaluate<string>("document.querySelector('[data-transition-kind]').value")).toBe(kind);
+  // Deleted from Yours: gone from the tab, while the placed one keeps its copy and its name in the menu.
+  await page.hover(...(await centre(`[data-item="transition:${kind}"]`)));
+  await page.click(...(await centre(`[data-yours-delete="${kind}"]`)));
+  await page.until("!!document.querySelector('[data-yours-empty]')");
+  expect(JSON.parse((await ui.core.preferences()).find((p) => p.id === "transitionRecipes")!.value)).toEqual([]);
+  expect(clips().find((c) => c.id === t.id)!.props.transition).toMatchObject({ kind, recipe });
+  expect(await page.evaluate<string>(`[...document.querySelectorAll('[data-transition-kind] option')].find((o) => o.value === "${kind}")?.textContent ?? ""`)).toBe("Centre Iris");
+  for (let n = (await ui.core.history(ui.handle)).undo.length - steps; n > 0; n--) await ui.core.undo(ui.handle);
+  await page.click(...(await centre("[data-transition-tabs] button:first-child")));
+}, 60_000);
+
+test.skipIf(skip)("Transitions: a panel of tiles previewed on hover, in Simple and Stylised tabs (Simple first in a landscape video, Stylised most used first); double-clicking one puts it on the nearest cut (every track cut there) on a Transitions track, with its own tab; changing the kind keeps the clip; Apply to All covers the other cut where every track cuts", async () => {
   const steps = (await ui.core.history(ui.handle)).undo.length;
   await run("clip.split", { at: 2 });
   await run("clip.split", { at: 4 });
   await run("playhead.set", { time: 2.2 });
   await run("panel.show", { tool: "transitions" });
   await page.until(`!!document.querySelector('[data-item="transition:dip"]')`);
-  expect(await page.evaluate<string[]>("[...document.querySelectorAll('[data-transition-preview]')].map((e) => e.dataset.transitionPreview)")).toEqual(["zoom", "whip", "flash", "shake", "glitch", "blur", "dip"]);
+  const tiles = () => page.evaluate<string[]>("[...document.querySelectorAll('[data-transition-preview]')].map((e) => e.dataset.transitionPreview)");
+  expect(await tiles()).toEqual(["blur", "dip", "crossfade", "slide", "push", "wipe", "cube", "page-curl", "doorway", "iris"]);
+  const stylised = async () => {
+    await page.click(...(await centre('[data-transition-tabs] button:nth-child(2)')));
+    await page.until(`!!document.querySelector('[data-item="transition:zoom"]')`);
+  };
   expect(await page.evaluate<boolean>(`document.body.innerText.includes(${JSON.stringify("Drag onto a clip's edge, or double-click for the whole picture at the nearest cut")})`)).toBe(true);
   await page.dblclick(...(await centre('[data-item="transition:dip"]')));
   const transitions = () => clips().filter((c) => c.type === "transition");
@@ -7083,7 +7185,41 @@ test.skipIf(skip)("Transitions: a panel of tiles previewed on hover; double-clic
   await page.evaluate(`(() => { const s = document.querySelector('[data-transition-kind]'); s.value = 'flash'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await arrived(() => (transitions()[0]?.props.transition as { kind: string }).kind === "flash");
   expect(transitions().map((c) => c.id)).toEqual([t.id]);
+  expect(transitions()[0]).toMatchObject({ start: t.start, duration: t.duration });
   expect((transitions()[0]!.props.transition as { color: number[] }).color).toEqual([1, 1, 1, 1]);
+
+  // Ink, then one of its styles from the Style list (each option its own rendered preview), then its own control.
+  await page.evaluate(`(() => { const s = document.querySelector('[data-transition-kind]'); s.value = 'ink'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await arrived(() => (transitions()[0]?.props.transition as { kind: string }).kind === "ink");
+  await page.until("!!document.querySelector('[data-transition-style]') && !!document.querySelector('[data-transition-knob=\"wobble\"]')");
+  await page.click(...(await centre("[data-transition-style]")));
+  await page.until(`!!document.querySelector('[data-option="splash"] .tr-ink--splash')`);
+  await page.click(...(await centre('[data-option="splash"]')));
+  await arrived(() => (transitions()[0]?.props.transition as { style?: string }).style === "splash");
+  // Chosen, the list closes (it sat in a <label>, which clicked its button again and reopened it).
+  await page.until("!document.querySelector('[data-transition-tab] [data-option]')");
+  // Drips have no blob: Ink's blob controls go.
+  await page.click(...(await centre("[data-transition-style]")));
+  await page.until(`!!document.querySelector('[data-option="drips"]')`);
+  await page.click(...(await centre('[data-option="drips"]')));
+  await arrived(() => (transitions()[0]?.props.transition as { style?: string }).style === "drips");
+  await page.until("!document.querySelector('[data-transition-knob=\"wobble\"]')");
+  await run("panel.show", { tool: "transitions" });
+  await stylised();
+  await page.click(...(await centre('[data-transition-tabs] button:first-child')));
+  await page.evaluate(`(() => { const s = document.querySelector('[data-transition-kind]'); s.value = 'flash'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await arrived(() => (transitions()[0]?.props.transition as { kind: string }).kind === "flash");
+  expect((transitions()[0]!.props.transition as { style?: string }).style).toBeUndefined();
+
+  // A style can bring its own controls: Cube turned from outside has none, from inside a direction and a colour.
+  await page.evaluate(`(() => { const s = document.querySelector('[data-transition-kind]'); s.value = 'cube'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await arrived(() => (transitions()[0]?.props.transition as { kind: string }).kind === "cube");
+  await page.until("!!document.querySelector('[data-transition-style]')");
+  expect(await page.evaluate<boolean>("!!document.querySelector('[data-transition-direction]')")).toBe(false);
+  await run("clip.set", { clip: t.id, props: { transition: { style: "inside" } } });
+  await page.until("!!document.querySelector('[data-transition-direction]')");
+  await page.evaluate(`(() => { const s = document.querySelector('[data-transition-kind]'); s.value = 'flash'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await arrived(() => (transitions()[0]?.props.transition as { kind: string }).kind === "flash");
 
   // Apply to All: the cut at 4 s gets it too (and any other where every track cuts), as one undo step.
   await page.click(...(await centre("[data-transition-all]")));
@@ -7100,6 +7236,11 @@ test.skipIf(skip)("Transitions: a panel of tiles previewed on hover; double-clic
   const piece = clips().find((c) => c.assetId === screen.assetId && ticksToSeconds(c.start) === 4)!;
   let { box, xAt, y, h } = await timelinePlaces(piece.id);
   const row = await timelinePlaces(transitions()[0]!.id);
+  // Stylised, most used first: Whip, used through ⌘K's count, leads; the rest keep their order.
+  await ui.core.itemUsed("transition:whip");
+  await stylised();
+  await page.until(`document.querySelector('[data-transition-preview]')?.dataset.transitionPreview === "whip"`);
+  expect(await tiles()).toEqual(["whip", "zoom", "flash", "shake", "glitch", "glitch-blocks", "vhs", "rgb-split", "ripped-paper", "ink", "burst", "light-sweep", "liquid", "splat", "film-burn", "flicker", "whip-pan", "speed-ramp", "light-leak", "ripple", "swirl", "warp", "pixelize", "cross-zoom", "grid", "tv-off"]);
   await page.drag(await centre('[data-item="transition:zoom"]'), [box.x + xAt(4.4), box.y + row.y + row.h / 2], undefined, 20);
   await arrived(() => transitions().length === 2);
   const zoom = transitions().find((c) => (c.props.transition as { kind: string }).kind === "zoom")!;
@@ -7132,6 +7273,25 @@ test.skipIf(skip)("Transitions: a panel of tiles previewed on hover; double-clic
   await arrived(() => Number(clip(piece.id).effects.find((e) => e.id === fx.id)!.params.duration) > 0.5);
   expect(Number(clip(piece.id).effects.find((e) => e.id === fx.id)!.params.duration)).toBeCloseTo(0.65, 1);
   expect(Number(clip(before.id).effects.find((e) => e.id === out.id)!.params.duration)).toBeCloseTo(0.65, 1);
+
+  // A saved transition chosen in the edge's Kind menu (a plain menu: its options have no pictures) brings its recipe.
+  const saved = { name: "Edge Iris", title: "A hard circle opens on the next shot", tab: "simple" as const, seconds: 0.5, combine: "shader" as const, shader: { id: "circle-open" as const, params: [0.01] }, passes: [], controls: [] };
+  const { kind: yoursKind } = await ui.core.defineTransition(saved);
+  await page.until(`!!document.querySelector('[data-effect-param="kind"] option[value="${yoursKind}"]')`);
+  await page.evaluate(`(() => { const s = document.querySelector('[data-effect-param="kind"]'); s.value = ${JSON.stringify(yoursKind)}; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  await arrived(() => clip(piece.id).effects.find((e) => e.id === fx.id)!.params.kind === yoursKind);
+  expect(clip(piece.id).effects.find((e) => e.id === fx.id)!.params.recipe).toEqual(saved);
+  await ui.core.removeTransition(yoursKind);
+
+  // A Crossfade from the fx section's kind menu keeps the pair; its Apply to All puts the pair on the track's other cut
+  // (the clip at 2 s), one undo step.
+  await run("effect.set", { effects: [{ clip: piece.id, effect: fx.id }, { clip: before.id, effect: out.id }], params: { kind: "crossfade" } });
+  await page.until("!!document.querySelector('[data-effect-tune-run]')");
+  await page.click(...(await centre("[data-effect-tune-run]")));
+  const first = clips().find((c) => c.assetId === screen.assetId && c.start + c.duration === before.start)!;
+  await arrived(() => clip(first.id).effects.some((e) => e.type === "transition-out"));
+  expect(clip(first.id).effects.find((e) => e.type === "transition-out")!.params).toMatchObject({ kind: "crossfade" });
+  expect(clip(before.id).effects.find((e) => e.type === "transition-in")!.params).toMatchObject({ kind: "crossfade" });
 
   await run("timeline.scroll", { top: 0 });
   while ((await ui.core.history(ui.handle)).undo.length > steps) await ui.core.undo(ui.handle);

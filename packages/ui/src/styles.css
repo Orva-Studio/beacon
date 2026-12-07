@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./fonts/fonts.css";
 @import "./art/art.css";
+@import "./transition-art/transition-art.css";
 
 /*
  * The editor's design tokens: every colour the UI uses, by role. Tailwind
@@ -267,208 +268,28 @@ body {
   }
 }
 
-/* A transition tile's preview: two shots, the transition played between them while the pointer is on the tile. */
-.tp {
-  --tp-a: radial-gradient(circle at 70% 62%, #ffb347 0 13%, transparent 14%), linear-gradient(to bottom, #6d4bd8 0%, #e0679a 58%, #2a8c8c 59%, #1f5f6b 100%);
-  --tp-b: radial-gradient(circle at 30% 40%, #d9f99d 0 11%, transparent 12%), linear-gradient(to bottom, #0f766e 0%, #34d399 55%, #14532d 56%, #0b3b24 100%);
+/* A transition's preview: a strip of frames Beacon rendered (scripts/transition-previews.ts), its middle frame still,
+   played through while the pointer is on its tile or Style option. */
+.tr-sprite {
+  background-size: calc(var(--tr-n) * 100%) 100%;
+  background-position: var(--tr-mid) 0;
+  background-repeat: no-repeat;
 }
-.tp-shot {
-  position: absolute;
-  inset: 0;
-  background-size: cover;
+button:hover .tr-sprite,
+[data-option]:hover .tr-sprite,
+[role="option"][aria-selected="true"] .tr-sprite {
+  animation: tr-play calc(var(--tr-n) * var(--tr-frame, 50ms)) steps(var(--tr-n), jump-none) infinite;
 }
-.tp-a {
-  background-image: var(--tp-a);
-}
-.tp-b {
-  background-image: var(--tp-b);
-  opacity: 0;
-}
-.tp-veil {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-}
-button:hover .tp-a {
-  animation: tp-a 2.4s infinite;
-}
-button:hover .tp-b {
-  animation: tp-b 2.4s infinite;
-}
-@keyframes tp-a {
-  0%,
-  49.9% {
-    opacity: 1;
+@keyframes tr-play {
+  from {
+    background-position: 0% 0;
   }
-  50%,
-  100% {
-    opacity: 0;
-  }
-}
-@keyframes tp-b {
-  0%,
-  49.9% {
-    opacity: 0;
-  }
-  50%,
-  100% {
-    opacity: 1;
-  }
-}
-button:hover .tp-zoom .tp-a {
-  animation: tp-a 2.4s infinite, tp-zoom-out 2.4s infinite;
-}
-button:hover .tp-zoom .tp-b {
-  animation: tp-b 2.4s infinite, tp-zoom-in 2.4s infinite;
-}
-@keyframes tp-zoom-out {
-  0%,
-  35% {
-    transform: scale(1);
-    filter: blur(0);
-  }
-  50% {
-    transform: scale(2.6);
-    filter: blur(3px);
-  }
-}
-@keyframes tp-zoom-in {
-  50% {
-    transform: scale(2.6);
-    filter: blur(3px);
-  }
-  65%,
-  100% {
-    transform: scale(1);
-    filter: blur(0);
-  }
-}
-button:hover .tp-whip .tp-a {
-  animation: tp-a 2.4s infinite, tp-whip-out 2.4s infinite;
-}
-button:hover .tp-whip .tp-b {
-  animation: tp-b 2.4s infinite, tp-whip-in 2.4s infinite;
-}
-@keyframes tp-whip-out {
-  0%,
-  38% {
-    transform: translateX(0);
-    filter: blur(0);
-  }
-  50% {
-    transform: translateX(-100%);
-    filter: blur(4px);
-  }
-}
-@keyframes tp-whip-in {
-  50% {
-    transform: translateX(100%);
-    filter: blur(4px);
-  }
-  62%,
-  100% {
-    transform: translateX(0);
-    filter: blur(0);
-  }
-}
-button:hover .tp-flash .tp-veil {
-  background: #fff;
-  animation: tp-veil 2.4s infinite;
-}
-button:hover .tp-dip .tp-veil {
-  background: #000;
-  animation: tp-dip 2.4s infinite;
-}
-@keyframes tp-veil {
-  0%,
-  42%,
-  58%,
-  100% {
-    opacity: 0;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-@keyframes tp-dip {
-  0%,
-  30%,
-  70%,
-  100% {
-    opacity: 0;
-  }
-  45%,
-  55% {
-    opacity: 1;
-  }
-}
-button:hover .tp-shake .tp-frame {
-  animation: tp-shake 2.4s infinite;
-}
-@keyframes tp-shake {
-  0%,
-  40%,
-  60%,
-  100% {
-    transform: none;
-  }
-  44% {
-    transform: translate(-6%, 4%) rotate(-4deg) scale(1.12);
-  }
-  48% {
-    transform: translate(5%, -5%) rotate(3deg) scale(1.12);
-  }
-  52% {
-    transform: translate(-4%, -3%) rotate(-2deg) scale(1.1);
-  }
-  56% {
-    transform: translate(3%, 3%) rotate(1deg) scale(1.05);
-  }
-}
-button:hover .tp-glitch .tp-frame {
-  animation: tp-glitch 2.4s infinite steps(1);
-}
-@keyframes tp-glitch {
-  0%,
-  42%,
-  58%,
-  100% {
-    transform: none;
-    filter: none;
-  }
-  44% {
-    transform: translateX(6%) skewX(8deg);
-    filter: hue-rotate(90deg) saturate(2);
-  }
-  48% {
-    transform: translateX(-8%);
-    filter: hue-rotate(-60deg) contrast(1.6);
-  }
-  52% {
-    transform: translateX(4%) skewX(-10deg);
-    filter: hue-rotate(160deg);
-  }
-  55% {
-    transform: translateX(-3%);
-    filter: saturate(3);
-  }
-}
-button:hover .tp-blur .tp-frame {
-  animation: tp-blur 2.4s infinite;
-}
-@keyframes tp-blur {
-  0%,
-  30%,
-  70%,
-  100% {
-    filter: blur(0);
-  }
-  50% {
-    filter: blur(6px);
+  to {
+    background-position: 100% 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tp * {
+  .tr-sprite {
     animation: none !important;
   }
 }

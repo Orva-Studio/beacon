@@ -6,6 +6,7 @@ import { AI_TOOLS, allItems, inUseOrder } from "./panel-items";
 import { searchByName } from "./search";
 import { NO_NESTED, timelineView } from "./timeline-draw";
 import { replica, useView } from "./store";
+import { previewClass } from "./transition";
 
 interface PaletteHost {
   run(command: string, args?: unknown): void;
@@ -133,7 +134,7 @@ function PaletteUi({ host }: { host: PaletteHost }) {
             onClick={() => choose(e)}
           >
             <span
-              className={`flex aspect-[3/2] w-12 shrink-0 items-center justify-center rounded-sm bg-groove bg-cover bg-center text-text-disabled ${e.art ? `art-${e.art}` : ""}`}
+              className={`flex aspect-[3/2] w-12 shrink-0 items-center justify-center rounded-sm bg-groove bg-cover bg-center text-text-disabled ${e.art ? (e.group === "Transition" ? previewClass(e.art) : `art-${e.art}`) : ""}`}
               style={e.thumb ? { backgroundImage: `url(${JSON.stringify(e.thumb)})` } : undefined}
             >
               {!e.thumb && e.icon && <Icon name={e.icon} size={18} />}

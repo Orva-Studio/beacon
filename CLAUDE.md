@@ -16,12 +16,14 @@ Beacon (by Orva): a macOS screen-recording editor on its own project format, wit
 - `bun run typecheck`, `bun run audit` (bun audit + cargo deny)
 - `bun run dump-trec [root] [--out dir]` - read every `.trec` under `root` (default `~/client-videos`); the Phase 1 gate
 - `bun run render-cmproj <project.cmproj> <out.mp4 | dir/> [--from s] [--to s] [--frames a,b]` - headless render of a `.cmproj` project
+- `bun scripts/transition-previews.ts [kind[:style]...]` - render the Transitions panel's previews (after changing a recipe); `css` only rewrites their CSS
 - `bun scripts/perf.ts <project> [--size WxH]` - times the preview offscreen on a copy (jumps, settles, scrubbing, play); `docs/performance.md`
 - `bun scripts/timeline-bench.ts <project> [--split s]` - a timeline of hundreds of clips: core edits and the UI's zoom, scroll and drag
 - `bun scripts/launch-bench.ts <project | recording>` - launch, memory over a session (`BEACON_APP` for another build)
 - `bun scripts/energy-bench.ts <recording> [--fresh] [--transcriber id]` - CPU, GPU and energy of the app on a recording (`--fresh`: an empty cache, `BEACON_CACHE_DIR`)
 - `bun scripts/mcp-eval.ts` - the MCP server driven through everyday tasks: calls and bytes
 - `bun scripts/agent-gaps.ts [--since date]` - what agents used the shell for in Beacon editing sessions (from Claude Code's transcripts), and each MCP tool's calls, time and errors
+- `BEACON_SILENT=1` (set by every test script and `scripts/test-env.ts`): tests make no sound. Headless Chrome is muted with no audio output, Beacon's output plays zero-gain silence on the real device (its clock and latency still measured), no afplay, and the Mac's volume, mute and output device are left alone
 - `BEACON_PROFILE=1` prints the worker's per-stage times, and each file drop's steps (`[drop]`, printed anyway when a drop takes over a second)
 - `scripts/ui-harness/` - the editor UI served to headless Chromium, backed by a `LocalCore`: `serveUi(project)` then `openPage(url)` to click, drag, type and screenshot with no window (use it instead of the app during working hours)
 

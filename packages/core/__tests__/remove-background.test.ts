@@ -121,3 +121,23 @@ test.skipIf(!existsSync(TAKE))("an export waiting for Remove Background's matte 
   expect(stages.indexOf(waiting[0]!)).toBeLessThan(stages.indexOf(rest[0]!));
   await core.close(h);
 }, 300_000);
+
+test.skipIf(!existsSync(TAKE))("an export of part of the timeline doesn't wait for a matte only a clip outside it needs (the user: a 50 s export waited on a cut-out minutes away)", async () => {
+  const core = new LocalCore({ cacheDir: join(dir, "cache-range") });
+  const { h, camera } = await take(core, "range");
+  await core.run(h, "clip.split", { at: 1, clips: [camera.id] });
+  const later = core.doc(h).tracks.flatMap((t) => t.clips).find((c) => c.type === "video" && c.start > 0)!;
+  // Further away than a transition can reach (5 s), which may draw a clip across a cut before it starts.
+  await core.run(h, "clip.move", { clip: later.id, start: 10 });
+  await core.run(h, "effect.add", { clip: later.id, type: "remove-background" });
+  const job = await core.export(h, { output: join(dir, "range.mp4"), from: 0, to: 0.5 });
+  const stages: string[] = [];
+  for (let state = "running"; state === "running"; await Bun.sleep(20)) {
+    const info = await core.job(job.id);
+    state = info.state;
+    if (info.stage && stages.at(-1) !== info.stage) stages.push(info.stage);
+  }
+  await job.done;
+  expect(stages.some((s) => s.startsWith("Waiting"))).toBe(false);
+  await core.close(h);
+}, 180_000);

@@ -45,6 +45,8 @@ export interface SheetOptions {
   columns?: number;
   /** Width of each cell in pixels. */
   width?: number;
+  /** Pixels between cells (4); 0 for a strip played frame by frame. */
+  gap?: number;
 }
 
 /** Export options: codec, data rates, keyframes, profile, frame rate, size, audio. */
@@ -358,6 +360,13 @@ export interface BeaconCore {
    * (an API key) isn't set.
    */
   setPreference(id: string, value: string): Promise<void>;
+  /**
+   * Saves a transition recipe for every project (the Transitions panel's Yours tab), as `kind` (default `yours-` and
+   * its name's slug), replacing one saved as that kind; its preview is rendered between two sample shots and returned.
+   */
+  defineTransition(recipe: unknown, opts?: { kind?: string }): Promise<{ kind: string; preview: Image; replaced: boolean }>;
+  /** Deletes a saved transition from Yours (projects using it keep their copy); false when there was none. */
+  removeTransition(kind: string): Promise<boolean>;
   /**
    * Panel items by use, app-wide, most used (and most lately) first: `annotation:<preset>`, `effect:<id>`,
    * `audio:fade-in`, `ai:<tool>`. ⌘K lists them first.
