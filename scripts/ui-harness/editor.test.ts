@@ -2326,6 +2326,12 @@ test.skipIf(skip)("the command palette opens on ⌘K and adds what the panels do
   expect(all.some((e) => e.startsWith("app.") || e.includes("playhead"))).toBe(false);
   await page.screenshot(join(dir, "palette.png"));
 
+  // A transition shows its rendered preview (the user found its picture empty), loaded like the panel's tiles.
+  await type("ink");
+  await page.until("document.querySelector('[data-entry]')?.dataset.entry === 'transition:ink'");
+  await page.until("getComputedStyle(document.querySelector('[data-entry=\"transition:ink\"] .tr-sprite')).backgroundImage.includes('transition-art/ink.webp')");
+  await page.screenshot(join(dir, "palette-transition.png"));
+
   // An annotation goes in at the playhead.
   await type("rectangle");
   await page.until("document.querySelector('[data-entry]')?.dataset.entry === 'annotation:rectangle'");

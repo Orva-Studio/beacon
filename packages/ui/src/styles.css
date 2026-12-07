@@ -276,7 +276,8 @@ body {
   background-repeat: no-repeat;
 }
 button:hover .tr-sprite,
-[data-option]:hover .tr-sprite {
+[data-option]:hover .tr-sprite,
+[role="option"][aria-selected="true"] .tr-sprite {
   animation: tr-play calc(var(--tr-n) * var(--tr-frame, 50ms)) steps(var(--tr-n), jump-none) infinite;
 }
 @keyframes tr-play {
