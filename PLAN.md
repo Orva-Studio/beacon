@@ -4176,7 +4176,13 @@ making the transitions flashier).
   then agents.
 - **Built (2026-12-07): the overlay pass** (Screen, alpha, matte, invert; `amount`), a recipe's `overlay` with its
   `assetId` (so Remove Unused Media and copying between projects see it); transitions data version 7. Not on clip
-  edge transitions yet (they have no clip to time it from). Next: the analysis (mode and peak), then the library.
+  edge transitions yet (they have no clip to time it from). Then **the analysis and library**: read once when added
+  (not a per-project job): mode, peak, length, `speed`; a matte's reveal ends on the cut (the shot going out has
+  nothing past its end: found on the Riemann copy, whose second half went black); the overlays a preference
+  (`transitionOverlays`) beside each one's Yours transition (`yours-overlay-<id>`); `transition_addOverlay`,
+  `transition_removeOverlay`, `transition_overlays`. Then **the panel**: Add Overlay… in Yours (a file picker; its
+  transition's tile and preview there like any of Yours). Next: the user's check in the app; then agents designing
+  on overlays (a recipe of an overlay plus passes) tried over MCP.
 - **Test clips (2026-12-07):** five light leaks on black from Mixkit (its free licence; testing only, never shipped
   or committed) in `$BEACON_FIXTURES/overlays-test/`. Still needed: an overlay with alpha and an ink or paper reveal.
 

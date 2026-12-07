@@ -78,6 +78,8 @@ export interface Host extends ActionHost, ExportHost, RecordHost, SettingsHost, 
   chooseFile(extensions: string[]): Promise<string | null>;
   /** Imports a picked file an effect reads (a LUT): its asset id, or why it couldn't be. */
   importFile(path: string): Promise<RunReply & { result?: string }>;
+  /** Adds a video to the user's overlays (and its transition to Yours): read, copied, previewed; the preferences after. */
+  addOverlay(path: string): Promise<RunReply>;
   /** Starts a media item's background analysis (`transcript`…) unless it is running; its result arrives as derived data. */
   analyze(key: string, asset: string): void;
   /** Counts a use of a panel item or AI tool (a tile, the palette): ⌘K lists what is used most first. */

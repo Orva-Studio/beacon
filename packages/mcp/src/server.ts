@@ -488,6 +488,21 @@ export function createServer(local: BeaconCore, version: string, opts: ServerOpt
     schema: z.strictObject({ kind: z.string() }),
     run: async ({ kind }) => text((await core.removeTransition(kind)) ? `removed ${kind}` : `no saved transition ${kind}`),
   });
+  add("transition_addOverlay", {
+    description:
+      "Add a video file to the user's overlays (light leaks, film burns, ink or paper reveals, glitter: footage they have the rights to), kept for every project: Beacon copies it, reads how it is laid on (screen for light on black, alpha for transparency, matte for a reveal) and the second to put on the cut, and saves a transition built on it in Yours. Returns what it found and its preview: look at it. Only files the user points to. transition_overlays lists them; a recipe in transition_define uses one as `overlay: {library: id, mode, at}`",
+    schema: z.strictObject({ path: z.string().startsWith("/"), name: z.string().max(40).optional() }),
+    async run({ path, name }) {
+      const { overlay, preview } = await core.addOverlay(path, name ? { name } : {});
+      const { path: _p, fingerprint: _f, media, ...o } = overlay;
+      return image(preview, `added overlay ${JSON.stringify({ ...o, duration: media.duration })}; its transition in Yours, frame by frame`);
+    },
+  });
+  add("transition_removeOverlay", {
+    description: "Take one of the user's overlays and its transition out of Yours (only when the user asks); its file stays for the projects using it",
+    schema: z.strictObject({ id: z.string() }),
+    run: async ({ id }) => text((await core.removeOverlay(id)) ? `removed overlay ${id}` : `no overlay ${id}`),
+  });
   add("settings_get", {
     description:
       "The app's settings (the user's, app-wide; Settings › General and Recording): exportColorSpace (bt709 or srgb, what export_start uses unless told), autoProxy (which media get proxies made on their own: recording, video), proxyMode (quiet: one at a time at background priority; fast: two at once), snapshotFolder (where frame_capture saves; unset, the project's media folder), cameraSync (each camera and microphone's measured delay)",

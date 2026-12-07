@@ -11,11 +11,14 @@ feature lands and when it is checked.
 
 | What | Date | Commit | How |
 |---|---|---|---|
-| **A recipe's overlay video over the cut**: its `at` second on the transition's middle; Screen (light on black), alpha, and a matte (with reveal) clearing the shot going out where it is bright, or dark with invert; the overlay's medium counts as used | 2026-12-07 | (this branch) | core test on a generated overlay (each mode's pixels on both halves); a Mixkit light leak over a real cut, frames looked at by the agent |
+| **A recipe's overlay video over the cut**: its `at` second on the transition's middle; Screen (light on black), alpha, and a matte (with reveal) clearing the shot going out where it is bright, or dark with invert; the overlay's medium counts as used | 2026-12-07 | 295e20e | core test on a generated overlay (each mode's pixels on both halves); a Mixkit light leak over a real cut, frames looked at by the agent |
+| **Add Overlay… in Yours**: picks a video, shows Reading Overlay… then its tile and preview; a file that isn't a video says why | 2026-12-07 | (this branch) | UI flow (`editor.test.ts`: the error, the tile, a double-click placing it with the video in the Media Bin) |
+| **Your overlays**: a video added (`transition_addOverlay`) is copied to Beacon's folder, read for its mode, peak, length and speed (a matte's reveal done by the cut, a long one sped up to fit), saved as a transition in Yours with a preview; placing it adds it to the Media Bin once, in the same undo step; removing it keeps its file for projects using it | 2026-12-07 | (this branch) | core tests (a generated overlay through add, place twice, undo, remove, re-add; the analysis on two Mixkit/generated clips and an alpha .mov); ink and glitter placed on the Riemann test copy, frames looked at by the agent |
 
 ### Not checked yet
 
-- In the app: an overlay transition plays in the preview and exports (needs the panel; agents and the MCP first)
+- In the app: Transitions › Yours › Add Overlay… with one of your own overlay videos: it appears in Yours with its preview, placing it adds the video to the Media Bin, and it plays in the preview and exports
+- Over MCP: an agent adds an overlay (`transition_addOverlay`) and designs a transition on it (`overlay: {library}` in `transition_define`)
 
 ## v0.24.1 fixes: New Project without ~/Movies/Beacon, see-through text outlines (`fix/v0.24.1`)
 

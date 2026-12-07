@@ -1,5 +1,6 @@
 import type { AppSettings, CommandResult, EffectPreset, Keys, MemoryChange, MemoryState, PanelItemDef, Patch, Session, SettingsChange, SettingsPatch, ShortcutInfo, UiDialog, VideoEncoding } from "@beacon/model";
 import type { RecorderDevices, RecorderLevel, RecorderPreviewEvent, RecorderSources, SyncResult } from "@beacon/media";
+import type { OverlayEntry } from "@beacon/features";
 
 export type { CommandResult, Session };
 
@@ -367,6 +368,9 @@ export interface BeaconCore {
   defineTransition(recipe: unknown, opts?: { kind?: string }): Promise<{ kind: string; preview: Image; replaced: boolean }>;
   /** Deletes a saved transition from Yours (projects using it keep their copy); false when there was none. */
   removeTransition(kind: string): Promise<boolean>;
+  /** Adds a video to the user's overlays (and its transition to Yours): how it is laid on, its peak, its preview. */
+  addOverlay(file: string, opts?: { name?: string }): Promise<{ overlay: OverlayEntry; preview: Image }>;
+  removeOverlay(id: string): Promise<boolean>;
   /**
    * Panel items by use, app-wide, most used (and most lately) first: `annotation:<preset>`, `effect:<id>`,
    * `audio:fade-in`, `ai:<tool>`. ⌘K lists them first.

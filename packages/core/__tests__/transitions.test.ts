@@ -531,3 +531,89 @@ test("an overlay transition plays a video over the cut, its `at` second on the c
   await expect(core.run(h, "edit.removeUnusedMedia", {})).rejects.toThrow(/every medium/);
   await core.close(h);
 }, 120_000);
+
+test("an overlay added to the user's overlays is read for its mode and peak, saved as a transition in Yours, added to a project's Media Bin once when placed (one undo step), and removable", async () => {
+  const core = new LocalCore({ cacheDir: join(dir, "cache-library"), configDir: join(dir, "config-library") });
+  // 3 s at 10 fps: black, its right half white from 1.5 s to 2 s, black again.
+  const [w, hh] = [320, 180];
+  const raw = new Uint8Array(w * hh * 30);
+  for (let f = 15; f < 20; f++) for (let y = 0; y < hh; y++) raw.fill(255, f * w * hh + y * w + w / 2, f * w * hh + (y + 1) * w);
+  const leak = join(dir, "Warm Leak.mp4");
+  Bun.spawnSync([tool("ffmpeg"), "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", `${w}x${hh}`, "-r", "10", "-i", "-", "-c:v", "h264_videotoolbox", "-b:v", "4M", "-pix_fmt", "yuv420p", leak], { stdin: raw });
+  const { overlay, preview } = await core.addOverlay(leak);
+  expect(overlay).toMatchObject({ id: "warm-leak", name: "Warm Leak", mode: "screen", invert: false, kind: "yours-overlay-warm-leak" });
+  expect(Math.abs(overlay.at - 1.7)).toBeLessThanOrEqual(0.1);
+  expect(overlay.path.startsWith(join(dir, "config-library", "overlays"))).toBe(true);
+  expect(preview.width).toBeGreaterThan(0);
+  const h = await core.create({ path: join(dir, "library.beproj") });
+  expect(await core.query(h, "transition.overlays", {})).toMatchObject([{ id: "warm-leak", mode: "screen", kind: "yours-overlay-warm-leak" }]);
+
+  const all = () => core.doc(h).tracks.flatMap((t) => t.clips);
+  const a = await core.import(h, [await solid("l-red", [255, 0, 0], [1920, 1080]), await solid("l-blue", [0, 0, 255], [1920, 1080])]);
+  const [red, blue] = a.assets as string[];
+  await core.run(h, "clip.remove", { clips: all().map((c) => c.id) });
+  const track = (await core.run(h, "track.add", { name: "Main", index: 0 })).results[0];
+  for (const [i, asset] of [red, blue, red].entries()) await core.run(h, "clip.add", { track, type: "image", assetId: asset, start: i * 2, duration: 2 });
+  const assets = () => Object.values(core.doc(h).assets);
+
+  await core.run(h, "edit.addTransition", { kind: "yours-overlay-warm-leak", time: 2 });
+  expect(assets().length).toBe(3);
+  const added = assets().find((x) => x.path === overlay.path)!;
+  expect(added.name).toBe("Warm Leak");
+  const t = all().find((c) => c.type === "transition")!;
+  expect((t.props.transition as { recipe: Recipe }).recipe.overlay).toMatchObject({ library: "warm-leak", assetId: added.id });
+  const { width, height, fps } = core.doc(h).settings;
+  const right = async (s: number) => {
+    const f = Math.round((s * fps.num) / fps.den);
+    const out = join(dir, `lib${f}`);
+    await renderProject(core.doc(h), core.registry, { output: { kind: "png", dir: out }, frames: [f], cacheDir: core.cacheDir });
+    const px = await rgba(join(out, `f${String(f).padStart(6, "0")}.png`));
+    const i = ((height / 2) * width + (width * 3) / 4) * 4;
+    return [...px.subarray(i, i + 3)];
+  };
+  expect((await right(2)).every((v) => v > 230)).toBe(true);
+
+  // At the next cut it uses the same medium; undoing that placing leaves the first.
+  await core.run(h, "edit.addTransition", { kind: "yours-overlay-warm-leak", time: 4 });
+  expect(assets().length).toBe(3);
+  expect(all().filter((c) => c.type === "transition").length).toBe(2);
+  await core.undo(h);
+  await core.undo(h);
+  expect(assets().length).toBe(2);
+  expect(all().some((c) => c.type === "transition")).toBe(false);
+  await core.redo(h);
+
+  // Removed from the overlays: gone from Yours, still drawn where placed; adding it again doesn't take the old file's name.
+  expect(await core.removeOverlay("warm-leak")).toBe(true);
+  expect((await right(2)).every((v) => v > 230)).toBe(true);
+  expect((await core.addOverlay(leak)).overlay.id).toBe("warm-leak-2");
+  expect(await core.removeOverlay("warm-leak-2")).toBe(true);
+  expect(await core.query(h, "transition.overlays", {})).toEqual([]);
+  expect(await core.query(h, "transition.yours", {})).toEqual([]);
+  await expect(core.run(h, "edit.addTransition", { kind: "yours-overlay-warm-leak", time: 4 })).rejects.toThrow(/no transition/);
+  await core.close(h);
+}, 180_000);
+
+test("reading overlays: light on black is Screen at its brightest, ink spreading on white an inverted matte over its reveal, transparency alpha", async () => {
+  const { analyzeOverlay } = await import("@beacon/media");
+  // A white square on transparency that grows to the middle of the clip and shrinks again.
+  const [w, hh] = [160, 90];
+  const raw = new Uint8Array(w * hh * 4 * 20);
+  for (let f = 0; f < 20; f++) {
+    const r = Math.round((10 - Math.abs(f - 10)) * 4);
+    for (let y = 45 - r; y < 45 + r; y++) for (let x = 80 - r; x < 80 + r; x++) raw.set([255, 255, 255, 255], ((f * hh + y) * w + x) * 4);
+  }
+  const alpha = join(dir, "alpha.mov");
+  Bun.spawnSync([tool("ffmpeg"), "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${w}x${hh}`, "-r", "10", "-i", "-", "-c:v", "png", alpha], { stdin: raw });
+  const a = await analyzeOverlay(alpha);
+  expect(a.mode).toBe("alpha");
+  expect(a.at).toBeCloseTo(1, 1);
+
+  const FIXTURES = process.env.BEACON_FIXTURES ?? join(process.env.HOME!, "beacon-fixtures");
+  const leak = await analyzeOverlay(join(FIXTURES, "overlays-test/mixkit-46236.mp4"));
+  expect(leak).toMatchObject({ mode: "screen", invert: false });
+  expect(Math.abs(leak.at - 24)).toBeLessThan(0.5);
+  const ink = await analyzeOverlay(join(FIXTURES, "overlays-test/ink-reveal.mp4"));
+  expect(ink).toMatchObject({ mode: "matte", invert: true });
+  expect(ink.cover).toBeGreaterThan(0.5);
+}, 60_000);

@@ -7158,6 +7158,48 @@ test.skipIf(skip)("Yours: a transition an agent saved shows in the Transitions p
   await page.click(...(await centre("[data-transition-tabs] button:first-child")));
 }, 60_000);
 
+test.skipIf(skip)("Add Overlay…: a video of the user's chosen in Yours is read and becomes a transition there with its preview, placed by a double-click with the video added to the Media Bin; a file that isn't one says why", async () => {
+  const steps = (await ui.core.history(ui.handle)).undo.length;
+  await ui.core.setPreference("transitionRecipes", "[]");
+  await run("clip.split", { at: 2 });
+  await run("playhead.set", { time: 2.1 });
+  await run("panel.show", { tool: "transitions" });
+  await page.until(`!!document.querySelector('[data-transition-tabs]')`);
+  await page.click(...(await centre("[data-transition-tabs] button:nth-child(3)")));
+  await page.until("!!document.querySelector('[data-add-overlay]')");
+
+  const broken = join(dir, "Not A Video.mp4");
+  writeFileSync(broken, "no");
+  ui.chooseFile(broken);
+  await page.click(...(await centre("[data-add-overlay]")));
+  await page.until("!!document.querySelector('[data-overlay-error]')", 20_000);
+  expect(ui.menus).toContain("chooseFile:mp4,mov,m4v,webm");
+
+  // Light on black: its right half white in its middle, black again by its end.
+  const [w, h] = [160, 90];
+  const raw = new Uint8Array(w * h * 10);
+  for (let f = 4; f < 7; f++) for (let y = 0; y < h; y++) raw.fill(255, f * w * h + y * w + w / 2, f * w * h + (y + 1) * w);
+  const leak = join(dir, "Soft Leak.mp4");
+  Bun.spawnSync([tool("ffmpeg"), "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", `${w}x${h}`, "-r", "10", "-i", "-", "-c:v", "h264_videotoolbox", "-b:v", "2M", "-pix_fmt", "yuv420p", leak], { stdin: raw });
+  ui.chooseFile(leak);
+  await page.click(...(await centre("[data-add-overlay]")));
+  const kind = "yours-overlay-soft-leak";
+  await page.until(`!!document.querySelector('[data-transition-preview="${kind}"]')`, 60_000);
+  // The tile shows once Yours is saved, a moment before the reply clears the earlier file's error.
+  await page.until("!document.querySelector('[data-overlay-error]')");
+  await page.screenshot(join(dir, "transitions-overlay.png"));
+  await page.dblclick(...(await centre(`[data-item="transition:${kind}"]`)));
+  await arrived(() => clips().some((c) => c.type === "transition"));
+  const t = clips().find((c) => c.type === "transition")!;
+  const overlay = (t.props.transition as { recipe: { overlay: { library: string; assetId: string; mode: string } } }).recipe.overlay;
+  expect(overlay).toMatchObject({ library: "soft-leak", mode: "screen" });
+  expect(ui.core.doc(ui.handle).assets[overlay.assetId]?.name).toBe("Soft Leak");
+
+  for (let n = (await ui.core.history(ui.handle)).undo.length - steps; n > 0; n--) await ui.core.undo(ui.handle);
+  await ui.core.removeOverlay("soft-leak");
+  await page.click(...(await centre("[data-transition-tabs] button:first-child")));
+}, 120_000);
+
 test.skipIf(skip)("Transitions: a panel of tiles previewed on hover, in Simple and Stylised tabs (Simple first in a landscape video, Stylised most used first); double-clicking one puts it on the nearest cut (every track cut there) on a Transitions track, with its own tab; changing the kind keeps the clip; Apply to All covers the other cut where every track cuts", async () => {
   const steps = (await ui.core.history(ui.handle)).undo.length;
   await run("clip.split", { at: 2 });
