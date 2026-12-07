@@ -5,6 +5,18 @@ the real app; **headless** is an agent (UI-harness flows, renders, core queries)
 window. A change to something after its check moves it back to *Not checked yet*. Update this file when a
 feature lands and when it is checked.
 
+## Overlay transitions (`feat/transition-overlays`, Phase 16d)
+
+### Checked headless only
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **A recipe's overlay video over the cut**: its `at` second on the transition's middle; Screen (light on black), alpha, and a matte (with reveal) clearing the shot going out where it is bright, or dark with invert; the overlay's medium counts as used | 2026-12-07 | (this branch) | core test on a generated overlay (each mode's pixels on both halves); a Mixkit light leak over a real cut, frames looked at by the agent |
+
+### Not checked yet
+
+- In the app: an overlay transition plays in the preview and exports (needs the panel; agents and the MCP first)
+
 ## v0.24.1 fixes: New Project without ~/Movies/Beacon, see-through text outlines (`fix/v0.24.1`)
 
 ### Checked headless only

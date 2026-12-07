@@ -471,3 +471,63 @@ test("a project saved by v0.24 (transitions data version 1) opens unchanged and 
   expect(whipped.some((v, i) => Math.abs(v - plain[i]!) > 40)).toBe(true);
   await core.close(h);
 });
+
+test("an overlay transition plays a video over the cut, its `at` second on the cut: Screen lightens under its light and keeps the picture under its black, alpha lays it on, a matte reveals the next shot where it is bright", async () => {
+  const core = new LocalCore({ cacheDir: join(dir, "cache-overlay") });
+  const h = await core.create({ path: join(dir, "overlay.beproj") });
+  const all = () => core.doc(h).tracks.flatMap((t) => t.clips);
+  // 2 s at 10 fps: black for its first second, then its right half white.
+  const [w, hh] = [320, 180];
+  const raw = new Uint8Array(w * hh * 20);
+  for (let f = 10; f < 20; f++) for (let y = 0; y < hh; y++) raw.fill(255, f * w * hh + y * w + w / 2, f * w * hh + (y + 1) * w);
+  const leak = join(dir, "leak.mp4");
+  Bun.spawnSync([tool("ffmpeg"), "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", `${w}x${hh}`, "-r", "10", "-i", "-", "-c:v", "h264_videotoolbox", "-b:v", "4M", "-pix_fmt", "yuv420p", leak], { stdin: raw });
+  const a = await core.import(h, [await solid("o-red", [255, 0, 0], [1920, 1080]), await solid("o-blue", [0, 0, 255], [1920, 1080]), leak]);
+  const [red, blue, overlay] = a.assets as string[];
+  await core.run(h, "clip.remove", { clips: all().map((c) => c.id) });
+  const track = (await core.run(h, "track.add", { name: "Main", index: 0 })).results[0];
+  for (const [i, asset] of [red, blue].entries()) await core.run(h, "clip.add", { track, type: "image", assetId: asset, start: i * 2, duration: 2 });
+  await core.run(h, "edit.addTransition", { kind: "crossfade", time: 2, duration: 1 });
+  const t = all().find((c) => c.type === "transition")!;
+  const use = (overlay: Recipe["overlay"], combine: Recipe["combine"] = "cut") =>
+    core.run(h, "clip.set", { clip: t.id, props: { transition: { kind: "yours-leak", recipe: { name: "Leak", title: "", tab: "stylised", seconds: 1, combine, passes: [], controls: [], overlay } } } });
+
+  const { width, height, fps } = core.doc(h).settings;
+  let n = 0;
+  const sides = async (s: number) => {
+    const name = `ov${n++}`;
+    const f = Math.round((s * fps.num) / fps.den);
+    await renderProject(core.doc(h), core.registry, { output: { kind: "png", dir: join(dir, name) }, frames: [f], cacheDir: core.cacheDir });
+    const px = await rgba(join(dir, name, `f${String(f).padStart(6, "0")}.png`));
+    const at = (x: number) => [...px.subarray(((height / 2) * width + x) * 4, ((height / 2) * width + x) * 4 + 3)];
+    return { left: at(width / 4), right: at((width * 3) / 4) };
+  };
+  const near = (got: number[], want: number[], by = 24) => expect(got.every((v, i) => Math.abs(v - want[i]!) <= by), `${got} ≈ ${want}`).toBe(true);
+
+  await use({ assetId: overlay!, mode: "screen", at: 1.5 });
+  let px = await sides(2.1);
+  near(px.left, [0, 0, 255]);
+  near(px.right, [255, 255, 255]);
+  // At 0.5 s on the cut, the cut shows its black: the picture as it is.
+  await use({ assetId: overlay!, mode: "screen", at: 0.5 });
+  near((await sides(2.1)).right, [0, 0, 255]);
+
+  await use({ assetId: overlay!, mode: "alpha", at: 1.5 });
+  px = await sides(2.1);
+  near(px.left, [0, 0, 0]);
+  near(px.right, [255, 255, 255]);
+
+  // A matte before the cut: the shot going out cleared where the overlay is white, the next one there.
+  await use({ assetId: overlay!, mode: "matte", at: 1.5 }, "reveal");
+  px = await sides(1.8);
+  near(px.left, [255, 0, 0]);
+  near(px.right, [0, 0, 255]);
+  await use({ assetId: overlay!, mode: "matte", at: 1.5, invert: true }, "reveal");
+  px = await sides(1.8);
+  near(px.left, [0, 0, 255]);
+  near(px.right, [255, 0, 0]);
+
+  // The overlay's medium counts as used, so Remove Unused Media keeps it.
+  await expect(core.run(h, "edit.removeUnusedMedia", {})).rejects.toThrow(/every medium/);
+  await core.close(h);
+}, 120_000);

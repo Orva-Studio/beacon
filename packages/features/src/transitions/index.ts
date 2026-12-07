@@ -25,6 +25,7 @@ import {
   type Track,
   type VisualLayer,
 } from "@beacon/model";
+import { mediaInfo, sourceOf, streamOf } from "../media";
 import { cuts, nearestCut, sharedCuts } from "./cuts";
 import { across, CLIP_TRANSITIONS, transitionEdge, transitionPartner } from "./label";
 import { BUILTIN, isYours, PRIMITIVE_INFO, PRIMITIVES, ramped, RecipeSchema, recipePasses, SHADER_INFO, SHADERS, shaderPass, styled, YOURS_PREF, yoursOf, YoursSchema, type BuiltinKind, type Combine, type PassInput, type Recipe } from "./recipe";
@@ -277,6 +278,28 @@ function rampedLayers(edge: "start" | "end", time: number, h0: number, half: num
  * A two-sided whole-picture transition (the Transitions track's): everything under its track as it is before the cut
  * and as it is after it, both at this moment, the clips on either side drawn past their edges.
  */
+/**
+ * A recipe's overlay video at this frame, covering the canvas: its `at` second on the transition's middle. None before
+ * its first frame or past its last, or when its asset has left the Media Bin.
+ */
+function overlayLayer(recipe: Recipe, e: ClipEval, ctx: EvalContext): VisualLayer | undefined {
+  const o = recipe.overlay;
+  const asset = o && ctx.project.assets[o.assetId];
+  if (!o || !asset?.derived.media) return;
+  const info = mediaInfo(asset);
+  const time = o.at + ticksToSeconds(e.time - e.clip.start - e.clip.duration / 2);
+  if (!info.streams.some((x) => x.kind === "video") || time < 0 || time >= info.duration) return;
+  const { width = 1, height = 1 } = streamOf(asset, "video", 0);
+  const { width: w, height: h } = ctx.canvas;
+  const k = Math.max(w / width, h / height);
+  return {
+    kind: "visual",
+    content: { type: "source", source: ctx.source({ kind: "video", ...sourceOf(asset, "video", 0) }), time },
+    size: [width, height],
+    transform: [k, 0, 0, k, (w - width * k) / 2, (h - height * k) / 2],
+  };
+}
+
 function pictureBetween(e: ClipEval, t: TransitionProps, ctx: EvalContext) {
   const index = ctx.project.tracks.indexOf(e.track);
   if (index < 0 || e.clip.duration <= 0) return;
@@ -311,7 +334,7 @@ function pictureBetween(e: ClipEval, t: TransitionProps, ctx: EvalContext) {
     layers = between("cut", p, t.direction, p < 0.5 ? shown : [], p < 0.5 ? [] : shown, ctx.canvas, background);
   }
   const [dx, dy] = DIRECTIONS[t.direction];
-  const input = { p, seconds: ticksToSeconds(e.time - e.clip.start), strength: t.strength, dx, dy, color: t.color };
+  const input = { p, seconds: ticksToSeconds(e.time - e.clip.start), strength: t.strength, dx, dy, color: t.color, overlay: overlayLayer(recipe, e, ctx) };
   if (!recipe.time) layers = between(recipe.combine, p, t.direction, side(before), side(after), ctx.canvas, background, recipePasses(recipe, input, "leaving"), shaderOf(recipe, input));
   e.layers.push(...withPasses(layers!, recipePasses(recipe, input), ctx.canvas));
 }
@@ -437,13 +460,14 @@ export const transitions = defineFeature({
   id: "transitions",
   // 2: more kinds (Crossfade, Slide, Push, Wipe, then the recipes of primitives; 5, the two-picture shaders), the data
   // otherwise the same; an older Beacon must not open what it can't draw. 6: saved recipes' kinds, their recipe carried.
-  version: 6,
+  version: 7,
   migrations: [
     { version: 2, migrate: (doc) => doc },
     { version: 3, migrate: (doc) => doc },
     { version: 4, migrate: (doc) => doc },
     { version: 5, migrate: (doc) => doc },
     { version: 6, migrate: (doc) => doc },
+    { version: 7, migrate: (doc) => doc },
   ],
   preferences: [
     {
@@ -528,6 +552,7 @@ export const transitions = defineFeature({
   passes: [
     ...PRIMITIVES.filter((k) => k !== "blur").map((k) => ({ id: `transition-${k}`, wgsl, steps: [`fs_${k.replaceAll("-", "_")}`] })),
     { id: "transition-blur", wgsl, steps: ["fs_blur_h", "fs_blur_v"] },
+    { id: "transition-overlay", wgsl, steps: ["fs_overlay"] },
     ...SHADERS.map((k) => ({ id: `transition-gl-${k}`, wgsl: glWgsl, steps: [`fs_gl_${k.replaceAll("-", "_")}`] })),
   ],
   actions: [
@@ -636,7 +661,7 @@ export const transitions = defineFeature({
         transform: IDENTITY,
         radius: [0, 0, 0, 0],
         invert: false,
-        passes: recipePasses(recipeFor(t), { p, seconds: ticksToSeconds(e.time - e.clip.start), strength: t.strength, dx, dy, color: t.color }),
+        passes: recipePasses(recipeFor(t), { p, seconds: ticksToSeconds(e.time - e.clip.start), strength: t.strength, dx, dy, color: t.color, overlay: overlayLayer(recipeFor(t), e, ctx) }),
       };
       e.layers.push(layer);
       e.main = layer;

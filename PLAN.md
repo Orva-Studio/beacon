@@ -4174,6 +4174,9 @@ making the transitions flashier).
     standalone project carries the file. UI flow: import, tile, place.
 - **Order:** the overlay pass with Screen and alpha, then the matte, then the library and analysis, then the panel,
   then agents.
+- **Built (2026-12-07): the overlay pass** (Screen, alpha, matte, invert; `amount`), a recipe's `overlay` with its
+  `assetId` (so Remove Unused Media and copying between projects see it); transitions data version 7. Not on clip
+  edge transitions yet (they have no clip to time it from). Next: the analysis (mode and peak), then the library.
 - **Test clips (2026-12-07):** five light leaks on black from Mixkit (its free licence; testing only, never shipped
   or committed) in `$BEACON_FIXTURES/overlays-test/`. Still needed: an overlay with alpha and an ink or paper reveal.
 

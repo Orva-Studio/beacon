@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { PassUse, RGBA } from "@beacon/model";
+import type { PassUse, RGBA, VisualLayer } from "@beacon/model";
 
 /**
  * A transition is a recipe (Phase 16c): how the picture before the cut meets the one after it (`combine`), then
@@ -141,6 +141,21 @@ export const KnobSchema = z.strictObject({
 });
 export type Knob = z.infer<typeof KnobSchema>;
 
+/**
+ * A video played over the cut (a light leak, film burn, ink): its second `at` lands on the cut. `screen` for light on
+ * black (the black disappears), `alpha` for one with transparency, `matte` (with `combine: reveal`) clears the picture
+ * going out where the overlay is bright (`invert`: where it is dark), showing the next. `assetId`: a Media Bin asset.
+ */
+export const OverlaySchema = z.strictObject({
+  assetId: z.string().min(1),
+  mode: z.enum(["screen", "alpha", "matte"]),
+  at: z.number().min(0),
+  /** 0–2 (default 1): how strongly it is laid on. */
+  amount: z.number().min(0).max(2).optional(),
+  invert: z.boolean().optional(),
+});
+export type Overlay = z.infer<typeof OverlaySchema>;
+
 const RecipeFields = {
   name: z.string().min(1).max(40),
   /** The tile's tooltip. */
@@ -158,6 +173,7 @@ const RecipeFields = {
   /** The two-picture shader `combine: "shader"` runs. */
   shader: ShaderUseSchema.optional(),
   passes: z.array(PassStepSchema).max(8),
+  overlay: OverlaySchema.optional(),
   /** The controls it answers to, beside its length. */
   controls: z.array(z.enum(["strength", "direction", "color"])),
   /** Its colour to start with (a flash's white, a dip's black). */
@@ -726,6 +742,8 @@ export interface PassInput {
   dx: number;
   dy: number;
   color: RGBA;
+  /** The recipe's overlay video at this frame, laid over the canvas; none when it isn't playing. */
+  overlay?: VisualLayer;
 }
 
 /**
@@ -733,11 +751,16 @@ export interface PassInput {
  * then the envelope's value, the jump's number, the seed, then the primitive's own settings.
  */
 export function recipePasses(recipe: Recipe, at: PassInput, on: "picture" | "leaving" = "picture"): PassUse[] {
-  return recipe.passes.filter((s) => (s.on ?? "picture") === on).map((s) => {
+  const o = recipe.overlay;
+  const overlay: PassUse[] =
+    o && at.overlay && (o.mode === "matte") === (on === "leaving")
+      ? [{ pass: "transition-overlay", params: [at.p, o.amount ?? 1, at.dx, at.dy, ...at.color, 0, -1, 0, ["screen", "alpha", "matte"].indexOf(o.mode), o.invert ? 1 : 0], with: at.overlay }]
+      : [];
+  return [...recipe.passes.filter((s) => (s.on ?? "picture") === on).map((s) => {
     const jump = s.rate ? Math.floor(at.seconds * s.rate) : -1;
     return {
       pass: `transition-${s.primitive}`,
       params: [at.p, at.strength * (s.amount ?? 1), at.dx, at.dy, ...at.color, envelope(s.envelope, at.p, s.ease) * at.strength * (s.amount ?? 1), jump, s.seed ?? 0, ...(s.params ?? [])],
     };
-  });
+  }), ...overlay];
 }
