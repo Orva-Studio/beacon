@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { LocalCore } from "../src";
 
 const FIXTURES = process.env.BEACON_FIXTURES ?? join(homedir(), "beacon-fixtures");
@@ -11,7 +11,7 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 /** Beacon Cloud's API as the deployed service answers it, with small parts so a file goes up in several. */
 function standIn(part: number) {
-  const jobs = new Map<string, { title: string; instructions: string; files: { name: string; size: number }[]; parts: Map<string, Uint8Array>; state: string }>();
+  const jobs = new Map<string, { title: string; instructions: string; project?: string; files: { name: string; size: number; hash: string }[]; parts: Map<string, Uint8Array>; state: string }>();
   const seen: string[] = [];
   const starts: { keys: Record<string, string>; music: boolean }[] = [];
   const server = Bun.serve({
@@ -20,11 +20,17 @@ function standIn(part: number) {
       const url = new URL(req.url);
       seen.push(`${req.method} ${url.pathname}`);
       if (req.headers.get("authorization") !== "Bearer bc_test") return new Response("no", { status: 401 });
-      const m = url.pathname.match(/^\/jobs(?:\/([^/]+))?(?:\/files\/(\d+))?(?:\/(\d+))?(\/start)?$/);
+      const m = url.pathname.match(/^\/jobs(?:\/([^/]+))?(?:\/files\/(\d+))?(?:\/(\d+))?(\/start|\/project)?$/);
       if (!m) return new Response("not found", { status: 404 });
       const [, id, n, p, start] = m;
+      if (start === "/project") {
+        // The project as it was sent, put back together from its parts: what the cloud returns once it has edited it.
+        const j = jobs.get(id!)!;
+        const k = j.files.findIndex((f) => f.name === `${j.project}/project.json`);
+        return new Response(Buffer.concat(Array.from({ length: Math.ceil(j.files[k]!.size / part) }, (_, q) => j.parts.get(`${j.files[k]!.hash}/${q}`)!)), { headers: { "Content-Type": "application/json" } });
+      }
       if (req.method === "POST" && !id) {
-        const body = (await req.json()) as { title: string; instructions: string; files: { name: string; size: number }[] };
+        const body = (await req.json()) as { title: string; instructions: string; project?: string; files: { name: string; size: number; hash: string }[] };
         // The same files again: the parts an earlier, interrupted upload sent are still there.
         const parts = jobs.get("job-1")?.parts ?? new Map<string, Uint8Array>();
         jobs.set("job-1", { ...body, parts, state: "uploading" });
@@ -33,9 +39,11 @@ function standIn(part: number) {
       if (req.method === "GET" && !id) return Response.json([...jobs].map(([k, j]) => ({ id: k, state: j.state })));
       const job = jobs.get(id!);
       if (!job) return new Response("no job", { status: 404 });
-      if (req.method === "GET" && n !== undefined) return Response.json({ parts: [...job.parts.keys()].filter((k) => k.startsWith(`${n}/`)).map((k) => Number(k.split("/")[1])) });
+      // Parts are kept by the file's content, as the service keeps them: a file sent before is there already.
+      const hash = n === undefined ? "" : job.files[Number(n)]!.hash;
+      if (req.method === "GET" && n !== undefined) return Response.json({ parts: [...job.parts.keys()].filter((k) => k.startsWith(`${hash}/`)).map((k) => Number(k.split("/")[1])) });
       if (req.method === "PUT") {
-        job.parts.set(`${n}/${p}`, new Uint8Array(await req.arrayBuffer()));
+        job.parts.set(`${hash}/${p}`, new Uint8Array(await req.arrayBuffer()));
         return Response.json({ ok: true });
       }
       if (start) {
@@ -84,9 +92,12 @@ test.skipIf(!existsSync(TAKE))("Send to Beacon Cloud: a recording's folder goes 
     expect(job.files.map((f) => f.name).sort()).toEqual(["camera.mp4", "cursor-0.png", "cursor.jsonl", "microphone.wav", "recording.json", "screen.mp4", "system-audio.wav"].map((f) => `take.brec/${f}`));
     for (const [n, f] of job.files.entries()) {
       const parts = Math.ceil(f.size / part);
-      const joined = Buffer.concat(Array.from({ length: parts }, (_, p) => job.parts.get(`${n}/${p}`)!));
+      const joined = Buffer.concat(Array.from({ length: parts }, (_, p) => job.parts.get(`${f.hash}/${p}`)!));
       expect(joined.equals(readFileSync(join(TAKE, f.name.slice("take.brec/".length))))).toBe(true);
+      // Kept by content up there: its SHA-256 goes with it.
+      expect(f.hash).toBe(new Bun.CryptoHasher("sha256").update(joined).digest("hex"));
     }
+    expect(job.project).toBeUndefined();
     expect(job.state).toBe("queued");
     // No Epidemic Sound key set: none goes with it.
     expect(starts.at(-1)).toEqual({ keys: {}, music: false });
@@ -112,7 +123,33 @@ test.skipIf(!existsSync(TAKE))("Send to Beacon Cloud: a recording's folder goes 
     await waitJob(core, ((await core.run(h, "cloud.submit", {})).results.at(-1) as { job: string }).job);
     expect(starts.at(-1)).toEqual({ keys: {}, music: false });
     await expect(core.run(h, "cloud.submit", { music: true }).then((x) => waitJob(core, (x.results.at(-1) as { job: string }).job))).rejects.toThrow(/turn on Use My Keys in Beacon Cloud/);
+    // Not standalone: no project of its own to bring an edit back beside.
+    await expect(core.run(h, "cloud.download", { id: "job-1" })).rejects.toThrow(/standalone project sent whole/);
     await core.close(h);
+
+    // A standalone project goes up whole, named inside its folder, and its edit comes back beside it as _cloud.
+    const sp = join(dir, "Show.beproj");
+    const s = await core.create({ path: sp, standalone: true });
+    for (const j of (await core.import(s, [TAKE])).jobs) await core.cancelJob(j).catch(() => {});
+    await expect(core.run(s, "cloud.submit", { music: true })).rejects.toThrow(/music isn't available yet when a whole project is sent/);
+    await waitJob(core, ((await core.run(s, "cloud.submit", {})).results.at(-1) as { job: string }).job);
+    const whole = jobs.get("job-1")!;
+    expect(whole.project).toBe("Show.beproj");
+    expect(whole.title).toBe("Show");
+    expect(whole.files.map((f) => f.name)).toContain("Show.beproj/project.json");
+    expect(whole.files.every((f) => f.name.startsWith("Show.beproj/"))).toBe(true);
+    // Not its lock: the cloud would take the project for one open on this Mac.
+    expect(whole.files.map((f) => f.name)).not.toContain("Show.beproj/lock");
+    for (const want of ["Show_cloud.beproj", "Show_cloud 2.beproj"]) {
+      await waitJob(core, ((await core.run(s, "cloud.download", { id: "job-1" })).results.at(-1) as { job: string }).job);
+      const back = JSON.parse(readFileSync(join(dir, want, "project.json"), "utf8")) as { assets: Record<string, { path: string }> };
+      expect(Object.values(back.assets).every((a) => a.path.startsWith("../Show.beproj/"))).toBe(true);
+    }
+    // It opens with its media read from the project it came from, which is untouched.
+    const c = await core.open(join(dir, "Show_cloud.beproj"));
+    expect(Object.values((await core.query(c, "project.get", { path: "/assets" })) as Record<string, { path: string }>).every((a) => existsSync(a.path) && a.path.includes(`${sep}Show.beproj${sep}`))).toBe(true);
+    await core.close(c);
+    await core.close(s);
   } finally {
     delete process.env.BEACON_CLOUD_URL;
     server.stop(true);

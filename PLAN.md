@@ -4376,6 +4376,17 @@ Same day: gpt-6.2-sol 0.87, 0.85 (worse than 6.1). **Gemini 4 Neon (OpenRouter) 
 the choice between them (Gemini closer to the user's cut, gpt-6.1-sol 5x faster and cheaper) is the user's.
 **Decided (the user, 2026-12-08): Gemini 4 Neon.** On Google's Flex tier (half price, may queue; OpenRouter
 `provider.order: ["google-ai-studio/flex"]`): 0.955, 206 s, $0.27 a video. Cloud jobs run unattended, so Flex suits them.
+**Projects sent whole (the user, 2026-12-08), built:** a standalone `.beproj` goes up whole and is edited in place;
+the edit comes back as `<name>_cloud.beproj` beside it (project.json only, its media paths into the original), so the
+user's own project never clashes with it. Uploads are kept by SHA-256 per account (sent once); a job's files and uploads
+unused for 14 days are deleted daily. Not yet: music on a whole project (its file would only be in the cloud's copy),
+projects with media outside their folder, a Beacon in the cloud older than the user's (it must read their project's
+data versions).
+**Later, its own phase: cloud projects (the user, 2026-12-08).** Watch and edit on a phone: the project's media kept in
+the cloud while the project is in use (deleted some time after its last use, a quota per account), 720p proxies made
+there for phones, the project.json edited there and synced to the Mac as `_cloud`, exports from the originals, and a
+web or phone editor. Long-term storage in an S3-compatible bucket (R2: cheap, no download fees; Modal can mount it)
+rather than the Modal Volume, revisiting "Modal only" for storage alone.
 
 ### Permissions made easier (the user, 2026-11-27; candidate)
 

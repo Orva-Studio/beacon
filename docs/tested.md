@@ -23,10 +23,12 @@ feature lands and when it is checked.
 | **Your keys in Beacon Cloud**: with Use My Keys in Beacon Cloud on (the default), the Epidemic Sound key goes with a job's start; off, none leaves the Mac; music with no key refused on the Mac before uploading. Live: a 90 s cut of a take with `music` came back 41.6 s with "Restorative Imagination" under the voice, the job record naming the key, never its value | 2026-12-08 | this branch | core test (`cloud.test.ts`); live run with the user's keys |
 
 | **The cloud rough cut**: with the user's OpenRouter key and the script as instructions, Gemini 4 Neon (Flex) cut the 90 s live clip to 11.5 s (128.97-130.5 s and 140-150 s of the take; the user's own cut kept 129.0-130.2 s and 140-150 s), $0.05; the email links the video and a project zip (`project.json`) that opens in Beacon with the cut, media placed in its `media/` folder. Without the key, Remove Retakes (OpenAI judge) | 2026-12-08 | this branch | live run on the deployed service; the project opened with `LocalCore` |
+| **A standalone project sent whole, edited in place, brought back as `_cloud`**: `cloud_submit` on a standalone project sends its folder (not its lock), each file by SHA-256 so a second send uploaded nothing (3.4 s against 12.6 s); the cloud opened it, transcribed (opening starts no transcript: the recipe asks), Gemini cut it as before; `cloud_download` saved `<name>_cloud.beproj` (project.json only, media paths into the original), which opened with the cut. Daily cleanup deletes job files and unused uploads after 14 days (ran: nothing old yet) | 2026-12-08 | this branch | core test (`cloud.test.ts`: whole-project names and hashes, no lock, music refused, `_cloud` then `_cloud 2`, the copy opens on the original's media); live run on the deployed service |
 ### Not checked yet
 
 - `cloud_submit` from Claude in the real app, with the token added in Settings › AI.
-- The cloud rough cut on a whole video, watched; the returned project relinked to the recordings on the Mac.
+- The cloud rough cut on a whole video, watched; `cloud_download` on one of the user's own standalone projects, opened in the app.
+- The cleanup actually deleting a job's files after 14 days (first due 2026-12-22).
 - A `.brec` with a camera offset through the service, lip-sync checked by eye.
 - Email to anyone but the Resend account's own address (needs a sending domain), a long take through the service, an upload interrupted and resumed for real.
 

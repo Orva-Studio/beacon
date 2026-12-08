@@ -1,5 +1,5 @@
-import { readdirSync, statSync } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { basename, join, relative, sep } from "node:path";
 import { z } from "zod";
 import { jobSignal } from "@beacon/media";
 import { assetName, defineAction, defineFeature, defineQuery } from "@beacon/model";
@@ -18,7 +18,7 @@ export interface CloudJob {
   step?: string | null;
   steps?: { step: string; seconds: number }[];
   error?: string;
-  result?: { bytes: number; url: string; expires: number };
+  result?: { bytes: number; url: string; expires: number; project?: string };
   created: number;
 }
 
@@ -34,6 +34,29 @@ async function call<T>(token: string, path: string, init: RequestInit = {}): Pro
   if (r.status === 401) throw new Error("Beacon Cloud refused the access token: check it in Settings › AI");
   if (!r.ok) throw new Error(`Beacon Cloud: ${init.method ?? "GET"} ${path} failed (${r.status}) ${(await r.text()).slice(0, 300)}`);
   return (await r.json()) as T;
+}
+
+/** A file's SHA-256, which Beacon Cloud keeps uploads by: a file sent before isn't sent again. Remembered while Beacon runs. */
+const hashes = new Map<string, string>();
+async function hashOf(path: string, size: number, signal?: AbortSignal): Promise<string> {
+  const key = `${path}\0${size}\0${statSync(path).mtimeMs}`;
+  const known = hashes.get(key);
+  if (known) return known;
+  const h = new Bun.CryptoHasher("sha256");
+  for await (const chunk of Bun.file(path).stream()) {
+    if (signal?.aborted) throw new Error("cancelled");
+    h.update(chunk);
+  }
+  const hex = h.digest("hex");
+  hashes.set(key, hex);
+  return hex;
+}
+
+/** The .beproj folder a standalone project's media all sit in, found from their paths (actions don't see the project's own path). */
+export function projectFolder(paths: string[]): string | undefined {
+  const dirs = new Set(paths.map((p) => p.split(sep).findLastIndex((s) => s.endsWith(".beproj"))).map((i, k) => (i < 0 ? "" : paths[k]!.split(sep).slice(0, i + 1).join(sep))));
+  const [only] = dirs;
+  return dirs.size === 1 && only && existsSync(join(only, "project.json")) ? only : undefined;
 }
 
 /** The files under a path: itself, or a folder's (a .brec recording), named relative to the folder's parent. */
@@ -60,7 +83,11 @@ const submit = defineAction({
     const used = new Set(ctx.project.tracks.flatMap((t) => t.clips.map((c) => c.assetId)).filter(Boolean));
     const assets = Object.values(ctx.project.assets).filter((a) => used.has(a.id) && (a.kind === "video" || a.kind === "audio" || a.kind === "recording"));
     if (!assets.length) throw new Error("nothing to send: put a recording, video or audio on the timeline first");
-    const name = title ?? (assets.length === 1 ? assetName(assets[0]!) : "Beacon Cloud edit");
+    // A standalone project goes up whole and is edited as it is; otherwise its media, into a new project there.
+    const folder = ctx.project.settings.standalone ? projectFolder(Object.values(ctx.project.assets).map((a) => a.path)) : undefined;
+    // Music the cloud downloads would be in its copy of the project only, and missing from the one brought back.
+    if (folder && music) throw new Error("music isn't available yet when a whole project is sent: add it here with music_add");
+    const name = title ?? (folder ? basename(folder, ".beproj") : assets.length === 1 ? assetName(assets[0]!) : "Beacon Cloud edit");
     return {
       label: "Send to Beacon Cloud",
       task: {
@@ -74,12 +101,20 @@ const submit = defineAction({
             if (v) keys[id] = v;
           }
           if (music && !keys["epidemic-sound-api-key"]) throw new Error(env.pref("cloudKeys") === "on" ? "music needs your Epidemic Sound key: add it in Settings › AI" : "music needs your Epidemic Sound key in the cloud: turn on Use My Keys in Beacon Cloud");
-          const files = assets.flatMap((a) => filesOf(a.path));
-          const total = files.reduce((n, f) => n + f.size, 0);
+          // Not the project's lock (core's LOCK_FILE): up there it would say this Mac still has the project open.
+          const found = folder ? filesOf(folder).filter((f) => !f.name.split(sep).some((s) => s.startsWith(".")) && f.name !== join(basename(folder), "lock")) : assets.flatMap((a) => filesOf(a.path));
+          const total = found.reduce((n, f) => n + f.size, 0);
+          let read = 0;
+          const files = [];
+          for (const f of found) {
+            env.progress(read / total / 4, `Checking ${f.name}`);
+            files.push({ ...f, name: f.name.split(sep).join("/"), hash: await hashOf(f.path, f.size, jobSignal()) });
+            read += f.size;
+          }
           const job = await call<CloudJob & { part: number }>(token, "/jobs", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ title: name, instructions: instructions ?? "", files: files.map(({ name, size }) => ({ name, size })) }),
+            body: JSON.stringify({ title: name, instructions: instructions ?? "", files: files.map(({ name, size, hash }) => ({ name, size, hash })), ...(folder ? { project: basename(folder) } : {}) }),
           });
           let sent = 0;
           for (const [n, f] of files.entries()) {
@@ -89,12 +124,41 @@ const submit = defineAction({
               const size = Math.min(job.part, f.size - p * job.part);
               if (!have.has(p)) await call(token, `/jobs/${job.id}/files/${n}/${p}`, { method: "PUT", body: Bun.file(f.path).slice(p * job.part, p * job.part + size) });
               sent += size;
-              env.progress(sent / total, `Uploading ${f.name} · ${Math.round(sent / 1e6)} of ${Math.round(total / 1e6)} MB`);
+              env.progress(0.25 + (0.75 * sent) / total, `Uploading ${f.name} · ${Math.round(sent / 1e6)} of ${Math.round(total / 1e6)} MB`);
             }
           }
           // The keys go with the start alone: Beacon Cloud hands them to the job's container and keeps none.
           await call(token, `/jobs/${job.id}/start`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ keys, music }) });
-          return () => ({ label: "Send to Beacon Cloud", note: `Uploaded: Beacon Cloud is editing ${name} as ${job.id} and will email the link. Nothing more is needed here: cloud_jobs follows it.` });
+          return () => ({ label: "Send to Beacon Cloud", note: `Uploaded: Beacon Cloud is editing ${name} as ${job.id} and will email the link. Nothing more is needed here: cloud_jobs follows it${folder ? ", and cloud_download brings the edited project back beside this one" : ""}.` });
+        },
+      },
+    };
+  },
+});
+
+const download = defineAction({
+  id: "cloud.download",
+  description:
+    "Bring a finished Beacon Cloud job's edited project back (a standalone project sent whole by cloud_submit): saved beside this project as `<name>_cloud.beproj` (then `_cloud 2`…), only its project.json, its media read from this project's folder, so nothing here is changed or copied. Open it with project_open to review the edit",
+  args: z.strictObject({ id: z.string().regex(/^job-[0-9a-f]+$/).describe("The job, from cloud_jobs") }),
+  resolve: ({ id }, ctx) => {
+    const folder = projectFolder(Object.values(ctx.project.assets).map((a) => a.path));
+    if (!folder) throw new Error("cloud_download is for a standalone project sent whole: open that project first");
+    return {
+      label: "Download from Beacon Cloud",
+      task: {
+        label: `Download ${id} from Beacon Cloud`,
+        run: async (env) => {
+          const token = await tokenOf(env.secret);
+          const doc = await call<{ assets?: Record<string, { path?: unknown }> }>(token, `/jobs/${id}/project`);
+          // Its media paths are inside the project that was sent: point them back into this one.
+          for (const a of Object.values(doc.assets ?? {})) if (typeof a.path === "string" && !a.path.startsWith("/")) a.path = join("..", basename(folder), a.path);
+          const base = folder.replace(/\.beproj$/, "");
+          let to = `${base}_cloud.beproj`;
+          for (let n = 2; existsSync(to); n++) to = `${base}_cloud ${n}.beproj`;
+          mkdirSync(to);
+          writeFileSync(join(to, "project.json"), `${JSON.stringify(doc, null, 2)}\n`);
+          return () => ({ label: "Download from Beacon Cloud", note: `Saved ${to} beside ${basename(folder)}: open it with project_open to review the cloud's edit. ${basename(folder)} is unchanged.` });
         },
       },
     };
@@ -121,7 +185,7 @@ export const cloud = defineFeature({
       default: "on",
     },
   ],
-  actions: [submit],
+  actions: [submit, download],
   queries: [
     defineQuery({
       id: "cloud.jobs",
