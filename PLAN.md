@@ -4382,6 +4382,13 @@ user's own project never clashes with it. Uploads are kept by SHA-256 per accoun
 unused for 14 days are deleted daily. Not yet: music on a whole project (its file would only be in the cloud's copy),
 projects with media outside their folder, a Beacon in the cloud older than the user's (it must read their project's
 data versions).
+**Web app (the user, 2026-12-08), first version built (`beacon-cloud/web`, React + Vite, agent-harness):** send a
+`.beproj` folder from the browser (hashed there, files already up skipped), follow jobs, scrub and download the result,
+time-stamped comments (the service keeps them on the job). Runs locally with no login: its Bun server reads the token and
+keys from the Keychain where Beacon keeps them, so nothing is pasted. Next: `cloud_download` turning the comments into
+Beacon comments in the `_cloud` project; then hosted on Cloudflare with **Sign in with Google**, and the Beacon app
+linked to that account (sign in once in the app, through the browser, so its token and the cloud's account are one: no
+key copied anywhere).
 **Later, its own phase: cloud projects (the user, 2026-12-08).** Watch and edit on a phone: the project's media kept in
 the cloud while the project is in use (deleted some time after its last use, a quota per account), 720p proxies made
 there for phones, the project.json edited there and synced to the Mac as `_cloud`, exports from the originals, and a
