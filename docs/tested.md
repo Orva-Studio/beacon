@@ -22,9 +22,11 @@ feature lands and when it is checked.
 | **The deployed service edits a recording**: `take.brec` uploaded (14.5 s), the job on a Modal L4 (transcribe, silences, Film Look, 1080p export) done 36 s after sending; the download link serves the MP4 and refuses a tampered signature (403); its frame matches the Mac's render of the same import, Film Look's grade apart | 2026-12-08 | this branch | live run through `LocalCore` with the user's token; frames compared by eye |
 | **Your keys in Beacon Cloud**: with Use My Keys in Beacon Cloud on (the default), the Epidemic Sound key goes with a job's start; off, none leaves the Mac; music with no key refused on the Mac before uploading. Live: a 90 s cut of a take with `music` came back 41.6 s with "Restorative Imagination" under the voice, the job record naming the key, never its value | 2026-12-08 | this branch | core test (`cloud.test.ts`); live run with the user's keys |
 
+| **The cloud rough cut**: with the user's OpenRouter key and the script as instructions, Gemini 4 Neon (Flex) cut the 90 s live clip to 11.5 s (128.97-130.5 s and 140-150 s of the take; the user's own cut kept 129.0-130.2 s and 140-150 s), $0.05; the email links the video and a project zip (`project.json`) that opens in Beacon with the cut, media placed in its `media/` folder. Without the key, Remove Retakes (OpenAI judge) | 2026-12-08 | this branch | live run on the deployed service; the project opened with `LocalCore` |
 ### Not checked yet
 
 - `cloud_submit` from Claude in the real app, with the token added in Settings › AI.
+- The cloud rough cut on a whole video, watched; the returned project relinked to the recordings on the Mac.
 - A `.brec` with a camera offset through the service, lip-sync checked by eye.
 - Email to anyone but the Resend account's own address (needs a sending domain), a long take through the service, an upload interrupted and resumed for real.
 

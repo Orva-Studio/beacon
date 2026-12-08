@@ -6,7 +6,7 @@ import { assetName, defineAction, defineFeature, defineQuery } from "@beacon/mod
 
 const TOKEN = "beacon-cloud-token";
 /** The user's keys a cloud job can use, sent with it when they say so (`cloudKeys`): music on their own Epidemic Sound account. */
-const KEYS = ["epidemic-sound-api-key", "openai-api-key"];
+const KEYS = ["epidemic-sound-api-key", "openai-api-key", "openrouter-api-key"];
 /** Beacon Cloud's API; `BEACON_CLOUD_URL` points it elsewhere (a test, another deployment). */
 const api = () => (process.env.BEACON_CLOUD_URL ?? "https://richardbray89--beacon-cloud-api.us-east.modal.run").replace(/\/$/, "");
 
@@ -50,10 +50,10 @@ function filesOf(path: string): { name: string; path: string; size: number }[] {
 const submit = defineAction({
   id: "cloud.submit",
   description:
-    "Send this project's media to Beacon Cloud to be edited there (transcribed, silences removed with the user's learned settings, Film Look, with `music` a calm instrumental Epidemic Sound track ducked under the voice on the user's own key, a 1080p export), then emailed to the user: the media on the timeline is uploaded as a job (job_status; resumes if interrupted), then the cloud job starts and runs without this Mac or agent. When it says the upload is done, the user can close their agent. cloud_jobs follows it. Needs the user's Beacon Cloud access token (Settings › AI). Only when the user asks",
+    "Send this project's media to Beacon Cloud to be edited there (transcribed; rough-cut by Gemini 4 Neon on the user's OpenRouter key, following `instructions`, else retakes removed; silences removed with the user's learned settings; Film Look, with `music` a calm instrumental Epidemic Sound track ducked under the voice on the user's own key, a 1080p export), then emailed to the user with the video and the Beacon project to review it: the media on the timeline is uploaded as a job (job_status; resumes if interrupted), then the cloud job starts and runs without this Mac or agent. When it says the upload is done, the user can close their agent. cloud_jobs follows it. Needs the user's Beacon Cloud access token (Settings › AI). Only when the user asks",
   args: z.strictObject({
     title: z.string().min(1).max(200).optional().describe("What the job and its email are called; the project's name by default"),
-    instructions: z.string().max(10000).optional().describe("What the user asked for, in their words: kept with the job (the cloud agent reads them in a later version)"),
+    instructions: z.string().max(60000).optional().describe("What the user asked for, in their words, and the video's script if there is one (e.g. its script.md): the cloud's rough cut follows them"),
     music: z.boolean().default(false).describe("Add music: needs the user's Epidemic Sound key and Use My Keys in Beacon Cloud on; downloads count against their subscription"),
   }),
   resolve: ({ title, instructions, music }, ctx) => {
@@ -105,12 +105,15 @@ const submit = defineAction({
 export const cloud = defineFeature({
   id: "cloud",
   version: 1,
-  secrets: [{ id: TOKEN, title: "Beacon Cloud access token" }],
+  secrets: [
+    { id: TOKEN, title: "Beacon Cloud access token" },
+    { id: "openrouter-api-key", title: "OpenRouter API key" },
+  ],
   preferences: [
     {
       id: "cloudKeys",
       title: "Use My Keys in Beacon Cloud",
-      description: "Send your API keys (Epidemic Sound) with a Beacon Cloud job so it can use them, on your accounts: used for that job alone and never kept there",
+      description: "Send your API keys (OpenRouter for the rough cut, OpenAI for retakes, Epidemic Sound for music) with a Beacon Cloud job so it can use them, on your accounts: used for that job alone and never kept there",
       options: [
         { id: "on", title: "On", description: "A cloud job can add music on your Epidemic Sound account" },
         { id: "off", title: "Off", description: "No key leaves this Mac: cloud jobs do without music" },

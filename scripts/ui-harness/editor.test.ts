@@ -919,6 +919,7 @@ test.skipIf(skip)("Settings › Transcripts picks the transcriber; OpenAI's wait
   await page.until(`!!document.querySelector('[data-secret="openai-api-key"] input')`);
   // Beacon Cloud's access token is there too.
   expect(await page.evaluate<boolean>(`!!document.querySelector('[data-secret="beacon-cloud-token"] input')`)).toBe(true);
+  expect(await page.evaluate<boolean>(`!!document.querySelector('[data-secret="openrouter-api-key"] input')`)).toBe(true);
   await page.click(...(await centre('[data-secret="openai-api-key"] input')));
   await type("sk-test-123");
   await page.key("Enter", "Enter");
