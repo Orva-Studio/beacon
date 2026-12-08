@@ -2,10 +2,12 @@ import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:f
 import { diagnosticsReport, projectsRedactor, type DiagnosticsExtra } from "./diagnostics";
 import { homedir } from "node:os";
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
-import { createRegistry } from "@beacon/features";
+import { createRegistry, RecipeSchema, yoursKind, YOURS_PREF, yoursOf, type YoursEntry } from "@beacon/features";
+import { palettePng, samplePictures, scratch } from "./transition-preview";
 import { fileFingerprint, pastePng, probeMedia, type RecorderPreviewEvent, type RecorderSources } from "@beacon/media";
 import {
   changedSettings,
+  formatIssues,
   createProject,
   describeSession,
   SESSION_COMMANDS,
@@ -952,7 +954,7 @@ export class LocalCore implements BeaconCore {
     // The last frame of a range is `to` minus a frame, so a sheet up to the end shows content.
     const last = snapSeconds(opts.to, doc.settings.fps) - ticksPerFrame(doc.settings.fps);
     const ticks = spaced.map((t) => Math.min(last, snapSeconds(t, doc.settings.fps)));
-    const img = pngImage(p.frames.sheet(doc, ticks, p.data.get, opts.columns ?? Math.min(count, 4), opts.width ?? 480));
+    const img = pngImage(p.frames.sheet(doc, ticks, p.data.get, opts.columns ?? Math.min(count, 4), opts.width ?? 480, opts.gap));
     return { ...img, times: ticks.map((t) => roundSeconds(ticksToSeconds(t))) };
   }
 
@@ -987,6 +989,10 @@ export class LocalCore implements BeaconCore {
 
   async recorderDevices() {
     return this.#recording.devices();
+  }
+
+  async recorderScreenAllowed() {
+    return this.#recording.screenAllowed();
   }
 
   async recorderAccess(kind: "camera" | "microphone") {
@@ -1073,6 +1079,68 @@ export class LocalCore implements BeaconCore {
 
   preferences(): Promise<PreferenceInfo[]> {
     return this.#config.preferences();
+  }
+
+  async defineTransition(recipe: unknown, opts: { kind?: string } = {}): Promise<{ kind: string; preview: Image; replaced: boolean }> {
+    const parsed = RecipeSchema.safeParse(recipe);
+    if (!parsed.success) throw new Error(`not a recipe: ${formatIssues(parsed.error)}`);
+    const r = parsed.data;
+    const kind = opts.kind ?? yoursKind(r.name);
+    const strip = await this.#transitionStrip(kind, r);
+    const saved = yoursOf((await this.preferences()).find((p) => p.id === YOURS_PREF)?.value);
+    const entry: YoursEntry = {
+      kind,
+      recipe: r,
+      preview: `data:image/png;base64,${Buffer.from(strip.png).toString("base64")}`,
+      frames: strip.frames,
+      still: strip.still,
+      saved: new Date().toISOString(),
+    };
+    const replaced = saved.some((y) => y.kind === kind);
+    if (!replaced && saved.length >= 60) throw new Error("Yours holds 60 transitions: delete one first (transition_remove)");
+    await this.setPreference(YOURS_PREF, JSON.stringify(replaced ? saved.map((y) => (y.kind === kind ? entry : y)) : [...saved, entry]));
+    return { kind, preview: { png: strip.png, width: strip.width, height: strip.height }, replaced };
+  }
+
+  async removeTransition(kind: string): Promise<boolean> {
+    const saved = yoursOf((await this.preferences()).find((p) => p.id === YOURS_PREF)?.value);
+    if (!saved.some((y) => y.kind === kind)) return false;
+    await this.setPreference(YOURS_PREF, JSON.stringify(saved.filter((y) => y.kind !== kind)));
+    return true;
+  }
+
+  /**
+   * A recipe's preview: Beacon's render of it between the two sample shots, a strip of small frames from just before
+   * it to just after (as the built-in tiles have), in a scratch project that is thrown away.
+   */
+  async #transitionStrip(kind: string, recipe: unknown): Promise<Image & { frames: number; still: number }> {
+    const fps = 15;
+    const [lead, tail] = [3, 6];
+    return scratch(async (dir) => {
+      const h = await this.create({ path: join(dir, "preview.beproj"), settings: { width: 576, height: 384, fps: { num: fps, den: 1 } } });
+      try {
+        const [a, b] = (await this.import(h, await samplePictures(dir, 576, 384))).assets as string[];
+        const clips = () => this.doc(h).tracks.flatMap((t) => t.clips);
+        await this.run(h, "clip.remove", { clips: clips().filter((c) => c.assetId).map((c) => c.id) });
+        const track = (await this.run(h, "track.add", { name: "Main", index: 0 })).results[0];
+        await this.run(h, "clip.add", { track, type: "image", assetId: a, start: 0, duration: 3 });
+        await this.run(h, "clip.add", { track, type: "image", assetId: b, start: 3, duration: 3 });
+        await this.run(h, "edit.addTransition", { kind: "crossfade", time: 3 });
+        const t = clips().find((c) => c.type === "transition")!;
+        const r = recipe as { seconds: number; color?: number[] };
+        await this.run(h, "clip.set", { clip: t.id, props: { transition: { kind, recipe, style: undefined, knobs: undefined, ...(r.color ? { color: r.color } : {}) } } });
+        await this.run(h, "clip.trim", { clip: t.id, start: 3 - r.seconds / 2, end: 3 + r.seconds / 2 });
+        const from = 3 - r.seconds / 2 - lead / fps;
+        // Its last frame is the sea after the transition: the sheet stopping a frame short of `to` only repeats it.
+        const to = 3 + r.seconds / 2 + (tail - 1) / fps;
+        // A long one keeps its whole span, sampled more sparsely, rather than stopping at the cut.
+        const frames = Math.min(40, Math.round((to - from) * fps) + 1);
+        const img = await this.sheet(h, { from, to, count: frames, columns: frames, width: 120, gap: 0 });
+        return { ...img, png: await palettePng(img.png), frames, still: Math.round(((3 - from) / (to - from)) * (frames - 1)) };
+      } finally {
+        await this.close(h);
+      }
+    });
   }
 
   async setPreference(id: string, value: string): Promise<void> {

@@ -1,6 +1,6 @@
 {
   "name": "beacon",
-  "version": "0.23.0",
+  "version": "0.25.0",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -18,8 +18,8 @@
     "build": "bun run build:tools && bun run build:engine",
     "build:tools": "bun run scripts/build-tools.ts",
     "build:engine": "cd packages/engine && env -u RUSTUP_TOOLCHAIN ~/.cargo/bin/cargo build --release",
-    "test": "bun test && bun run test:ui && cd packages/engine && env -u RUSTUP_TOOLCHAIN ~/.cargo/bin/cargo test --release",
-    "test:ui": "bun test ./scripts/ui-harness",
+    "test": "BEACON_SILENT=1 bun test && bun run test:ui && cd packages/engine && BEACON_SILENT=1 env -u RUSTUP_TOOLCHAIN ~/.cargo/bin/cargo test --release",
+    "test:ui": "BEACON_SILENT=1 bun test ./scripts/ui-harness",
     "typecheck": "bun run --cwd packages/desktop devkit >/dev/null && tsc --noEmit -p . && cd packages/engine && env -u RUSTUP_TOOLCHAIN ~/.cargo/bin/cargo clippy --workspace --all-targets --quiet -- -D warnings",
     "audit": "bun audit && cd packages/engine && env -u RUSTUP_TOOLCHAIN ~/.cargo/bin/cargo deny check",
     "dump-trec": "bun run scripts/dump-trec.ts",
@@ -49,6 +49,7 @@
     "@codemirror/autocomplete": "6.20.3",
     "@lezer/common": "1.5.3",
     "body-parser": "2.4.0",
+    "cross-spawn": "7.1.2",
     "fast-uri": "3.1.9",
     "hono": "4.13.16",
     "@hono/node-server": "2.1.6",

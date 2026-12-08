@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineFeature, defineQuery, ease, IDENTITY, RgbaSchema, solidLayer, walkClips, ticksToSeconds, type CamtasiaObject, type ClipEval, type EvalContext, type RGBA, type VisualLayer } from "@beacon/model";
+import { defineFeature, defineQuery, ease, IDENTITY, RgbaSchema, textPad, solidLayer, walkClips, ticksToSeconds, type CamtasiaObject, type ClipEval, type EvalContext, type RGBA, type VisualLayer } from "@beacon/model";
 import { fontFamilies, textLayout } from "@beacon/media";
 import { flattenPath, trimLines } from "./svg-path";
 
@@ -14,6 +14,8 @@ const textSchema = z.strictObject({
   lineSpacing: z.number(),
   align: z.enum(["left", "center", "right"]),
   valign: z.enum(["top", "center", "bottom"]),
+  /** A line round the outside of the letters, `width` content pixels out; transparent or 0 for none. */
+  outline: z.strictObject({ color: RgbaSchema, width: z.number().nonnegative().max(100) }).optional(),
 });
 
 const calloutSchema = z.strictObject({
@@ -123,10 +125,12 @@ function evaluateCallout(e: ClipEval, ctx: EvalContext) {
   }
   if (!c.text) return;
   const text = c.count ? countText(c.text.text, c.count, ticksToSeconds(e.time - e.clip.start)) : c.text.text;
+  // The outline reaches past the box; the box stays centred where it was, as the transform centres the content.
+  const pad = textPad(c.text);
   const main: VisualLayer = {
     kind: "visual",
     content: { type: "source", source: ctx.source({ kind: "text", ...c.text, text, width: c.width, height: c.height, scale: rasterScale(e) }) },
-    size,
+    size: [c.width + 2 * pad, c.height + 2 * pad],
     transform: IDENTITY,
   };
   e.layers.push(main);

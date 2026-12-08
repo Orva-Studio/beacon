@@ -47,10 +47,10 @@ export function Section({ children }: { children: ReactNode }) {
 }
 
 /** A row: the label hugging its control, controls ending at the value boxes' column. */
-export function Row({ label, title, children }: { label: string; title?: string; children: ReactNode }) {
+export function Row({ label, title, wrap, children }: { label: string; title?: string; wrap?: boolean; children: ReactNode }) {
   return (
     <div className="mb-2.5 flex items-center gap-2.5">
-      <span className="min-w-14 shrink-0 text-right text-label font-medium text-text-muted" title={title}>
+      <span className={`min-w-14 shrink-0 text-right text-label font-medium text-text-muted ${wrap ? "max-w-14 leading-tight" : ""}`} title={title}>
         {label}
       </span>
       <div className="flex flex-1 items-center">{children}</div>
@@ -224,10 +224,13 @@ export function Slider({
   reset,
   title,
   groove,
+  wrap,
 }: {
   label: string;
   title?: string;
   groove?: string;
+  /** A label of two words wider than the others: on two lines, so its slider lines up with theirs. */
+  wrap?: boolean;
   value: number;
   min?: number;
   max: number;
@@ -238,7 +241,7 @@ export function Slider({
   reset?: () => void;
 }) {
   return (
-    <Row label={label} title={title}>
+    <Row label={label} title={title} wrap={wrap}>
       <div className="mr-3 flex flex-1">
         <SliderTrack value={value} min={min} max={max} step={step} name={label} onChange={onChange} groove={groove} />
       </div>

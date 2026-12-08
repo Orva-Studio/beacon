@@ -143,6 +143,7 @@ export class RemoteCore implements BeaconCore {
   }
   recorderPreview = (): Promise<void> => Promise.reject(new Error("the recorder's preview is only shown in the app"));
   recorderSetOutput = (): Promise<never> => Promise.reject(new Error("the sound output is set in the app"));
+  recorderScreenAllowed = (): Promise<never> => Promise.reject(new Error("Screen Recording is checked in the app"));
   recordSyncCheck = (): Promise<never> => Promise.reject(new Error("the sync check runs in the app"));
   async fetchResource(id: string): Promise<Job> {
     return this.#start("fetchResource", id);

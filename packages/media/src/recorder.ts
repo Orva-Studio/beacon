@@ -105,6 +105,18 @@ export class Recorder {
     return reply;
   }
 
+  /**
+   * Whether Screen Recording is allowed now, asked of a new `beacon-recorder devices` process: the running one keeps
+   * the answer it started with, so it never sees the switch turned on in System Settings.
+   */
+  async screenAllowed(): Promise<boolean> {
+    const path = process.env.BEACON_RECORDER_PATH ?? enginePath("beacon-recorder");
+    const proc = Bun.spawn([path, "devices"], { stdout: "pipe", stderr: "ignore" });
+    const text = await new Response(proc.stdout).text();
+    await proc.exited;
+    return (JSON.parse(text) as RecorderDevices).permissions.screen === "granted";
+  }
+
   async devices(): Promise<RecorderDevices> {
     const { event: _, id: __, ...d } = await this.#send({ cmd: "devices" });
     return d as unknown as RecorderDevices;

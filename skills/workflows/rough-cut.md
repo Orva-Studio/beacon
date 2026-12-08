@@ -40,5 +40,7 @@ Goal: a tight, watchable first cut of `{{recording}}` in a new project at
 6. Review: `transcript_get` once more, and a `frames_sheet` over the whole
    timeline (16-24 frames). Look for cuts that land mid-word (a word missing
    or doubled in the transcript) and fix with `project_undo` or a smaller cut.
-7. Report what you cut (each retake, in a sentence) and the before/after
+7. `track_tidy`, so the user comes back to the rows they need, not ones the
+   cuts emptied.
+8. Report what you cut (each retake, in a sentence) and the before/after
    length.

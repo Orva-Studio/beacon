@@ -1,10 +1,12 @@
-import { memo, useEffect, useState, type ReactNode } from "react";
+import { memo, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import type { Project, Session } from "@beacon/model";
 import type { Host } from "./app";
 import { pressItem } from "./drop";
-import { AI_TOOLS, annotations, audioEffects, visualEffects, type Item } from "./panel-items";
+import { AI_TOOLS, annotations, audioEffects, transitions, visualEffects, type Item } from "./panel-items";
+import { TransitionPreview, useYours } from "./transition";
 import type { Init, RecordSheet } from "./rpc";
-import { Button, Check, DeviceSelect, Icon, ItemTile, LevelMeter, RailButton, type IconName } from "./controls";
+import { Button, Check, DeviceSelect, Icon, ItemTile, LevelMeter, RailButton, Toggle, type IconName } from "./controls";
+import { TRANSITION_RECIPES, YOURS_PREF, type YoursEntry } from "@beacon/features/ui";
 import { HEADPHONES, useCountdown, useNarrationSpan, useRecordLevels } from "./record";
 import { MediaBin } from "./media-bin";
 import { CaptionsWaiting } from "./captions";
@@ -17,6 +19,7 @@ export const TOOLS: { id: string; label: string; icon: IconName }[] = [
   { id: "media", label: "Media", icon: "film-strip" },
   { id: "annotations", label: "Annotations", icon: "chat-centered-text" },
   { id: "visualEffects", label: "Visual Effects", icon: "magic-wand" },
+  { id: "transitions", label: "Transitions", icon: "intersect" },
   { id: "audioEffects", label: "Audio Effects", icon: "waveform" },
   { id: "narration", label: "Narration", icon: "microphone" },
   { id: "ai", label: "AI", icon: "sparkle" },
@@ -33,6 +36,12 @@ export function ToolRail({ session, host }: { session?: Session; host: Host }) {
           </RailButton>
         );
       })}
+      {/* At the foot of the rail, apart from the panels: it opens a dialog. */}
+      <div className="mt-auto">
+        <RailButton active={false} title="Send Feedback" aria-label="Send Feedback" onClick={() => host.app("app.feedback")} data-feedback-open>
+          <Icon name="smiley" size={22} />
+        </RailButton>
+      </div>
     </div>
   );
 }
@@ -58,7 +67,8 @@ export const ToolPanel = memo(function ToolPanel({
   if (tool === "ai") return <AiPanel host={host} />;
   if (tool === "narration") return <NarrationPanel host={host} />;
   const effects = visualEffects(init);
-  const items: Record<string, Item[]> = { annotations: annotations(init), visualEffects: effects, audioEffects: audioEffects(init) };
+  const items: Record<string, Item[]> = { annotations: annotations(init), visualEffects: effects, transitions: transitions(init), audioEffects: audioEffects(init) };
+  if (tool === "transitions") return <ItemsPanel key={tool} title={label} items={items[tool]!} host={host} short={project.settings.height > project.settings.width} />;
   if (items[tool]) return <ItemsPanel key={tool} title={label} items={items[tool]} host={host} />;
   return (
     <Panel title={label}>
@@ -71,28 +81,62 @@ export const ToolPanel = memo(function ToolPanel({
  * Annotations or effects, as Camtasia's panels have them: dragged onto media (on the timeline or the canvas); a
  * click selects one; a double-click applies it to the selected clips. Each use is counted for ⌘K's order.
  */
-function ItemsPanel({ title, items, host }: { title: string; items: Item[]; host: Host }) {
+function ItemsPanel({ title, items: all, host, short }: { title: string; items: Item[]; host: Host; short?: boolean }) {
   const [selected, setSelected] = useState<string>();
+  const cut = all.some((it) => it.command === "edit.addTransition");
+  // Transitions in two tabs, opening on the one for the format; Stylised the user's most used first.
+  const [tab, setTab] = useState<"simple" | "stylised" | "yours">(short ? "stylised" : "simple");
+  const yours = useYours();
+  const used = useView((v) => v.usedItems);
+  const tabOf = (it: Item) => TRANSITION_RECIPES[it.art as keyof typeof TRANSITION_RECIPES]?.tab ?? "stylised";
+  const rank = (it: Item) => {
+    const i = used?.indexOf(it.item) ?? -1;
+    return i < 0 ? Infinity : i;
+  };
+  const items = !cut ? all : tab === "yours" ? yours.map(yoursItem) : all.filter((it) => tabOf(it) === tab).sort((a, b) => (tab === "stylised" ? rank(a) - rank(b) : 0));
+  const saved = (kind: string) => (tab === "yours" ? yours.find((y) => y.kind === kind) : undefined);
+  const forget = (kind: string) => void host.setPreference(YOURS_PREF, JSON.stringify(yours.filter((y) => y.kind !== kind)));
+  const hint = cut ? "Drag onto a clip's edge, or double-click for the whole picture at the nearest cut" : "Drag onto a clip, or double-click";
   const use = (it: Item, command: string, args: unknown) => {
     host.run(command, args);
     host.itemUsed(it.item);
   };
   return (
     <Panel title={title}>
-      <div className="mb-3 text-center text-label text-text-faint">Drag onto a clip, or double-click</div>
+      {cut && (
+        <Toggle
+          className="mb-3"
+          value={tab}
+          options={[
+            { value: "simple", label: "Simple", title: "Quiet transitions for any video" },
+            { value: "stylised", label: "Stylised", title: "Energetic transitions, made for Shorts; your most used first" },
+            { value: "yours", label: "Yours", title: "Transitions an agent designed for you, kept for every project" },
+          ]}
+          onChange={setTab}
+          data-transition-tabs
+        />
+      )}
+      {tab === "yours" && cut && !yours.length ? (
+        <div className="mt-4 px-2 text-center text-label text-text-faint" data-yours-empty>
+          Ask an agent connected to Beacon (Claude Code, Codex…) to design a transition: it appears here, for every project.
+        </div>
+      ) : (
+        <div className="mb-3 text-center text-label text-text-faint">{hint}</div>
+      )}
       <div className="grid grid-cols-2 gap-2">
         {items.map((it) => (
           <ItemTile
             key={it.item}
-            art={it.art}
-            title={`${it.title}. Drag onto a clip, or double-click`}
+            art={cut ? undefined : it.art}
+            picture={cut ? saved(it.art!) ? <YoursPreview entry={saved(it.art!)!} forget={() => forget(it.art!)} /> : <TransitionPreview kind={it.art!} /> : undefined}
+            title={`${it.title}. ${hint}`}
             data-item={it.item}
             selected={selected === it.item}
             onPointerDown={(e) => pressItem(e, it, (command, args) => use(it, command, args), { click: () => setSelected(it.item) })}
             onDoubleClick={() => use(it, it.command, it.args)}
             onContextMenu={(e) => {
               e.preventDefault();
-              host.tileMenu({ item: it.item, add: it.command === "edit.addAnnotation" ? "Add at Playhead" : "Add to Selected Media", command: it.command, args: it.args });
+              host.tileMenu({ item: it.item, add: it.command === "edit.addAnnotation" ? "Add at Playhead" : cut ? "Add at Nearest Cut" : "Add to Selected Media", command: it.command, args: it.args });
             }}
           >
             {it.label}
@@ -100,6 +144,44 @@ function ItemsPanel({ title, items, host }: { title: string; items: Item[]; host
         ))}
       </div>
     </Panel>
+  );
+}
+
+/** A saved transition as a panel item, placed like a built-in one by its kind. */
+const yoursItem = (y: YoursEntry): Item => ({
+  label: y.recipe.name,
+  title: y.recipe.title || y.recipe.name,
+  art: y.kind,
+  item: `transition:${y.kind}`,
+  command: "edit.addTransition",
+  args: { kind: y.kind },
+  traits: ["visual"],
+  cut: { seconds: y.recipe.seconds },
+});
+
+/** A saved transition's tile picture: its strip, rendered when saved (15 frames a second), and a button deleting it from Yours. */
+function YoursPreview({ entry, forget }: { entry: YoursEntry; forget: () => void }) {
+  const n = entry.frames ?? 1;
+  const style = { backgroundImage: entry.preview ? `url(${entry.preview})` : undefined, "--tr-n": n, "--tr-mid": `${n > 1 ? ((entry.still ?? 0) / (n - 1)) * 100 : 0}%`, "--tr-frame": "67ms" } as CSSProperties;
+  return (
+    <span className="group/yours relative block">
+      <span className="tr-sprite relative block aspect-[3/2] w-full overflow-hidden rounded-md bg-black" style={style} data-transition-preview={entry.kind} />
+      <span
+        role="button"
+        title="Delete from Yours (transitions already placed keep it)"
+        aria-label={`Delete ${entry.recipe.name} from Yours`}
+        className="absolute top-1 right-1 hidden size-5 cursor-default items-center justify-center rounded-full bg-black/70 text-text-strong group-hover/yours:flex hover:bg-black"
+        onPointerDown={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          forget();
+        }}
+        data-yours-delete={entry.kind}
+      >
+        <Icon name="x" size={12} />
+      </span>
+    </span>
   );
 }
 

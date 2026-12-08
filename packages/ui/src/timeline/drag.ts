@@ -27,7 +27,7 @@ export interface DragOptions {
  */
 export function timelineDrag(c: DrawingContext, hits: TimelineHits, { trackMenu, markClick, commentHover }: DragOptions) {
   const { canvas, latest, dragState, settling, snapLine, pickedDiamond, anchor, pending, edge, drawRef, draw, run, HEADER, TRACK, TOP, tracks } = c;
-  const { timeAt, roomBefore, gapEnd, spp, xOf, shown, clipAt, rowUnder, headerIcon, arrowAt, volumeHit, edgeAt, sectionAt, commentAt, snapped, pointer } = hits;
+  const { timeAt, roomBefore, gapEnd, spp, xOf, shown, clipAt, rowUnder, headerIcon, arrowAt, volumeHit, edgeAt, transitionAt, sectionAt, commentAt, snapped, pointer } = hits;
 
   const setHeight = (clientY: number) => {
     const r = canvas.current!.getBoundingClientRect();
@@ -224,6 +224,16 @@ export function timelineDrag(c: DrawingContext, hits: TimelineHits, { trackMenu,
     const mark = y >= RULER && markClick ? latest.current.marks?.find((m) => t >= m.start && t <= m.end) : undefined;
     if (mark) return markClick!(mark, e.altKey, e.shiftKey, e.metaKey);
     capture();
+    // A clip transition's block: selected (its fx section shown); its inner edge dragged for its length.
+    const block = transitionAt(e.clientX, e.clientY);
+    if (block) {
+      const halves = [{ clip: block.clip.id, effect: block.fx.id }, ...(block.partner ? [{ clip: block.partner.clip.id, effect: block.partner.fx.id }] : [])];
+      run("selection.set", { clips: [block.clip.id], linked: false });
+      run("effect.select", { effects: halves.map((h) => ({ clip: h.clip, id: h.effect })) });
+      run("inspector.tab", { tab: "effects" });
+      if (block.part === "edge") dragState.current = { kind: "transition", effects: halves, edge: block.edge, x0: x, seconds: block.seconds, max: block.max, key: `transition-${Date.now()}` };
+      return;
+    }
     const arrow = arrowAt(e.clientX, e.clientY);
     if (arrow) {
       pickedDiamond.current = arrow.part === "body" ? undefined : { anim: arrow.anim.id, part: arrow.part };
@@ -280,6 +290,10 @@ export function timelineDrag(c: DrawingContext, hits: TimelineHits, { trackMenu,
         return;
       }
       const clip = y > RULER && x > HEADER ? clipAt(e.clientX, e.clientY) : undefined;
+      if (clip && transitionAt(e.clientX, e.clientY)?.part === "edge") {
+        canvas.current!.style.cursor = "ew-resize";
+        return;
+      }
       const onPlayhead = x > HEADER && (y < RULER || Math.abs(x - xOf(session.playhead)) <= GRAB);
       canvas.current!.style.cursor = onPlayhead || (clip && edgeAt(clip, e.clientX)) ? "ew-resize" : "default";
       return;
@@ -290,6 +304,13 @@ export function timelineDrag(c: DrawingContext, hits: TimelineHits, { trackMenu,
       // Every move, so a pointer back out of the edge stops the scrolling.
       edge.current.x = e.clientX;
       return intoEdge(e.clientX) ? follow(e.clientX) : scrub(e.clientX);
+    }
+    if (d.kind === "transition") {
+      const dt = (x - d.x0) * spp();
+      const frame = 1 / rationalToNumber(project.settings.fps);
+      const seconds = Math.min(d.max, Math.max(frame, d.edge === "start" ? d.seconds + dt : d.seconds - dt));
+      throttled("effect.set", { effects: d.effects, params: { duration: seconds } }, "Transition Duration", d.key);
+      return;
     }
     if (d.kind === "anim") {
       let dt = (x - d.x0) * spp();

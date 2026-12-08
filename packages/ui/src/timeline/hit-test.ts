@@ -1,7 +1,8 @@
 import { secondsToTicks, snapOffset, snapTargets, ticksToSeconds, type Clip, type Track } from "@beacon/model";
+import { nearestCut, transitionEdge, transitionPartner } from "@beacon/features/ui";
 import { takes, type PanelItem } from "../drop";
 import { arrowHalfHeight, clipBox, shownSpan, EDGE, headerIcons, rowAt, RULER, COMMENTS_TOP, SECTION_EDGE, SNAP, TRACKS_TOP, volumeY } from "../timeline-layout";
-import { arrows, stretched, volumeAt, volumePoints } from "../timeline-draw";
+import { arrows, stretched, transitionSpan, volumeAt, volumePoints } from "../timeline-draw";
 import type { TimelineContext } from "./context";
 
 export type TimelineHits = ReturnType<typeof timelineHits>;
@@ -93,6 +94,14 @@ export function timelineHits({ canvas, latest, size, snapLine, HEADER, TRACK, TO
     return { row, track: t?.id, time, bad };
   };
 
+  /** For a transition dragged over the timeline: the cut nearest the pointer, in seconds. */
+  const cutHit = (clientX: number, clientY: number) => {
+    const r = canvas.current?.getBoundingClientRect();
+    if (!r || latest.current.session.group || clientX < r.left + HEADER || clientX > r.right || clientY < r.top || clientY > r.bottom) return undefined;
+    const t = nearestCut(latest.current.project, secondsToTicks(timeAt(clientX)));
+    return t === undefined ? undefined : { time: ticksToSeconds(t) };
+  };
+
   /** The track row under a point (display order: top first), if any. */
   const rowUnder = (y: number) => rowAt(y, TRACK, tracks.length, TOP);
 
@@ -163,15 +172,48 @@ export function timelineHits({ canvas, latest, size, snapLine, HEADER, TRACK, TO
     return undefined;
   };
 
-  /** The section under `x` on the band, and which part: an edge within `SECTION_EDGE` points, else its body. */
-  const sectionAt = (x: number) => {
-    for (const s of latest.current.project.sections) {
-      const [a, b] = [xOf(ticksToSeconds(s.start)), xOf(ticksToSeconds(s.end))];
-      if (x < a - SECTION_EDGE || x > b + SECTION_EDGE) continue;
-      const part: "start" | "end" | "body" = Math.abs(x - a) <= SECTION_EDGE && b - a > SECTION_EDGE * 2 ? "start" : Math.abs(x - b) <= SECTION_EDGE ? "end" : x < a ? "start" : "body";
-      return { section: s, part };
+  /**
+   * A clip transition's block under the pointer, and which part: its inner edge (dragged for its length) or its body.
+   * The clip's own outer edge stays the clip's, for trimming.
+   */
+  const transitionAt = (clientX: number, clientY: number) => {
+    const r = canvas.current!.getBoundingClientRect();
+    const [px, py] = [clientX - r.left, clientY - r.top];
+    const i = rowUnder(py);
+    if (i === undefined || tracks[i]!.locked) return undefined;
+    for (const clip of tracks[i]!.clips) {
+      if (edgeAt(clip, clientX)) continue;
+      const [cs, ce] = [ticksToSeconds(clip.start), ticksToSeconds(clip.start + clip.duration)];
+      const [sa, sb] = shown(tracks[i]!, clip);
+      for (const fx of clip.effects) {
+        const span = transitionSpan(clip, fx);
+        if (!span) continue;
+        const edge = transitionEdge(fx.type)!;
+        const [xa, xb] = span.map((t) => xOf(stretched(t, cs, ce, sa, sb))) as [number, number];
+        // Drawn at least 10 points wide, from its edge.
+        const [lo, hi] = xb - xa < 10 ? (edge === "start" ? [xa, xa + 10] : [xb - 10, xb]) : [xa, xb];
+        if (px < lo - 3 || px > hi + 3) continue;
+        const inner = edge === "start" ? hi : lo;
+        const partner = transitionPartner(tracks, clip, fx);
+        const max = Math.min(ce - cs, partner ? ticksToSeconds(partner.clip.duration) : Infinity);
+        return { clip, fx, partner, edge, part: Math.abs(px - inner) <= 5 ? ("edge" as const) : ("body" as const), seconds: span[1] - span[0], max };
+      }
     }
     return undefined;
+  };
+
+  /**
+   * The section under `x` on the band, and which part: an edge within `SECTION_EDGE` points, else its body. The one
+   * the pointer is over comes first, so where two touch, each side of the join is its own section's edge (a press just
+   * right of it took the left one's end).
+   */
+  const sectionAt = (x: number) => {
+    const spans = latest.current.project.sections.map((s) => ({ s, a: xOf(ticksToSeconds(s.start)), b: xOf(ticksToSeconds(s.end)) }));
+    const hit = spans.find(({ a, b }) => x >= a && x < b) ?? spans.find(({ a, b }) => x >= a - SECTION_EDGE && x <= b + SECTION_EDGE);
+    if (!hit) return undefined;
+    const { s, a, b } = hit;
+    const part: "start" | "end" | "body" = Math.abs(x - a) <= SECTION_EDGE && b - a > SECTION_EDGE * 2 ? "start" : Math.abs(x - b) <= SECTION_EDGE ? "end" : x < a ? "start" : "body";
+    return { section: s, part };
   };
 
   /**
@@ -183,9 +225,10 @@ export function timelineHits({ canvas, latest, size, snapLine, HEADER, TRACK, TO
     const all = latest.current.project.comments;
     const pin = all.filter((c) => c.end === undefined).find((c) => Math.abs(xOf(ticksToSeconds(c.start)) - x) <= 6);
     if (pin) return { comment: pin, part: "body" as const };
-    const bar = all
-      .filter((c) => c.end !== undefined && x >= xOf(ticksToSeconds(c.start)) - SECTION_EDGE && x <= xOf(ticksToSeconds(c.end)) + SECTION_EDGE)
-      .sort((p, q) => p.end! - p.start - (q.end! - q.start))[0];
+    const bars = (pad: number) =>
+      all.filter((c) => c.end !== undefined && x >= xOf(ticksToSeconds(c.start)) - pad && x < xOf(ticksToSeconds(c.end)) + pad).sort((p, q) => p.end! - p.start - (q.end! - q.start));
+    // Under the pointer first, as with sections: where two touch, each side of the join is its own bar's edge.
+    const bar = bars(0)[0] ?? bars(SECTION_EDGE)[0];
     if (!bar) return undefined;
     const [a, b] = [xOf(ticksToSeconds(bar.start)), xOf(ticksToSeconds(bar.end!))];
     const part: "start" | "end" | "body" = Math.abs(x - a) <= SECTION_EDGE && b - a > SECTION_EDGE * 2 ? "start" : Math.abs(x - b) <= SECTION_EDGE ? "end" : x < a ? "start" : "body";
@@ -212,5 +255,5 @@ export function timelineHits({ canvas, latest, size, snapLine, HEADER, TRACK, TO
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
 
-  return { timeAt, roomBefore, gapEnd, spp, xOf, shown, clipAt, dropHit, mediaHit, rowUnder, headerIcon, arrowAt, volumeHit, edgeAt, sectionAt, commentAt, snapped, pointer };
+  return { timeAt, roomBefore, gapEnd, spp, xOf, shown, clipAt, dropHit, mediaHit, cutHit, rowUnder, headerIcon, arrowAt, volumeHit, edgeAt, transitionAt, sectionAt, commentAt, snapped, pointer };
 }

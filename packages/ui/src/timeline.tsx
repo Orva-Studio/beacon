@@ -90,7 +90,7 @@ export function Timeline({ project: full, session, waveforms, thumbs, clipTypes,
   }, [session.timeline.top, TOP]);
 
   const draw = () =>
-    drawTimeline({ canvas, latest, size, staticLayer, dragState, settling, snapLine, pickedDiamond, loaded, flashes, HEADER, nested, clipTypes, label, redraw: () => drawRef.current(), dropHit: hits.dropHit, mediaHit: hits.mediaHit });
+    drawTimeline({ canvas, latest, size, staticLayer, dragState, settling, snapLine, pickedDiamond, loaded, flashes, HEADER, nested, clipTypes, label, redraw: () => drawRef.current(), dropHit: hits.dropHit, mediaHit: hits.mediaHit, cutHit: hits.cutHit });
 
   useEffect(() => {
     const el = box.current!;
@@ -156,6 +156,7 @@ export function Timeline({ project: full, session, waveforms, thumbs, clipTypes,
   const hits = timelineHits(context);
   const dropRef = useRef<DropTarget>(undefined);
   dropRef.current = (cx, cy, item) => {
+    if (item.cut) return ((h) => (h ? { clip: h.clip.id, time: h.time } : hits.cutHit(cx, cy)))(hits.dropHit(cx, cy, item));
     if (item.media) return ((h) => (h && !h.bad ? { time: h.time, ...(h.track ? { track: h.track } : {}) } : undefined))(hits.mediaHit(cx, cy, item.media.seconds));
     return ((h) => h && { clip: h.clip.id, time: h.time })(hits.dropHit(cx, cy, item));
   };

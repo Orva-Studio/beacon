@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./fonts/fonts.css";
 @import "./art/art.css";
+@import "./transition-art/transition-art.css";
 
 /*
  * The editor's design tokens: every colour the UI uses, by role. Tailwind
@@ -96,6 +97,10 @@
   --color-clip-audio-edge: #5a3f20;
   --color-clip-annotation: #2e2246;
   --color-clip-annotation-edge: #45336a;
+  --color-clip-transition: #14363a;
+  --color-clip-transition-edge: #1f5157;
+  --color-transition-block: #27a08c;
+  --color-transition-grip: rgba(255, 255, 255, 0.75);
   --color-clip-ghost: rgba(37, 43, 40, 0.85);
   --color-wave: #e8964a;
   --color-clip-badge: rgba(13, 15, 14, 0.8);
@@ -198,4 +203,93 @@ body {
 /* Electrobun moves the window from a mousedown anywhere in a drag region; its controls must still click. */
 .electrobun-webkit-app-region-drag :is(button, input, select, a) {
   --electrobun-app-region: no-drag;
+}
+
+/* AiWorking's marks, and the shimmer across what a working agent is doing. */
+.ai-working :is(.ai-spin, .ai-ring, .ai-bloom) {
+  transform-box: view-box;
+  transform-origin: 8px 8px;
+}
+.ai-spin {
+  animation: ai-spin 1.1s linear infinite;
+}
+.ai-ring {
+  animation: ai-ring 1.2s ease-out infinite;
+}
+.ai-bloom {
+  animation: ai-bloom 1.2s ease-in-out infinite alternate;
+}
+.ai-shimmer {
+  background: linear-gradient(90deg, currentColor 35%, var(--color-text-strong) 50%, currentColor 65%) 0 0 / 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: ai-shimmer 2s linear infinite;
+}
+@keyframes ai-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes ai-ring {
+  from {
+    transform: scale(0.8);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+@keyframes ai-bloom {
+  from {
+    opacity: 0.3;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes ai-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+.ai-working-idle * {
+  animation: none !important;
+  opacity: 0.5;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-working *,
+  .ai-shimmer {
+    animation: none !important;
+  }
+}
+
+/* A transition's preview: a strip of frames Beacon rendered (scripts/transition-previews.ts), its middle frame still,
+   played through while the pointer is on its tile or Style option. */
+.tr-sprite {
+  background-size: calc(var(--tr-n) * 100%) 100%;
+  background-position: var(--tr-mid) 0;
+  background-repeat: no-repeat;
+}
+button:hover .tr-sprite,
+[data-option]:hover .tr-sprite,
+[role="option"][aria-selected="true"] .tr-sprite {
+  animation: tr-play calc(var(--tr-n) * var(--tr-frame, 50ms)) steps(var(--tr-n), jump-none) infinite;
+}
+@keyframes tr-play {
+  from {
+    background-position: 0% 0;
+  }
+  to {
+    background-position: 100% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tr-sprite {
+    animation: none !important;
+  }
 }

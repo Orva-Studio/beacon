@@ -45,6 +45,8 @@ export interface SheetOptions {
   columns?: number;
   /** Width of each cell in pixels. */
   width?: number;
+  /** Pixels between cells (4); 0 for a strip played frame by frame. */
+  gap?: number;
 }
 
 /** Export options: codec, data rates, keyframes, profile, frame rate, size, audio. */
@@ -216,7 +218,7 @@ export interface SchemaInfo {
   }[];
   /** `defaults`: what a clip without its own values has. */
   props: { id: string; description: string; animatable: string[]; schema: Record<string, unknown>; defaults: Record<string, unknown> }[];
-  effects: { id: string; title: string; description: string; traits: string[]; schema: Record<string, unknown>; presets?: EffectPreset[]; importFile?: { label: string; extensions: string[]; query: string; keep?: string }; tune?: { label: string; title: string; action: string }; choices?: Record<string, Record<string, { label: string; art?: string }>>; needs?: string[]; preparing?: string; turnsCamera?: number }[];
+  effects: { id: string; title: string; description: string; traits: string[]; hidden?: boolean; schema: Record<string, unknown>; presets?: EffectPreset[]; importFile?: { label: string; extensions: string[]; query: string; keep?: string }; tune?: { label: string; title: string; action: string }; choices?: Record<string, Record<string, { label: string; art?: string }>>; needs?: string[]; preparing?: string; turnsCamera?: number }[];
   /** The Annotations and Audio Effects panels' items (Visual Effects lists `effects`). */
   panelItems: PanelItemDef[];
 }
@@ -359,6 +361,13 @@ export interface BeaconCore {
    */
   setPreference(id: string, value: string): Promise<void>;
   /**
+   * Saves a transition recipe for every project (the Transitions panel's Yours tab), as `kind` (default `yours-` and
+   * its name's slug), replacing one saved as that kind; its preview is rendered between two sample shots and returned.
+   */
+  defineTransition(recipe: unknown, opts?: { kind?: string }): Promise<{ kind: string; preview: Image; replaced: boolean }>;
+  /** Deletes a saved transition from Yours (projects using it keep their copy); false when there was none. */
+  removeTransition(kind: string): Promise<boolean>;
+  /**
    * Panel items by use, app-wide, most used (and most lately) first: `annotation:<preset>`, `effect:<id>`,
    * `audio:fade-in`, `ai:<tool>`. ⌘K lists them first.
    */
@@ -418,6 +427,8 @@ export interface BeaconCore {
   checkOutput(h: ProjectHandle, path: string, opts?: { overwrite?: boolean }): Promise<void>;
   /** Permissions, displays, cameras and microphones the recorder can use. */
   recorderDevices(): Promise<RecorderDevices>;
+  /** Whether Screen Recording is allowed now, even when it was turned on after Beacon started. */
+  recorderScreenAllowed(): Promise<boolean>;
   /** Asks macOS for the camera or microphone permission; the status after. */
   recorderAccess(kind: "camera" | "microphone"): Promise<string>;
   /** The Record dialog's preview of the sources, sent to `fn` until called again; with none, it stops. Only in the app. */

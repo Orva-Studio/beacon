@@ -143,6 +143,31 @@ test.skipIf(skip)("value boxes clamp: typing past 100% or stepping past it stays
   await page.key("Escape", "Escape");
 });
 
+test.skipIf(skip)("a text annotation's Line Spacing and Outline: the Line Spacing slider sets it, Thickness shows once the outline has a colour, each change one undo step", async () => {
+  await select([callout.id]);
+  await run("inspector.tab", { tab: "callout" });
+  const text = () => (clip(callout.id).props.callout as { text: { lineSpacing: number; outline?: { color: number[]; width: number } } }).text;
+  const label = (name: string) => `[...document.querySelectorAll('span')].some((s) => s.textContent === '${name}')`;
+  const farRight = (name: string) =>
+    page.evaluate<{ x: number; y: number }>(`(() => { const hit = [...document.querySelectorAll('[data-slider-hit]')].find((h) => { for (let e = h.parentElement; e; e = e.parentElement) if (e.firstElementChild?.tagName === 'SPAN' && e.firstElementChild.textContent === '${name}') return true; return false; }); hit.scrollIntoView({ block: 'center' }); const b = hit.getBoundingClientRect(); return { x: b.x + b.width - 2, y: b.y + b.height / 2 }; })()`);
+  await page.until(label("Line Spacing"));
+  expect(await page.evaluate<boolean>(label("Thickness"))).toBe(false);
+  const steps = (await ui.core.history(ui.handle)).undo.length;
+  const spacing = await farRight("Line Spacing");
+  await page.click(spacing.x, spacing.y);
+  await arrived(() => text().lineSpacing > 150);
+  await run("clip.set", { clips: [callout.id], props: { callout: { text: { ...text(), outline: { color: [0, 0, 0, 1], width: 4 } } } } });
+  await page.until(label("Thickness"));
+  const thickness = await farRight("Thickness");
+  await page.click(thickness.x, thickness.y);
+  await arrived(() => (text().outline?.width ?? 0) > 30);
+  expect(text().outline!.color).toEqual([0, 0, 0, 1]);
+  expect((await ui.core.history(ui.handle)).undo.length - steps).toBe(3);
+  for (let k = 0; k < 3; k++) await ui.core.undo(ui.handle);
+  expect(text().lineSpacing).toBe(0);
+  expect(text().outline).toBeUndefined();
+});
+
 test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at the playhead (nothing drawn); a prompt typed and Made is drawn from HTML into the clip with its transparency, one undo step; Make Again keeps the first as a take to pick; a Look, a background colour or the timing draws it again", async () => {
   // Apple's on-device model, standing in for beacon-writer: a name is a lower third, anything else a title. WebKit draws for real.
   const writer = join(dir, "motion-writer");
@@ -186,6 +211,32 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     await page.until("document.querySelector('[data-motion-prompt]')?.tagName === 'TEXTAREA'");
     await page.evaluate("document.querySelector('textarea[data-motion-prompt]').focus()");
     await type("Sarah Chen, head of design");
+    // Before it's made, a reference image picked in Finder is copied into the project's media and named on the tab; Remove takes it away.
+    const png = join(dir, "reference.png");
+    writeFileSync(png, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"));
+    ui.chooseFile(png);
+    await page.evaluate("document.querySelector('[data-motion-reference-add]').click()");
+    await arrived(() => !!(motion().props.motion as { reference?: string }).reference);
+    expect(ui.menus).toContain("chooseFile:png,jpg,jpeg,webp,gif");
+    await page.until("(document.querySelector('[data-motion-reference]')?.textContent ?? '') === 'reference.png'");
+    await page.evaluate("document.querySelector('[data-motion-reference-remove]').click()");
+    await arrived(() => !(motion().props.motion as { reference?: string }).reference);
+    // A skill: Import Skill… reads a SKILL.md picked in Finder into the list kept for every project, picks it on the
+    // clip and for new ones; None takes it off.
+    const skillDir = join(dir, "paper-cutout");
+    mkdirSync(skillDir, { recursive: true });
+    writeFileSync(join(skillDir, "SKILL.md"), "---\nname: paper-cutout\n---\n\n# Paper Cutout\n\nCream torn-paper cards on a dark ground.");
+    const skillTo = (v: string) => page.evaluate(`(() => { const s = document.querySelector('[data-motion-skill]'); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    ui.chooseFile(join(skillDir, "SKILL.md"));
+    await skillTo("\u0000import");
+    await arrived(() => !!(motion().props.motion as { skill?: string }).skill);
+    expect(ui.menus).toContain("chooseFile:md,markdown,txt");
+    const skillId = (motion().props.motion as { skill: string }).skill;
+    expect(JSON.parse((await ui.core.preferences()).find((p) => p.id === "motionSkills")!.value)).toEqual([{ id: skillId, name: "paper-cutout", text: "# Paper Cutout\n\nCream torn-paper cards on a dark ground." }]);
+    await page.until(`document.querySelector('[data-motion-skill]').value === ${JSON.stringify(skillId)}`);
+    await arrived(() => ui.menus.includes(`setPreference:motionSkill=${JSON.stringify(skillId)}`));
+    await skillTo("");
+    await arrived(() => !(motion().props.motion as { skill?: string }).skill);
     const before = (await ui.core.history(ui.handle)).undo.length;
     await page.evaluate("document.querySelector('[data-motion-make]').scrollIntoView({ block: 'center' })");
     await page.click(...(await centre("[data-motion-make]")));
@@ -193,6 +244,9 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     await page.until("!!document.querySelector('[data-motion-making-note]')", 10_000);
     await page.until("(document.querySelector('[data-motion-make]')?.textContent ?? '') === 'Make Again · Free'", 20_000);
     await page.until("!document.querySelector('[data-motion-making-note]')");
+    // Made, the tab edits it: Apple's templates have no Revise, so the prompt and Make Again stay, with Look and Words.
+    await page.until("document.querySelector('[data-motion-tab]').dataset.motionMode === 'edit'");
+    expect(await page.evaluate<boolean>("!document.querySelector('[data-motion-skill]') && !document.querySelector('[data-motion-reference-add]') && !document.querySelector('[data-motion-revise]') && !!document.querySelector('[data-motion-look]')")).toBe(true);
     type Takes = { manual: string; look: string; timing: string; takes: { prompt: string; html: string; assetId?: string }[]; shown: number };
     const m = () => motion().props.motion as Takes;
     expect(m().manual).toBe("Sarah Chen, head of design");
@@ -224,32 +278,6 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     await arrived(() => ui.menus.includes("setPreference:motionLook=tech"));
     await page.evaluate(`[...document.querySelectorAll('[data-motion-timing] button')].find((b) => b.textContent === 'All at Once').click()`);
     await arrived(() => m().timing === "together");
-    // A reference image picked in Finder: copied into the project's media, named on the tab; Remove takes it away.
-    const png = join(dir, "reference.png");
-    writeFileSync(png, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"));
-    ui.chooseFile(png);
-    await page.evaluate("document.querySelector('[data-motion-reference-add]').click()");
-    await arrived(() => !!(motion().props.motion as { reference?: string }).reference);
-    expect(ui.menus).toContain("chooseFile:png,jpg,jpeg,webp,gif");
-    await page.until("(document.querySelector('[data-motion-reference]')?.textContent ?? '') === 'reference.png'");
-    await page.evaluate("document.querySelector('[data-motion-reference-remove]').click()");
-    await arrived(() => !(motion().props.motion as { reference?: string }).reference);
-    // A skill: Import Skill… reads a SKILL.md picked in Finder into the list kept for every project, picks it on the
-    // clip and for new ones; None takes it off.
-    const skillDir = join(dir, "paper-cutout");
-    mkdirSync(skillDir, { recursive: true });
-    writeFileSync(join(skillDir, "SKILL.md"), "---\nname: paper-cutout\n---\n\n# Paper Cutout\n\nCream torn-paper cards on a dark ground.");
-    const skillTo = (v: string) => page.evaluate(`(() => { const s = document.querySelector('[data-motion-skill]'); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-    ui.chooseFile(join(skillDir, "SKILL.md"));
-    await skillTo("\u0000import");
-    await arrived(() => !!(motion().props.motion as { skill?: string }).skill);
-    expect(ui.menus).toContain("chooseFile:md,markdown,txt");
-    const skillId = (motion().props.motion as { skill: string }).skill;
-    expect(JSON.parse((await ui.core.preferences()).find((p) => p.id === "motionSkills")!.value)).toEqual([{ id: skillId, name: "paper-cutout", text: "# Paper Cutout\n\nCream torn-paper cards on a dark ground." }]);
-    await page.until(`document.querySelector('[data-motion-skill]').value === ${JSON.stringify(skillId)}`);
-    await arrived(() => ui.menus.includes(`setPreference:motionSkill=${JSON.stringify(skillId)}`));
-    await skillTo("");
-    await arrived(() => !(motion().props.motion as { skill?: string }).skill);
     // The page it was drawn from, shown in Finder (beside its movie, in the project), to open in any editor.
     const revealed: (string | undefined)[] = [];
     const reveal = ui.core.reveal;
@@ -261,10 +289,7 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     expect(revealed[0]).toBe(ui.core.doc(ui.handle).assets[take.assetId!]!.path.replace(/\.mov$/, ".html"));
     expect(readFileSync(revealed[0]!, "utf8")).toContain(take.html.split("\n")[0]!);
     await expect(ui.core.reveal(ui.handle, "/etc/hosts")).rejects.toThrow("only files in the project's folder");
-    // Edit: Revise needs OpenAI or Claude (Apple's model here); Edit Code… shows the code beside a live preview, and
-    // Save draws it as a new take, made by you.
-    await page.until("(document.querySelector('[data-motion-revise]')?.textContent ?? '') === 'Revise · Needs OpenAI or Claude'");
-    await page.until("document.querySelector('[data-motion-revise]').disabled");
+    // Edit Code… shows the code beside a live preview, and Save draws it as a new take, made by you.
     // The timing change above draws it again 600 ms after (restyle's wait): let that run first, or Save is refused.
     await Bun.sleep(700);
     await motionIdle();
@@ -323,6 +348,14 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     await page.until("!document.querySelector('[data-motion-code-dialog]')");
     // No Use for All: each graphic's Look is its own.
     expect(await page.evaluate<boolean>("!document.querySelector('[data-motion-look-all]')")).toBe(true);
+    // With OpenAI, a made graphic is edited by asking: Revise first, no Make Again, and a design of its own hides Look.
+    await ui.core.setPreference("motionPlanner", "openai");
+    await page.until("(document.querySelector('[data-motion-revise]')?.textContent ?? '') === 'Revise · ~$0.15'");
+    expect(await page.evaluate<boolean>("document.querySelector('[data-motion-revise]').disabled && !document.querySelector('[data-motion-make]') && !document.querySelector('[data-motion-look]') && !document.querySelector('[data-motion-prompt]')")).toBe(true);
+    await page.evaluate("document.querySelector('[data-motion-note]').focus()");
+    await type("slower");
+    await page.until("!document.querySelector('[data-motion-revise]').disabled");
+    await ui.core.setPreference("motionPlanner", "apple");
     await motionIdle();
     for (let n = (await ui.core.history(ui.handle)).undo.length - steps; n > 0; n--) await ui.core.undo(ui.handle);
     expect(clips().some((c) => c.type === "motion")).toBe(false);
@@ -721,7 +754,7 @@ test.skipIf(skip)("New Project starts Standalone ticked when the last project wa
   await page.until("!document.body.innerText.includes('New Project')");
 });
 
-test.skipIf(skip)("opened without a project, the start screen offers New Project, the last four projects with when each was opened, and Open…", async () => {
+test.skipIf(skip)("opened without a project, the start screen offers New Project, the last eight projects (two rows, then scrolled) with when each was opened, and Open…", async () => {
   const path = join(dir, "start.beproj");
   const core = new LocalCore();
   await core.close(await core.create({ path }));
@@ -731,7 +764,7 @@ test.skipIf(skip)("opened without a project, the start screen offers New Project
     { path: "/Users/someone/Movies/Beacon/Launch.beproj", name: "Launch", opened: now - 3 * 3_600_000, thumb: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" },
     { path: "/Users/someone/Movies/Beacon/Tutorial.beproj", name: "Tutorial", opened: now - 26 * 3_600_000 },
     { path: "/Users/someone/Movies/Beacon/Old.beproj", name: "Old", opened: new Date(2025, 2, 3, 12).getTime() },
-    { path: "/Users/someone/Movies/Beacon/Fifth.beproj", name: "Fifth", opened: new Date(2025, 1, 1).getTime() },
+    ...[5, 6, 7, 8, 9, 10].map((n) => ({ path: `/Users/someone/Movies/Beacon/P${n}.beproj`, name: `P${n}`, opened: new Date(2025, 1, 12 - n).getTime() })),
   ];
   const start = await serveUi(path, { closed: true, recent });
   const view = await openPage(start.url);
@@ -741,9 +774,16 @@ test.skipIf(skip)("opened without a project, the start screen offers New Project
     const shown = await view.evaluate<string[]>(rows);
     expect(shown.slice(0, 3)).toEqual(["start 5 minutes ago", "Launch 3 hours ago", "Tutorial yesterday"]);
     // Each shows the project as it was last left, when the app has a picture of it.
-    expect(await view.evaluate<boolean[]>(`[...document.querySelectorAll('[data-recent]')].map((r) => !!r.querySelector('img'))`)).toEqual([false, true, false, false]);
+    expect(await view.evaluate<boolean[]>(`[...document.querySelectorAll('[data-recent]')].map((r) => !!r.querySelector('img'))`)).toEqual([false, true, false, false, false, false, false, false]);
     // Older ones by date, in the Mac's format.
     expect(shown[3]).toMatch(/^Old .*\b3\b.*2025$/);
+    // The last eight, two rows in view and the rest scrolled to.
+    expect(shown.length).toBe(8);
+    expect(shown.at(-1)).toStartWith("P8 ");
+    const list = await view.evaluate<{ scroll: number; client: number; first: number }>(`(() => { const l = document.querySelector('[data-recent-list]'); return { scroll: l.scrollHeight, client: l.clientHeight, first: document.querySelector('[data-recent]').getBoundingClientRect().height }; })()`);
+    expect(list.scroll).toBeGreaterThan(list.client);
+    expect(list.client).toBeGreaterThanOrEqual(list.first * 2);
+    expect(list.client).toBeLessThan(list.first * 3);
     // A right-click asks for the project's menu (Open, Show in Finder, Remove from Recent Projects, Move to Trash…).
     const [lx, ly] = await view.evaluate<[number, number]>(`(() => { const r = document.querySelectorAll('[data-recent]')[1].getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
     await view.rightClick(lx, ly);
@@ -775,7 +815,7 @@ test.skipIf(skip)("opened without a project, the start screen offers New Project
     await start.core.shortcutReset("app.new");
     // The list follows Open Recent as the app changes it.
     start.send("recent", recent.slice(1));
-    await view.until(`${rows}.length === 4 && ${rows}[0].startsWith('Launch')`);
+    await view.until(`${rows}.length === 8 && ${rows}[0].startsWith('Launch')`);
     start.send("recent", recent);
     await view.until(`${rows}[0].startsWith('start ')`);
     await view.evaluate(`[...document.querySelectorAll('button')].find((b) => b.textContent === 'Open…').click()`);
@@ -1202,7 +1242,12 @@ test.skipIf(skip)("⌘E with clips selected exports only those: just audio clips
   await page.key("e", "KeyE", ["meta"]);
   await page.until("!!document.querySelector('[data-export-only]')");
   expect(await title()).toContain("Export Selection");
-  expect(await page.evaluate<string>("document.querySelector('[data-export-only]').getAttribute('aria-label')")).toStartWith("Export the selected clips only (1 clip, ");
+  expect(await page.evaluate<string>("document.querySelector('[data-export-only]').getAttribute('aria-label')")).toBe("Selected Clip");
+  expect(await page.evaluate<string>("document.querySelector('[data-export-only]').textContent")).toStartWith("Selected Clip1 clip · ");
+  // Which one is going out is said at the top and on the button, so a selection isn't exported by mistake.
+  expect(await page.evaluate<string>("document.querySelector('[data-export-only]').getAttribute('aria-checked')")).toBe("true");
+  expect(await page.evaluate<string>("document.querySelector('[data-export-whole]').getAttribute('aria-checked')")).toBe("false");
+  expect(await page.evaluate<string>("document.querySelector('[data-export-go]').textContent")).toBe("Export Selection");
   expect(await page.evaluate<string | null>(label("Audio only"))).toBe("true");
   expect(await page.evaluate<boolean>("document.body.innerText.includes('.wav')")).toBe(true);
   await page.key("Enter", "Enter");
@@ -1210,11 +1255,12 @@ test.skipIf(skip)("⌘E with clips selected exports only those: just audio clips
   await arrived(() => existsSync(out), 60_000);
   expect(existsSync(out)).toBe(true);
   rmSync(out, { force: true });
-  // Unticked, the project's usual video format; Audio only then still goes back to audio.
+  // The whole video: the project's usual video format; Audio only then still goes back to audio.
   await page.key("e", "KeyE", ["meta"]);
   await page.until("!!document.querySelector('[data-export-only]')");
-  await page.evaluate("document.querySelector('[data-export-only]').click()");
+  await page.evaluate("document.querySelector('[data-export-whole]').click()");
   await page.until(`${label("Audio only")} === "false"`);
+  expect(await page.evaluate<string>("document.querySelector('[data-export-go]').textContent")).toBe("Export");
   await page.evaluate(`[...document.querySelectorAll('[role=checkbox]')].find((b) => b.getAttribute('aria-label') === 'Audio only').click()`);
   await page.until(`${label("Audio only")} === "true"`);
   await page.key("Escape", "Escape");
@@ -1229,8 +1275,8 @@ test.skipIf(skip)("⌘E with clips selected exports only those: just audio clips
   expect(await disabled("Audio only")).toBe(true);
   await page.evaluate("[...document.querySelectorAll('button')].find((b) => /^Options/.test(b.textContent ?? ''))?.click()");
   await page.until(`${label("Encode audio")} === "false"`);
-  // Unticked, it's the whole project again, with its sound.
-  await page.evaluate("document.querySelector('[data-export-only]').click()");
+  // The whole video again, with its sound.
+  await page.evaluate("document.querySelector('[data-export-whole]').click()");
   await page.until(`${label("Encode audio")} === "true"`);
   expect(await disabled("Audio only")).toBe(false);
   await page.key("Escape", "Escape");
@@ -1242,7 +1288,7 @@ test.skipIf(skip)("⌘E with clips selected exports only those: just audio clips
   await select([camera.id]);
   await page.key("e", "KeyE", ["meta"]);
   await page.until("!!document.querySelector('[data-export-only]')");
-  expect(await page.evaluate<string>("document.querySelector('[data-export-only]').getAttribute('aria-label')")).toStartWith("Export the selected clips only (1 clip, ");
+  expect(await page.evaluate<string>("document.querySelector('[data-export-only]').getAttribute('aria-label')")).toBe("Selected Clip");
   await page.key("Escape", "Escape");
   await page.until("!document.querySelector('[data-export-only]')");
   await run("group.close", {});
@@ -1252,6 +1298,7 @@ test.skipIf(skip)("⌘E with clips selected exports only those: just audio clips
   await page.key("e", "KeyE", ["meta"]);
   await page.until("[...document.querySelectorAll('[role=checkbox]')].some((b) => b.getAttribute('aria-label') === 'Audio only')");
   expect(await has("[data-export-only]")).toBe(false);
+  expect(await has("[data-export-whole]")).toBe(false);
   expect(await page.evaluate<string | null>(label("Audio only"))).toBe("false");
   expect(await disabled("Audio only")).toBe(false);
   await page.key("Escape", "Escape");
@@ -1337,7 +1384,7 @@ test.skipIf(skip)("Audio only lists just .wav, .m4a and .mp3, comes back to each
   await page.until(`!!document.querySelector('input[data-rate]')`);
   expect(await shown()).toEqual([false, false, true]);
   await page.screenshot(join(dir, "export-audio-only.png"));
-  await page.evaluate(`[...document.querySelectorAll('button')].find((b) => b.textContent === 'Export').click()`);
+  await page.evaluate(`document.querySelector('[data-export-go]').click()`);
   await arrived(() => existsSync(join(dir, "Voice.mp3")), 20000);
   expect(existsSync(join(dir, "Voice.mp3"))).toBe(true);
 }, 30000);
@@ -1398,6 +1445,55 @@ test.skipIf(skip)("Record previews the chosen screen and camera with the size ea
   await page.until("!document.querySelector('[data-record]')");
   await arrived(() => JSON.stringify(previews().at(-1)) === "{}");
   expect(previews().at(-1)).toEqual({});
+});
+
+test.skipIf(skip)("Help › Send Feedback… (or the rail's smiley): anonymous unless an email is given; a message, an optional reply email, diagnostics on (readable first); Send needs words, then thanks", async () => {
+  const before = ui.menus.length;
+  // The smiley at the foot of the tool rail asks the app for it, as Help › Send Feedback… does.
+  await page.click(...(await centre("[data-feedback-open]")));
+  await arrived(() => ui.menus.slice(before).includes("app:app.feedback"));
+  ui.send("feedback", {});
+  await page.until("!!document.querySelector('[data-feedback]')");
+  expect(await page.evaluate<string>("document.querySelector('[data-feedback-anonymous]').textContent")).toContain("Sent anonymously");
+  expect(await page.evaluate<boolean>("document.querySelector('[data-feedback-send]').disabled")).toBe(true);
+  expect(await page.evaluate<string>("document.querySelector('[data-feedback-diagnostics]').getAttribute('aria-checked')")).toBe("true");
+  await page.click(...(await centre("[data-feedback-show]")));
+  await page.until("document.querySelector('[data-feedback-report]')?.textContent.includes('Beacon 0.0.0')");
+  await page.click(...(await centre("[data-feedback-message]")));
+  await type("Export stalled at 80%");
+  await page.click(...(await centre("[data-feedback-email]")));
+  await type("tester@example.com");
+  expect(await page.evaluate<string>("document.querySelector('[data-feedback-anonymous]').textContent")).toContain("with your email");
+  await page.click(...(await centre("[data-feedback-send]")));
+  await page.until("!!document.querySelector('[data-feedback-sent]')");
+  const sent = ui.menus.slice(before).find((m) => m.startsWith("sendFeedback:"))!;
+  expect(JSON.parse(sent.slice("sendFeedback:".length))).toEqual({ message: "Export stalled at 80%", email: "tester@example.com", diagnostics: true });
+  await page.key("Escape", "Escape");
+  await page.until("!document.querySelector('[data-feedback-sent]')");
+});
+
+test.skipIf(skip)("Screen Recording refused: once it is turned on in System Settings, the Record dialog offers Relaunch Beacon, which asks the app to relaunch", async () => {
+  const devices = {
+    permissions: { screen: "not granted", camera: "granted", microphone: "granted" },
+    displays: [],
+    cameras: [{ id: "cam-1", name: "MacBook Pro Camera" }],
+    microphones: [{ id: "mic-1", name: "Blue Yeti" }],
+    outputs: [],
+  };
+  ui.setNarrationDevices({ ...devices, sources: {}, hear: false, screenOn: false });
+  const before = ui.menus.length;
+  ui.send("recordSheet", { ...devices, mode: "take", sources: { screen: { display: 1, fps: 60 } } });
+  await page.until("!!document.querySelector('[data-permission-open=screen]')");
+  expect(await page.evaluate<boolean>("!document.querySelector('[data-relaunch]')")).toBe(true);
+  // Turned on: within the next check (every two seconds), the prompt to relaunch.
+  ui.setNarrationDevices({ ...devices, sources: {}, hear: false, screenOn: true });
+  await page.until("!!document.querySelector('[data-relaunch]')", 5000);
+  expect(await page.evaluate<string>("document.querySelector('[data-permission-relaunch]').textContent")).toContain("Screen Recording is on");
+  await page.click(...(await centre("[data-relaunch]")));
+  await arrived(() => ui.menus.slice(before).includes("app:app.relaunch"));
+  expect(ui.menus.slice(before)).toContain("app:app.relaunch");
+  await page.key("Escape", "Escape");
+  await page.until("!document.querySelector('[data-record]')");
 });
 
 test.skipIf(skip)("Record asks macOS for a ticked camera it hasn't been asked about as the dialog opens, not at Record; allowed, its preview starts", async () => {
@@ -2145,8 +2241,8 @@ test.skipIf(skip)("Settings › Shortcuts lists every action, searchable; pressi
   // An agent's change shows in the open list; Reset All puts every key back.
   ui.send("settingsSheet", { exportColorSpace: "bt709", autoProxy: { recording: true, video: true }, proxyMode: "quiet", tab: "shortcuts" });
   await page.until("!!document.querySelector('[data-shortcuts]')");
-  await ui.core.shortcutSet("edit.addComment", [{ key: "m", modifiers: ["option"] }]);
-  await page.until(`document.querySelector('${row("edit.addComment")} [data-shortcut-keys]')?.textContent === "⌥M"`);
+  await ui.core.shortcutSet("edit.addComment", [{ key: "j", modifiers: ["option"] }]);
+  await page.until(`document.querySelector('${row("edit.addComment")} [data-shortcut-keys]')?.textContent === "⌥J"`);
   await page.screenshot(join(dir, "shortcuts.png"));
   await page.click(...(await centre("[data-shortcuts-reset-all]")));
   await page.until(`document.querySelector('${row("edit.split")} [data-shortcut-keys]').textContent === "⌘T"`);
@@ -2231,6 +2327,12 @@ test.skipIf(skip)("the command palette opens on ⌘K and adds what the panels do
   expect(all.slice(-tools.filter((t) => !used.includes(t)).length)).toEqual(tools.filter((t) => !used.includes(t)));
   expect(all.some((e) => e.startsWith("app.") || e.includes("playhead"))).toBe(false);
   await page.screenshot(join(dir, "palette.png"));
+
+  // A transition shows its rendered preview (the user found its picture empty), loaded like the panel's tiles.
+  await type("ink");
+  await page.until("document.querySelector('[data-entry]')?.dataset.entry === 'transition:ink'");
+  await page.until("getComputedStyle(document.querySelector('[data-entry=\"transition:ink\"] .tr-sprite')).backgroundImage.includes('transition-art/ink.webp')");
+  await page.screenshot(join(dir, "palette-transition.png"));
 
   // An annotation goes in at the playhead.
   await type("rectangle");
@@ -4982,8 +5084,8 @@ test.skipIf(skip)("Dynamic Captions: a look from the Look menu (which then shows
   await arrived(() => em() === 1);
   expect(await undo()).toBe(n + 1);
   await page.until("!!document.querySelector('[data-caption-word=\"1\"][data-em]')");
-  // Fewer settings show at first: Box and Highlight, Shadow, Words and Keywords are folded until opened.
-  for (const f of ["caption-box", "caption-shadow", "caption-words", "caption-keywords"]) expect(await page.evaluate<string>(`document.querySelector('[data-fold="${f}"]').getAttribute('aria-expanded')`)).toBe("false");
+  // Fewer settings show at first: Box and Highlight, Outline, Shadow, Words and Keywords are folded until opened.
+  for (const f of ["caption-box", "caption-outline", "caption-shadow", "caption-words", "caption-keywords"]) expect(await page.evaluate<string>(`document.querySelector('[data-fold="${f}"]').getAttribute('aria-expanded')`)).toBe("false");
   expect(await page.evaluate<boolean>("!!document.querySelector('[data-caption-reveal]')")).toBe(false);
   await page.click(...(await centre('[data-fold="caption-words"]')));
   await page.until("!!document.querySelector('[data-caption-reveal]')");
@@ -5858,6 +5960,14 @@ test.skipIf(skip)("an agent working from a terminal says what it is doing in a t
   await asAuthor("claude-code", () => ui.core.agentStatus(ui.handle, "Reading the transcript"));
   await page.until("document.querySelector('[data-agent-activity]')?.textContent === 'Reading the transcript'");
   expect(await page.evaluate<string>("document.querySelector('[data-agent-activity]').closest('[data-toast]').textContent")).toContain("Claude Code is working");
+  // Each agent its own animated mark (Claude Code's orbiting dots); one Beacon doesn't know pulses in its green.
+  expect(await page.evaluate<string>("document.querySelector('[data-agent-activity]').closest('[data-toast]').querySelector('[data-ai-working]').dataset.aiWorking")).toBe("orbit");
+  expect(await page.evaluate<string>("getComputedStyle(document.querySelector('[data-agent-activity] .ai-shimmer')).animationName")).toBe("ai-shimmer");
+  await asAuthor("some-agent", () => ui.core.agentStatus(ui.handle, "Looking"));
+  await page.until("!!document.querySelector('[data-agent-activity=some-agent]')");
+  expect(await page.evaluate<string>("document.querySelector('[data-agent-activity=some-agent]').closest('[data-toast]').querySelector('[data-ai-working]').dataset.aiWorking")).toBe("pulse");
+  await page.evaluate("document.querySelector('[data-agent-activity=some-agent]').closest('[data-toast]').querySelector('button[title=Dismiss]').click()");
+  await page.until("!document.querySelector('[data-agent-activity=some-agent]')");
   await asAuthor("claude-code", () => ui.core.agentStatus(ui.handle, "Capturing hackertube.org, about a minute"));
   await page.until("document.querySelector('[data-agent-activity]')?.textContent === 'Capturing hackertube.org, about a minute'");
   expect(await page.evaluate<number>("document.querySelectorAll('[data-agent-activity]').length")).toBe(1);
@@ -6633,6 +6743,36 @@ test.skipIf(skip)("Sections: a band under the ruler; a plain drag on its empty t
   await run("timeline.snapping", { on: true });
 }, 30_000);
 
+// Where two sections touch, a press just right of the join took the left one's end (the user, 2026-12-04): the one
+// the pointer is over owns the join's side it is on.
+test.skipIf(skip)("where two sections touch, the start of the one on the right drags from just right of the join, the end of the one on the left from just left of it", async () => {
+  const steps = (await ui.core.history(ui.handle)).undo.length;
+  await run("timeline.snapping", { on: false });
+  const box = await timelineBox();
+  const s = await session();
+  const header = headerWidth(ui.core.doc(ui.handle).tracks);
+  const xAt = (t: number) => box.x + header + ((t - s.timeline.start) / (s.timeline.end - s.timeline.start)) * (box.w - header);
+  const y = box.y + RULER + BAND / 2;
+  const span = s.timeline.end - s.timeline.start;
+  const t = (f: number) => Math.round((s.timeline.start + span * f) * 30) / 30;
+  const join = t(0.4);
+  await run("section.add", { start: t(0.1), end: join, name: "Intro" });
+  await run("section.add", { start: join, end: t(0.7), name: "Explanation" });
+  await Bun.sleep(300);
+  const [intro, expl] = ui.core.doc(ui.handle).sections;
+  // The right one's start, pressed 3 points right of the join, made shorter.
+  await page.drag([xAt(join) + 3, y], [xAt(join + span * 0.1), y]);
+  await arrived(() => ui.core.doc(ui.handle).sections[1]!.start !== expl!.start);
+  expect(ui.core.doc(ui.handle).sections[0]).toMatchObject({ id: intro!.id, start: intro!.start, end: intro!.end });
+  expect(ticksToSeconds(ui.core.doc(ui.handle).sections[1]!.start)).toBeGreaterThan(join + span * 0.05);
+  // The left one's end, pressed 3 points left of where it ends, made shorter.
+  await page.drag([xAt(join) - 3, y], [xAt(join - span * 0.1), y]);
+  await arrived(() => ui.core.doc(ui.handle).sections[0]!.end !== intro!.end);
+  expect(ticksToSeconds(ui.core.doc(ui.handle).sections[0]!.end)).toBeLessThan(join - span * 0.05);
+  for (let n = (await ui.core.history(ui.handle)).undo.length - steps; n > 0; n--) await ui.core.undo(ui.handle);
+  await run("timeline.snapping", { on: true });
+}, 30_000);
+
 test.skipIf(skip)("a section's colour is chosen from its right-click menu's Colour (or by an agent), its bar drawn in it; Automatic goes back to its name's", async () => {
   const steps = (await ui.core.history(ui.handle)).undo.length;
   try {
@@ -6700,10 +6840,54 @@ test.skipIf(skip)("Comment on Clip (the clip menu) writes a comment over the cli
     await page.key("Escape", "Escape");
     await page.until("!document.querySelector('[data-comment-editor]')");
     expect(comments()).toHaveLength(2);
+
+    // ⌥M does the same on the selection, and the clip menu shows it.
+    await select([callout.id]);
+    await Bun.sleep(200);
+    await page.evaluate("document.activeElement?.blur()");
+    await page.key("m", "KeyM", ["alt"]);
+    await page.until("document.activeElement?.hasAttribute('data-comment-text')", 5000);
+    expect(await page.evaluate<string>("document.activeElement.value")).toBe(`[${callout.id}] `);
+    await page.key("Escape", "Escape");
+    await page.until("!document.querySelector('[data-comment-editor]')");
+    expect((await ui.core.shortcuts()).find((x) => x.id === "edit.commentOnClip")!.keys.map(keysLabel)).toEqual(["⌥M"]);
+    // As an agent's action: the comment over the selection, its text their ids.
+    await run("edit.commentOnClip");
+    await arrived(() => comments().length === 3);
+    expect(comments().find((x) => x.text === `[${callout.id}]`)?.end).toBe(clip(callout.id).start + clip(callout.id).duration);
   } finally {
     while ((await ui.core.history(ui.handle)).undo.length > steps) await ui.core.undo(ui.handle);
   }
 });
+
+test.skipIf(skip)("a comment at a moment becomes one over a stretch from its right-click menu (comment.span), whose end then drags on the Comments lane; the same turns it back into a moment", async () => {
+  const steps = (await ui.core.history(ui.handle)).undo.length;
+  await run("timeline.snapping", { on: false });
+  try {
+    const box = await timelineBox();
+    const s = await session();
+    const header = headerWidth(ui.core.doc(ui.handle).tracks);
+    const span = s.timeline.end - s.timeline.start;
+    const xAt = (time: number) => box.x + header + ((time - s.timeline.start) / span) * (box.w - header);
+    const y = box.y + COMMENTS_TOP + LANE / 2;
+    const comment = () => ui.core.doc(ui.handle).comments[0]!;
+    const start = Math.round((s.timeline.start + span * 0.2) * 30) / 30;
+    await run("comment.add", { start, text: "Tighten this" });
+    await run("comment.span", { comment: comment().id });
+    expect(ticksToSeconds(comment().end!) - start).toBeCloseTo(Math.min(3, span * 0.8), 1);
+    expect((await ui.core.history(ui.handle)).undo.at(-1)).toBe("Make Comment a Stretch");
+    await Bun.sleep(300);
+    const end = ticksToSeconds(comment().end!);
+    await page.drag([xAt(end) - 2, y], [xAt(end + span * 0.1), y]);
+    await arrived(() => ticksToSeconds(comment().end!) > end + span * 0.05);
+    expect(ticksToSeconds(comment().start)).toBeCloseTo(start, 2);
+    await run("comment.span", { comment: comment().id });
+    expect(comment().end).toBeUndefined();
+  } finally {
+    for (let n = (await ui.core.history(ui.handle)).undo.length - steps; n > 0; n--) await ui.core.undo(ui.handle);
+    await run("timeline.snapping", { on: true });
+  }
+}, 30_000);
 
 test.skipIf(skip)("Comments: a lane under the Sections band; a plain press scrubs, a double-click-drag writes one over a stretch, ⌥-drag one over others, ⇧M one at the playhead (typed first, ⇧Enter a new line); they overlap each other and sections; hovered, its text shows; a click picks it and takes the playhead there, a double-click edits, a drag moves it, right-click offers its menu, ⌫ deletes it", async () => {
   const steps = (await ui.core.history(ui.handle)).undo.length;
@@ -6943,3 +7127,175 @@ test.skipIf(skip)("the project shown again (the reply to init) keeps the picture
   await Bun.sleep(300);
   expect(await page.evaluate<boolean>(shown)).toBe(true);
 });
+
+test.skipIf(skip)("Yours: a transition an agent saved shows in the Transitions panel's Yours tab with its rendered preview, is placed by a double-click with its recipe copied in, is in the Kind menu, and its × deletes it from Yours (the placed one keeps its copy)", async () => {
+  const steps = (await ui.core.history(ui.handle)).undo.length;
+  await ui.core.setPreference("transitionRecipes", "[]");
+  await run("clip.split", { at: 2 });
+  await run("playhead.set", { time: 2.1 });
+  await run("panel.show", { tool: "transitions" });
+  await page.until(`!!document.querySelector('[data-transition-tabs]')`);
+  await page.click(...(await centre("[data-transition-tabs] button:nth-child(3)")));
+  await page.until("!!document.querySelector('[data-yours-empty]')");
+  const recipe = { name: "Centre Iris", title: "A hard circle opens on the next shot", tab: "simple" as const, seconds: 0.5, combine: "shader" as const, shader: { id: "circle-open" as const, params: [0.01] }, passes: [], controls: [] };
+  const { kind } = await ui.core.defineTransition(recipe);
+  await page.until(`!!document.querySelector('[data-transition-preview="${kind}"]')`);
+  expect(await page.evaluate<boolean>(`getComputedStyle(document.querySelector('[data-transition-preview="${kind}"]')).backgroundImage.startsWith('url("data:image/png')`)).toBe(true);
+  expect(await page.evaluate<boolean>("!!document.querySelector('[data-yours-empty]')")).toBe(false);
+  await page.screenshot(join(dir, "transitions-yours.png"));
+  await page.dblclick(...(await centre(`[data-item="transition:${kind}"]`)));
+  await arrived(() => clips().some((c) => c.type === "transition"));
+  const t = clips().find((c) => c.type === "transition")!;
+  expect(t.props.transition).toMatchObject({ kind, recipe });
+  await page.until("!!document.querySelector('[data-transition-kind]')");
+  expect(await page.evaluate<string>("document.querySelector('[data-transition-kind]').value")).toBe(kind);
+  // Deleted from Yours: gone from the tab, while the placed one keeps its copy and its name in the menu.
+  await page.hover(...(await centre(`[data-item="transition:${kind}"]`)));
+  await page.click(...(await centre(`[data-yours-delete="${kind}"]`)));
+  await page.until("!!document.querySelector('[data-yours-empty]')");
+  expect(JSON.parse((await ui.core.preferences()).find((p) => p.id === "transitionRecipes")!.value)).toEqual([]);
+  expect(clips().find((c) => c.id === t.id)!.props.transition).toMatchObject({ kind, recipe });
+  expect(await page.evaluate<string>(`[...document.querySelectorAll('[data-transition-kind] option')].find((o) => o.value === "${kind}")?.textContent ?? ""`)).toBe("Centre Iris");
+  for (let n = (await ui.core.history(ui.handle)).undo.length - steps; n > 0; n--) await ui.core.undo(ui.handle);
+  await page.click(...(await centre("[data-transition-tabs] button:first-child")));
+}, 60_000);
+
+test.skipIf(skip)("Transitions: a panel of tiles previewed on hover, in Simple and Stylised tabs (Simple first in a landscape video, Stylised most used first); double-clicking one puts it on the nearest cut (every track cut there) on a Transitions track, with its own tab; changing the kind keeps the clip; Apply to All covers the other cut where every track cuts", async () => {
+  const steps = (await ui.core.history(ui.handle)).undo.length;
+  await run("clip.split", { at: 2 });
+  await run("clip.split", { at: 4 });
+  await run("playhead.set", { time: 2.2 });
+  await run("panel.show", { tool: "transitions" });
+  await page.until(`!!document.querySelector('[data-item="transition:dip"]')`);
+  const tiles = () => page.evaluate<string[]>("[...document.querySelectorAll('[data-transition-preview]')].map((e) => e.dataset.transitionPreview)");
+  expect(await tiles()).toEqual(["blur", "dip", "crossfade", "slide", "push", "wipe", "cube", "page-curl", "doorway", "iris"]);
+  const stylised = async () => {
+    await page.click(...(await centre('[data-transition-tabs] button:nth-child(2)')));
+    await page.until(`!!document.querySelector('[data-item="transition:zoom"]')`);
+  };
+  expect(await page.evaluate<boolean>(`document.body.innerText.includes(${JSON.stringify("Drag onto a clip's edge, or double-click for the whole picture at the nearest cut")})`)).toBe(true);
+  await page.dblclick(...(await centre('[data-item="transition:dip"]')));
+  const transitions = () => clips().filter((c) => c.type === "transition");
+  await arrived(() => transitions().length === 1);
+  const t = transitions()[0]!;
+  expect(ticksToSeconds(t.start + t.duration / 2)).toBe(2);
+  expect(ui.core.doc(ui.handle).tracks.find((k) => k.clips.some((c) => c.id === t.id))!.name).toBe("Transitions");
+  await page.until("!!document.querySelector('[data-transition-tab]')");
+  expect((await session()).inspector).toBe("transition");
+
+  // Another kind from the tab: the same clip, now a Flash in white.
+  await page.evaluate(`(() => { const s = document.querySelector('[data-transition-kind]'); s.value = 'flash'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await arrived(() => (transitions()[0]?.props.transition as { kind: string }).kind === "flash");
+  expect(transitions().map((c) => c.id)).toEqual([t.id]);
+  expect(transitions()[0]).toMatchObject({ start: t.start, duration: t.duration });
+  expect((transitions()[0]!.props.transition as { color: number[] }).color).toEqual([1, 1, 1, 1]);
+
+  // Ink, then one of its styles from the Style list (each option its own rendered preview), then its own control.
+  await page.evaluate(`(() => { const s = document.querySelector('[data-transition-kind]'); s.value = 'ink'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await arrived(() => (transitions()[0]?.props.transition as { kind: string }).kind === "ink");
+  await page.until("!!document.querySelector('[data-transition-style]') && !!document.querySelector('[data-transition-knob=\"wobble\"]')");
+  await page.click(...(await centre("[data-transition-style]")));
+  await page.until(`!!document.querySelector('[data-option="splash"] .tr-ink--splash')`);
+  await page.click(...(await centre('[data-option="splash"]')));
+  await arrived(() => (transitions()[0]?.props.transition as { style?: string }).style === "splash");
+  // Chosen, the list closes (it sat in a <label>, which clicked its button again and reopened it).
+  await page.until("!document.querySelector('[data-transition-tab] [data-option]')");
+  // Drips have no blob: Ink's blob controls go.
+  await page.click(...(await centre("[data-transition-style]")));
+  await page.until(`!!document.querySelector('[data-option="drips"]')`);
+  await page.click(...(await centre('[data-option="drips"]')));
+  await arrived(() => (transitions()[0]?.props.transition as { style?: string }).style === "drips");
+  await page.until("!document.querySelector('[data-transition-knob=\"wobble\"]')");
+  await run("panel.show", { tool: "transitions" });
+  await stylised();
+  await page.click(...(await centre('[data-transition-tabs] button:first-child')));
+  await page.evaluate(`(() => { const s = document.querySelector('[data-transition-kind]'); s.value = 'flash'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await arrived(() => (transitions()[0]?.props.transition as { kind: string }).kind === "flash");
+  expect((transitions()[0]!.props.transition as { style?: string }).style).toBeUndefined();
+
+  // A style can bring its own controls: Cube turned from outside has none, from inside a direction and a colour.
+  await page.evaluate(`(() => { const s = document.querySelector('[data-transition-kind]'); s.value = 'cube'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await arrived(() => (transitions()[0]?.props.transition as { kind: string }).kind === "cube");
+  await page.until("!!document.querySelector('[data-transition-style]')");
+  expect(await page.evaluate<boolean>("!!document.querySelector('[data-transition-direction]')")).toBe(false);
+  await run("clip.set", { clip: t.id, props: { transition: { style: "inside" } } });
+  await page.until("!!document.querySelector('[data-transition-direction]')");
+  await page.evaluate(`(() => { const s = document.querySelector('[data-transition-kind]'); s.value = 'flash'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await arrived(() => (transitions()[0]?.props.transition as { kind: string }).kind === "flash");
+
+  // Apply to All: the cut at 4 s gets it too (and any other where every track cuts), as one undo step.
+  await page.click(...(await centre("[data-transition-all]")));
+  await arrived(() => transitions().length >= 2);
+  const centres = transitions().map((c) => ticksToSeconds(c.start + c.duration / 2));
+  expect(centres).toContain(2);
+  expect(centres).toContain(4);
+  expect(transitions().every((c) => (c.props.transition as { kind: string }).kind === "flash")).toBe(true);
+  await ui.core.undo(ui.handle);
+  expect(transitions().length).toBe(1);
+
+  await run("timeline.view", { start: 0, end: 8 });
+  // Dragged where no clip takes it (the Transitions track's empty time), over the whole picture at the cut nearest the drop.
+  const piece = clips().find((c) => c.assetId === screen.assetId && ticksToSeconds(c.start) === 4)!;
+  let { box, xAt, y, h } = await timelinePlaces(piece.id);
+  const row = await timelinePlaces(transitions()[0]!.id);
+  // Stylised, most used first: Whip, used through ⌘K's count, leads; the rest keep their order.
+  await ui.core.itemUsed("transition:whip");
+  await stylised();
+  await page.until(`document.querySelector('[data-transition-preview]')?.dataset.transitionPreview === "whip"`);
+  expect(await tiles()).toEqual(["whip", "zoom", "flash", "shake", "glitch", "glitch-blocks", "vhs", "rgb-split", "ripped-paper", "ink", "burst", "light-sweep", "liquid", "splat", "film-burn", "flicker", "whip-pan", "speed-ramp", "light-leak", "ripple", "swirl", "warp", "pixelize", "cross-zoom", "grid", "tv-off"]);
+  await page.drag(await centre('[data-item="transition:zoom"]'), [box.x + xAt(4.4), box.y + row.y + row.h / 2], undefined, 20);
+  await arrived(() => transitions().length === 2);
+  const zoom = transitions().find((c) => (c.props.transition as { kind: string }).kind === "zoom")!;
+  expect(ticksToSeconds(zoom.start + zoom.duration / 2)).toBe(4);
+
+  // Dragged onto a clip near its start, at a cut: going into that clip and out of the one before (not their linked
+  // camera or audio), drawn as a block either side of the cut; clicked, both halves are selected in the fx tab; one's
+  // inner edge dragged, both last longer.
+  // The recording's bottom track scrolled into view: other tests leave more tracks than fit. The timeline clamps
+  // the offset to its tracks' height a moment later, so it's measured once that has come back.
+  await run("timeline.scroll", { top: 10_000 });
+  for (let k = 0; k < 100 && ((await session()).timeline.top ?? 0) >= 10_000; k++) await Bun.sleep(20);
+  ({ box, xAt, y, h } = await timelinePlaces(piece.id));
+  const before = clips().find((c) => c.assetId === screen.assetId && c.start + c.duration === piece.start)!;
+  await page.drag(await centre('[data-item="transition:whip"]'), [box.x + xAt(4.2), box.y + y + h / 2], undefined, 20);
+  await arrived(() => clip(piece.id).effects.some((e) => e.type === "transition-in"));
+  const fx = clip(piece.id).effects.find((e) => e.type === "transition-in")!;
+  const out = clip(before.id).effects.find((e) => e.type === "transition-out")!;
+  expect(fx.params).toMatchObject({ kind: "whip", duration: 0.15 });
+  expect(out.params).toMatchObject({ kind: "whip", duration: 0.15 });
+  expect(clips().filter((c) => (c.linkId === piece.linkId || c.linkId === before.linkId) && c.id !== piece.id && c.id !== before.id).every((c) => !c.effects.some((e) => e.type.startsWith("transition-")))).toBe(true);
+  expect((await session()).inspector).toBe("effects");
+  await page.until(`${timelinePixel(xAt(4.03), y + h - 6)} === "39,160,140" && ${timelinePixel(xAt(3.97), y + h - 6)} === "39,160,140"`);
+  await run("selection.clear");
+  await run("effect.select", { effects: [] });
+  await page.click(box.x + xAt(4.07), box.y + y + h / 2);
+  for (let k = 0; k < 100 && (await session()).effects.length !== 2; k++) await Bun.sleep(20);
+  expect((await session()).effects).toEqual([{ clip: piece.id, id: fx.id }, { clip: before.id, id: out.id }]);
+  await page.drag([box.x + xAt(4.15), box.y + y + h / 2], [box.x + xAt(4.65), box.y + y + h / 2], undefined, 12);
+  await arrived(() => Number(clip(piece.id).effects.find((e) => e.id === fx.id)!.params.duration) > 0.5);
+  expect(Number(clip(piece.id).effects.find((e) => e.id === fx.id)!.params.duration)).toBeCloseTo(0.65, 1);
+  expect(Number(clip(before.id).effects.find((e) => e.id === out.id)!.params.duration)).toBeCloseTo(0.65, 1);
+
+  // A saved transition chosen in the edge's Kind menu (a plain menu: its options have no pictures) brings its recipe.
+  const saved = { name: "Edge Iris", title: "A hard circle opens on the next shot", tab: "simple" as const, seconds: 0.5, combine: "shader" as const, shader: { id: "circle-open" as const, params: [0.01] }, passes: [], controls: [] };
+  const { kind: yoursKind } = await ui.core.defineTransition(saved);
+  await page.until(`!!document.querySelector('[data-effect-param="kind"] option[value="${yoursKind}"]')`);
+  await page.evaluate(`(() => { const s = document.querySelector('[data-effect-param="kind"]'); s.value = ${JSON.stringify(yoursKind)}; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  await arrived(() => clip(piece.id).effects.find((e) => e.id === fx.id)!.params.kind === yoursKind);
+  expect(clip(piece.id).effects.find((e) => e.id === fx.id)!.params.recipe).toEqual(saved);
+  await ui.core.removeTransition(yoursKind);
+
+  // A Crossfade from the fx section's kind menu keeps the pair; its Apply to All puts the pair on the track's other cut
+  // (the clip at 2 s), one undo step.
+  await run("effect.set", { effects: [{ clip: piece.id, effect: fx.id }, { clip: before.id, effect: out.id }], params: { kind: "crossfade" } });
+  await page.until("!!document.querySelector('[data-effect-tune-run]')");
+  await page.click(...(await centre("[data-effect-tune-run]")));
+  const first = clips().find((c) => c.assetId === screen.assetId && c.start + c.duration === before.start)!;
+  await arrived(() => clip(first.id).effects.some((e) => e.type === "transition-out"));
+  expect(clip(first.id).effects.find((e) => e.type === "transition-out")!.params).toMatchObject({ kind: "crossfade" });
+  expect(clip(before.id).effects.find((e) => e.type === "transition-in")!.params).toMatchObject({ kind: "crossfade" });
+
+  await run("timeline.scroll", { top: 0 });
+  while ((await ui.core.history(ui.handle)).undo.length > steps) await ui.core.undo(ui.handle);
+  expect(transitions().length).toBe(0);
+}, 30_000);

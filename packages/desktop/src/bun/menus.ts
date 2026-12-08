@@ -86,6 +86,9 @@ export function createMenus(app: MenusApp) {
     const s = app.shortcuts().find((x) => x.id === id);
     // The window opens the comment's editor at the playhead: its text is typed before it is added.
     if (id === "edit.addComment") return message("commentAction", { op: "new" });
+    // On the selection (the clicked clip, from the clip menu); its text, too, is typed before it's added.
+    if (id === "edit.commentOnClip")
+      return void core.session(h).then((s) => (s.selection[0] ? message("commentAction", { comment: s.selection[0], op: "clip" }) : status("Select a clip to comment on")), fail);
     if (id === "project.undo") core.undo(h).catch(fail);
     else if (id === "project.redo") core.redo(h).catch(fail);
     else if (id === "project.undoAgents") core.undoAgents(h).catch(fail);
@@ -190,6 +193,7 @@ export function createMenus(app: MenusApp) {
           { label: "Playhead", submenu: [item("edit.trimToPlayhead:start"), item("edit.trimToPlayhead:end")] },
           SEPARATOR,
           item("edit.addComment"),
+          item("edit.commentOnClip"),
           SEPARATOR,
           item("app.projectSettings", { enabled: open }),
         ],
@@ -232,7 +236,7 @@ export function createMenus(app: MenusApp) {
           { role: "bringAllToFront" },
         ],
       },
-      { label: "Help", submenu: [item("app.diagnostics")] },
+      { label: "Help", submenu: [item("app.feedback", { label: "Send Feedback…" }), item("app.diagnostics")] },
     ]);
   }
 
@@ -291,7 +295,7 @@ export function createMenus(app: MenusApp) {
       action("edit.cut"),
       action("edit.copy"),
       own("Copy ID", "copyId"),
-      own("Comment on Clip", "comment"),
+      action("edit.commentOnClip"),
       SEPARATOR,
       action("edit.delete"),
       ...(target?.linkId ? [SEPARATOR, action("edit.unlink")] : []),
@@ -413,7 +417,8 @@ export function createMenus(app: MenusApp) {
   function commentMenu({ comment }: { comment: string }) {
     if (!app.current()) return;
     const own = (label: string, op: string) => ({ label, action: `comment:${op}:${comment}` });
-    ContextMenu.showContextMenu([own("Edit…", "edit"), SEPARATOR, own("Delete Comment", "remove")]);
+    const c = core.doc(app.current()!.path).comments.find((x) => x.id === comment);
+    ContextMenu.showContextMenu([own("Edit…", "edit"), own(c?.end === undefined ? "Make a Stretch" : "Make a Moment", "span"), SEPARATOR, own("Delete Comment", "remove")]);
   }
 
   /** Track menu items, as track commands. */
@@ -487,7 +492,6 @@ export function createMenus(app: MenusApp) {
     const run = (command: string, args: unknown = {}) => void core.run(h, command, args).catch(fail);
     if (op.startsWith("label=")) run("edit.label", { color: op === "label=none" ? null : op.slice(6) });
     if (op === "angle") run("angles.add", { camera: clip });
-    if (op === "comment") message("commentAction", { comment: clip, op: "clip" });
     if (op === "copyId")
       void core.session(h).then((s) => {
         const ids = copiedIds(s.selection, clip);
@@ -550,6 +554,7 @@ export function createMenus(app: MenusApp) {
       } else message("sectionAction", { section: id, op: "rename" });
     } else if (kind === "comment") {
       if (op === "remove") void core.run(current.path, "comment.remove", { comment: id }, { label: "Delete Comment" }).catch(fail);
+      else if (op === "span") void core.run(current.path, "comment.span", { comment: id }).catch(fail);
       else message("commentAction", { comment: id, op: "edit" });
     }
   });

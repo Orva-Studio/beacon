@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineCommand, snapSeconds, IdSchema as Id, SecondsSchema as Seconds, type Comment, type Project, type Ticks } from "@beacon/model";
+import { defineAction, defineCommand, projectDuration, snapSeconds, ticksToSeconds, IdSchema as Id, SecondsSchema as Seconds, type Comment, type Project, type Ticks } from "@beacon/model";
 
 function find(doc: Project, id: string): Comment {
   const c = doc.comments.find((x) => x.id === id);
@@ -69,3 +69,21 @@ export function openComments(doc: Project, t: Ticks, d: Ticks) {
     if (c.end !== undefined && c.end > t) c.end += d;
   }
 }
+
+export const commentActions = [
+  defineAction({
+    id: "comment.span",
+    description:
+      "Turn a comment at a moment into one over a stretch (`seconds` long, default 3, up to the timeline's end), which then drags and resizes on the Comments lane; one over a stretch back into one at its start. The comment's right-click menu runs it",
+    args: z.strictObject({ comment: Id, seconds: z.number().positive().max(600).optional() }),
+    resolve: ({ comment, seconds = 3 }, ctx) => {
+      const c = find(ctx.project, comment);
+      if (c.end !== undefined) return { label: "Make Comment a Moment", steps: [{ command: "comment.set", args: { comment, end: null } }] };
+      const start = ticksToSeconds(c.start);
+      const end = ticksToSeconds(projectDuration(ctx.project));
+      // Past the timeline's end (a note at its last frame) it still gets a stretch to drag back.
+      const to = end - start >= 1 ? Math.min(start + seconds, end) : start + seconds;
+      return { label: "Make Comment a Stretch", steps: [{ command: "comment.set", args: { comment, end: to } }] };
+    },
+  }),
+];

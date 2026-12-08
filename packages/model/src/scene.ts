@@ -14,6 +14,11 @@ export interface PassUse {
   params: number[];
   /** A `.cube` file the pass reads as its `lut` texture. */
   lut?: string;
+  /**
+   * A second picture the pass reads as `other`: this layer drawn into a texture the size of the pass's input, as it
+   * would be drawn onto the target (a transition's incoming side).
+   */
+  with?: VisualLayer;
 }
 
 export type Content =
@@ -95,6 +100,14 @@ export interface TextSpec {
   height: number;
   /** Raster pixels per box unit. */
   scale: number;
+  /** A line round the outside of every glyph, `width` box units out; the raster grows by `textPad` on every side. */
+  outline?: { color: RGBA; width: number };
+}
+
+/** Box units a text source reaches past its box on each side, for its outline (`TextSpec::pad` in `text.rs`). */
+export function textPad(spec: Pick<TextSpec, "outline">): number {
+  const o = spec.outline;
+  return o && o.width > 0 && o.color[3] > 0 ? Math.ceil(o.width) : 0;
 }
 
 export const IDENTITY: Affine = [1, 0, 0, 1, 0, 0];

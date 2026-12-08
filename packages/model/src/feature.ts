@@ -56,6 +56,8 @@ export interface EffectDef {
   title: string;
   description: string;
   traits: string[];
+  /** Not in the Visual Effects panel or the palette's effects: added another way (a transition, from its own panel). */
+  hidden?: boolean;
   /** Validates `EffectInstance.params`. */
   params: z.ZodType<Record<string, unknown>>;
   defaults: () => Record<string, unknown>;

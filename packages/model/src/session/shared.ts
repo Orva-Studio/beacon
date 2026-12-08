@@ -115,6 +115,7 @@ export const TOOL_PANELS = [
   "media",
   "annotations",
   "visualEffects",
+  "transitions",
   "audioEffects",
   "narration",
   "ai",

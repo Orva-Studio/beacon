@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Clip, Project, Session } from "@beacon/model";
 import type { CustomStyle, Look, MotionProps, MotionState } from "@beacon/features";
-import { Button, Icon, Section, Segmented, Select, TextArea } from "./controls";
+import { AiWorking, Button, Icon, Section, Segmented, Select, TextArea } from "./controls";
 import { MotionCode } from "./motion-code";
 import { useOnline } from "./online";
 import { useQuery } from "./query";
@@ -111,147 +111,230 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
       setSkillError(`${path.split("/").pop()}: ${(e as Error).message}`);
     }
   };
-  return (
-    <Section>
-      <div className="flex flex-col gap-3 py-1" data-motion-tab>
-        <label className="flex flex-col gap-1">
-          <span className="text-label font-medium text-text-muted">Look</span>
-          <div className="flex items-center gap-2">
-            <Select
-              className="flex-1"
-              value={m.look}
-              title={look?.description}
-              onChange={(e) => {
-                restyle(host, [clip], { look: e.target.value }, "Motion Graphics Look");
-                // New motion graphics take the Look last picked, so a video's graphics match.
-                void host.setPreference("motionLook", e.target.value);
-              }}
-              data-motion-look
-            >
-              {(looks ?? []).map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </Select>
-          </div>
-          {look && <span className="text-caption text-text-faint">{look.description}.</span>}
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-label font-medium text-text-muted">Skill</span>
+  const made = m.shown >= 0;
+  // Once made, the tab edits it; Revise needs OpenAI or Claude, so with Apple's templates the prompt is still the way.
+  const revising = made && planner !== "apple";
+  const lookAndWords = (
+    <>
+      <label className="flex flex-col gap-1">
+        <span className="text-label font-medium text-text-muted">Look</span>
+        <div className="flex items-center gap-2">
           <Select
-            value={skill?.id ?? ""}
-            title={skill ? skill.text.slice(0, 300) : undefined}
+            className="flex-1"
+            value={m.look}
+            title={look?.description}
             onChange={(e) => {
-              const v = e.target.value;
-              if (v === IMPORT_SKILL) void importSkill();
-              else if (v !== (skill?.id ?? "")) pickSkill(v || null);
+              restyle(host, [clip], { look: e.target.value }, "Motion Graphics Look");
+              // New motion graphics take the Look last picked, so a video's graphics match.
+              void host.setPreference("motionLook", e.target.value);
             }}
-            data-motion-skill
+            data-motion-look
           >
-            <option value="">None</option>
-            {skills.map((k) => (
-              <option key={k.id} value={k.id}>
-                {k.name}
+            {(looks ?? []).map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
               </option>
             ))}
-            <option value={IMPORT_SKILL}>Import Skill…</option>
           </Select>
-          {skillError ? (
-            <span className="text-caption text-danger" data-motion-skill-error>
-              {skillError}
-            </span>
-          ) : (
-            skill && (
-              <span className="text-caption text-text-faint">
-                {planner === "apple" ? "Skills need OpenAI or Claude (Settings › AI)." : "Make and Revise follow it."}
-              </span>
-            )
-          )}
-        </label>
-        <div className="flex flex-col gap-1">
-          <span className="text-label font-medium text-text-muted">Words</span>
-          <Segmented
-            value={m.timing}
-            options={[
-              { value: "speech", label: "As Said", icon: null },
-              { value: "together", label: "All at Once", icon: null },
-            ]}
-            onChange={(timing) => timing !== m.timing && restyle(host, [clip], { timing }, "Motion Graphics Timing")}
-            data-motion-timing
-          />
-          {designed && <span className="text-caption text-text-faint">Has its own design: Look and Words change only parts of it.</span>}
         </div>
-        <div className={`flex flex-col gap-1 ${writing ? "opacity-50" : ""}`}>
-          <span className="text-label font-medium text-text-muted">Prompt</span>
-          <Segmented
-            value={m.source}
-            options={[
-              { value: "auto", label: "Auto", icon: null },
-              { value: "manual", label: "Manual", icon: null },
-            ]}
-            onChange={(source) => {
-              if (source === m.source || writing) return;
-              set(source === "manual" && !m.manual ? { source, manual: m.prompt || said || "" } : { source }, source === "manual" ? "Motion Graphics Prompt: Manual" : "Motion Graphics Prompt: Auto");
-              if (source === "auto" && !m.prompt) host.run("motion.write", { clip: clip.id });
-            }}
-            data-motion-source
-          />
-        </div>
-        {auto ? (
-          <div className="flex flex-col gap-1">
-            <div className={`rounded-md bg-groove px-3 py-2 text-caption ${m.prompt ? "text-text" : "text-text-faint"}`} data-motion-prompt>
-              {writing ? "Writing the prompt…" : m.prompt || "Written from what's said here"}
-            </div>
-            <div className="flex items-center gap-2">
-              <Button disabled={busy || needsNet} title={needsNet ? offline : undefined} onClick={() => host.run("motion.write", { clip: clip.id })} data-motion-write>
-                {writing ? "Writing…" : m.prompt ? "Write Again" : "Write the Prompt"}
-              </Button>
-              <Button look="quiet" disabled={!m.prompt || writing} title="Edit as a Manual prompt" onClick={() => set({ source: "manual", manual: m.prompt }, "Copy Motion Graphics Prompt to Manual")}>
-                Copy to Manual
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <label className="flex flex-col gap-1">
-            <TextArea
-              rows={4}
-              placeholder={said || '"A title: Ship faster", "Sarah Chen, head of design", "87% counting up"'}
-              value={manual}
-              onChange={(e) => setManual(e.target.value)}
-              onBlur={saveManual}
-              data-motion-prompt
-            />
-            <span className="text-caption text-text-faint">A title, name, number, list or line, with its words.</span>
-          </label>
-        )}
-        <div className="flex flex-col gap-1">
-          <span className="text-label font-medium text-text-muted">Reference Image</span>
-          {reference ? (
-            <div className="flex items-center gap-2">
-              <span className="min-w-0 flex-1 truncate text-caption text-text" title={reference.path} data-motion-reference>
-                {reference.name ?? reference.path.split("/").at(-1)}
-              </span>
-              <Button look="quiet" disabled={busy} onClick={() => host.run("motion.refer", { clip: clip.id, path: null })} data-motion-reference-remove>
-                Remove
-              </Button>
-            </div>
-          ) : (
-            <Button
-              disabled={busy}
-              onClick={async () => {
-                const path = await host.chooseFile(REFERENCE_EXTENSIONS);
-                if (path) host.run("motion.refer", { clip: clip.id, path });
-              }}
-              data-motion-reference-add
-            >
-              Add Image…
-            </Button>
-          )}
+        {look && <span className="text-caption text-text-faint">{look.description}.</span>}
+      </label>
+      <div className="flex flex-col gap-1">
+        <span className="text-label font-medium text-text-muted">Words</span>
+        <Segmented
+          value={m.timing}
+          options={[
+            { value: "speech", label: "As Said", icon: null },
+            { value: "together", label: "All at Once", icon: null },
+          ]}
+          onChange={(timing) => timing !== m.timing && restyle(host, [clip], { timing }, "Motion Graphics Timing")}
+          data-motion-timing
+        />
+      </div>
+    </>
+  );
+  const skillPicker = (
+    <label className="flex flex-col gap-1">
+      <span className="text-label font-medium text-text-muted">Skill</span>
+      <Select
+        value={skill?.id ?? ""}
+        title={skill ? skill.text.slice(0, 300) : undefined}
+        onChange={(e) => {
+          const v = e.target.value;
+          if (v === IMPORT_SKILL) void importSkill();
+          else if (v !== (skill?.id ?? "")) pickSkill(v || null);
+        }}
+        data-motion-skill
+      >
+        <option value="">None</option>
+        {skills.map((k) => (
+          <option key={k.id} value={k.id}>
+            {k.name}
+          </option>
+        ))}
+        <option value={IMPORT_SKILL}>Import Skill…</option>
+      </Select>
+      {skillError ? (
+        <span className="text-caption text-danger" data-motion-skill-error>
+          {skillError}
+        </span>
+      ) : (
+        skill && (
           <span className="text-caption text-text-faint">
-            {reference && planner === "apple" ? "Needs OpenAI or Claude (Settings › AI)." : "Make copies its design and animates it."}
+            {planner === "apple" ? "Skills need OpenAI or Claude (Settings › AI)." : "Make and Revise follow it."}
           </span>
+        )
+      )}
+    </label>
+  );
+  const prompt = (
+    <>
+      <div className={`flex flex-col gap-1 ${writing ? "opacity-50" : ""}`}>
+        <span className="text-label font-medium text-text-muted">Prompt</span>
+        <Segmented
+          value={m.source}
+          options={[
+            { value: "auto", label: "Auto", icon: null },
+            { value: "manual", label: "Manual", icon: null },
+          ]}
+          onChange={(source) => {
+            if (source === m.source || writing) return;
+            set(source === "manual" && !m.manual ? { source, manual: m.prompt || said || "" } : { source }, source === "manual" ? "Motion Graphics Prompt: Manual" : "Motion Graphics Prompt: Auto");
+            if (source === "auto" && !m.prompt) host.run("motion.write", { clip: clip.id });
+          }}
+          data-motion-source
+        />
+      </div>
+      {auto ? (
+        <div className="flex flex-col gap-1">
+          <div className={`rounded-md bg-groove px-3 py-2 text-caption ${m.prompt ? "text-text" : "text-text-faint"}`} data-motion-prompt>
+            {writing ? "Writing the prompt…" : m.prompt || "Written from what's said here"}
+          </div>
+          <div className="flex items-center gap-2">
+            <Button disabled={busy || needsNet} title={needsNet ? offline : undefined} onClick={() => host.run("motion.write", { clip: clip.id })} data-motion-write>
+              {writing ? "Writing…" : m.prompt ? "Write Again" : "Write the Prompt"}
+            </Button>
+            <Button look="quiet" disabled={!m.prompt || writing} title="Edit as a Manual prompt" onClick={() => set({ source: "manual", manual: m.prompt }, "Copy Motion Graphics Prompt to Manual")}>
+              Copy to Manual
+            </Button>
+          </div>
         </div>
+      ) : (
+        <label className="flex flex-col gap-1">
+          <TextArea
+            rows={4}
+            placeholder={said || '"A title: Ship faster", "Sarah Chen, head of design", "87% counting up"'}
+            value={manual}
+            onChange={(e) => setManual(e.target.value)}
+            onBlur={saveManual}
+            data-motion-prompt
+          />
+          <span className="text-caption text-text-faint">A title, name, number, list or line, with its words.</span>
+        </label>
+      )}
+    </>
+  );
+  const referencePicker = (
+    <div className="flex flex-col gap-1">
+      <span className="text-label font-medium text-text-muted">Reference Image</span>
+      {reference ? (
+        <div className="flex items-center gap-2">
+          <span className="min-w-0 flex-1 truncate text-caption text-text" title={reference.path} data-motion-reference>
+            {reference.name ?? reference.path.split("/").at(-1)}
+          </span>
+          <Button look="quiet" disabled={busy} onClick={() => host.run("motion.refer", { clip: clip.id, path: null })} data-motion-reference-remove>
+            Remove
+          </Button>
+        </div>
+      ) : (
+        <Button
+          disabled={busy}
+          onClick={async () => {
+            const path = await host.chooseFile(REFERENCE_EXTENSIONS);
+            if (path) host.run("motion.refer", { clip: clip.id, path });
+          }}
+          data-motion-reference-add
+        >
+          Add Image…
+        </Button>
+      )}
+      <span className="text-caption text-text-faint">
+        {reference && planner === "apple" ? "Needs OpenAI or Claude (Settings › AI)." : "Make copies its design and animates it."}
+      </span>
+    </div>
+  );
+  const makeButton = (
+    <Button
+      look="primary"
+      disabled={!prompted || busy || needsNet}
+      title={needsNet ? offline : undefined}
+      // The prompt being typed is kept as the box loses focus, before this click: it's the one made.
+      onClick={() => host.run("motion.make", { clip: clip.id })}
+      data-motion-make
+    >
+      {making ? "Making…" : `${m.takes.length ? "Make Again" : "Make"} · ${planner === "apple" ? "Free" : `~$${cost.toFixed(2)}`}`}
+    </Button>
+  );
+  const revise = (
+    <div className="flex flex-col gap-2" data-motion-edit>
+      <span className="text-label font-medium text-text-muted">What should change?</span>
+      <TextArea rows={3} placeholder='"Make the logo bigger", "slower", "a blue background"' value={note} onChange={(e) => setNote(e.target.value)} data-motion-note />
+      <Button
+        look="primary"
+        disabled={!note.trim() || busy || needsNet}
+        title={needsNet ? offline : "Changes only what you ask, as a new take"}
+        onClick={() => host.run("motion.revise", { clip: clip.id, note: note.trim() })}
+        data-motion-revise
+      >
+        {writing || making ? "Revising…" : `Revise · ~$${cost.toFixed(2)}`}
+      </Button>
+    </div>
+  );
+  const tools = (
+    <div className="flex gap-2">
+      <Button look="quiet" className="flex-1" disabled={busy} title={made ? "Edit its code, free, as a new take" : "Write its code yourself, free"} onClick={() => setEditing(true)} data-motion-code>
+        {made ? "Edit Code…" : "Write Code…"}
+      </Button>
+      {made && (
+        <Button look="quiet" disabled={busy} title="Redraw at its new size and length (no AI)" onClick={() => host.run("motion.render", { clips: [clip.id] })} data-motion-render>
+          Draw Again
+        </Button>
+      )}
+      {page && (
+        <Button
+          look="quiet"
+          title="Show its code in Finder"
+          aria-label="Show Code in Finder"
+          onClick={() => void host.reveal(page).then((why) => why && replica.status(`Can't show the code: ${why}`))}
+          data-motion-reveal
+        >
+          <Icon name="folder-open" size={14} />
+        </Button>
+      )}
+    </div>
+  );
+  return (
+    <Section>
+      <div className="flex flex-col gap-3 py-1" data-motion-tab data-motion-mode={made ? "edit" : "make"}>
+        {made ? (
+          <>
+            {revising ? revise : (
+              <>
+                {prompt}
+                {makeButton}
+              </>
+            )}
+            {!designed && lookAndWords}
+          </>
+        ) : (
+          <>
+            {lookAndWords}
+            {skillPicker}
+            {prompt}
+            {referencePicker}
+            {makeButton}
+          </>
+        )}
         {m.takes.length > 1 && (
           <label className="flex flex-col gap-1">
             <span className="text-label font-medium text-text-muted">Take</span>
@@ -270,68 +353,20 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
             {/API key|Apple Intelligence/.test(error) && !settingsOpen && <Button onClick={() => host.app("app.settings:ai")}>Open Settings…</Button>}
           </div>
         )}
-        <Button
-          look="primary"
-          disabled={!prompted || busy || needsNet}
-          title={needsNet ? offline : undefined}
-          // The prompt being typed is kept as the box loses focus, before this click: it's the one made.
-          onClick={() => host.run("motion.make", { clip: clip.id })}
-          data-motion-make
-        >
-          {making ? "Making…" : `${m.takes.length ? "Make Again" : "Make"} · ${planner === "apple" ? "Free" : `~$${cost.toFixed(2)}`}`}
-        </Button>
         {making && (
-          <span className="text-caption text-text-muted" data-motion-making-note>
+          <span className="flex items-start gap-2 text-caption text-text-muted" data-motion-making-note>
+            <AiWorking who={planner ?? "openai"} />
             Keep editing meanwhile: if you resize, trim or restyle the clip, it's drawn again to fit when it arrives.
           </span>
         )}
-        {m.shown >= 0 && (
-          <Button look="quiet" disabled={busy} title="Redraw at its new size and length (no AI)" onClick={() => host.run("motion.render", { clips: [clip.id] })} data-motion-render>
-            Draw Again
-          </Button>
-        )}
-        <div className="flex flex-col gap-1" data-motion-edit>
-          <span className="text-label font-medium text-text-muted">Edit</span>
-          {m.shown >= 0 && <TextArea rows={2} placeholder='Change something: "make the logo bigger", "slower", "a blue background"' value={note} onChange={(e) => setNote(e.target.value)} data-motion-note />}
-          <div className="flex gap-2">
-            {m.shown >= 0 && (
-              <Button
-                className="flex-1"
-                disabled={!note.trim() || busy || needsNet || planner === "apple"}
-                title={planner === "apple" ? "Needs OpenAI or Claude (Settings › AI)" : needsNet ? offline : "Changes only what you ask, as a new take"}
-                onClick={() => host.run("motion.revise", { clip: clip.id, note: note.trim() })}
-                data-motion-revise
-              >
-                {`Revise · ${planner === "apple" ? "Needs OpenAI or Claude" : `~$${cost.toFixed(2)}`}`}
-              </Button>
-            )}
-            <Button
-              look="quiet"
-              disabled={busy}
-              title={m.shown >= 0 ? "Edit its code, free, as a new take" : "Write its code yourself, free"}
-              onClick={() => setEditing(true)}
-              data-motion-code
-            >
-              {m.shown >= 0 ? "Edit Code…" : "Write Code…"}
-            </Button>
-            {page && (
-              <Button
-                look="quiet"
-                title="Show its code in Finder"
-                aria-label="Show Code in Finder"
-                onClick={() => void host.reveal(page).then((why) => why && replica.status(`Can't show the code: ${why}`))}
-                data-motion-reveal
-              >
-                <Icon name="folder-open" size={14} />
-              </Button>
-            )}
-          </div>
-        </div>
+        {tools}
         {editing && <MotionCode host={host} clip={clip.id} html={m.takes[m.shown]?.html ?? ""} onClose={() => setEditing(false)} />}
         <span className="text-caption text-text-faint">
-          {planner === "apple"
-            ? "Apple: templates, free. OpenAI and Claude design anything."
-            : `Designed by ${planner === "claude" ? "Claude" : "OpenAI"}, charged to your key.`}
+          {made
+            ? "To start over, delete it and add a new one."
+            : planner === "apple"
+              ? "Apple: templates, free. OpenAI and Claude design anything."
+              : `Designed by ${planner === "claude" ? "Claude" : "OpenAI"}, charged to your key.`}
         </span>
       </div>
     </Section>

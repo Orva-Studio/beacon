@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Clip, EffectInstance, Project, Session } from "@beacon/model";
+import type { Clip, EffectInstance, Project, Session, Track } from "@beacon/model";
+import { isYours, styled, transitionEdge, transitionPartner } from "@beacon/features/ui";
 import { assetName, clipSpeed, EASINGS, formatColor, inspectorTabs, KeptLooksSchema, rationalToNumber, ticksToSeconds, wordsInWindow } from "@beacon/model";
 import type { Host } from "./app";
 import { boxGroup, cameraTurn, contentSize, valueAt } from "./canvas-clips";
 import type { Init } from "./rpc";
-import type { CaptionStyle } from "@beacon/features";
+import type { CaptionStyle, Recipe } from "@beacon/features";
 import { NO_NESTED, timelineView } from "./timeline-draw";
 import { Button, Check, clamp, isTyping, ColorRow, ColorSwatch, Fold, FoldSection, fromHex, ListSelect, NumberBox, Row, Section, Select, Slider, Stepper, Tab, TextArea, TextInput, Toggle, TrashButton, Icon, Modal, type IconName, type RGBA, RotationGizmo } from "./controls";
 import { replica, useView } from "./store";
@@ -14,6 +15,7 @@ import { copiedIds } from "./clip-ids";
 import { BrollTab } from "./broll";
 import { AngleTab } from "./angles";
 import { MotionTab } from "./motion";
+import { StyleControls, TransitionTab, useYours } from "./transition";
 import { SIDE_PANEL } from "./side-panel";
 
 /**
@@ -161,6 +163,7 @@ function ClipProperties({
       {tab?.id === "caption" && <CaptionProps key={clip.id} clip={clip} selected={selected} project={project} host={host} />}
       {tab?.id === "broll" && <BrollTab key={clip.id} clip={clip} project={project} session={session} host={host} />}
       {tab?.id === "angle" && <AngleTab key={clip.id} clip={clip} project={project} session={session} host={host} />}
+      {tab?.id === "transition" && <TransitionTab key={clip.id} clip={clip} host={host} />}
       {tab?.id === "motion" && <MotionTab key={clip.id} clip={clip} project={project} session={session} host={host} />}
       {tab?.id === "audio" && (
         <Section>
@@ -192,7 +195,7 @@ function ClipProperties({
         </Section>
       )}
       {tab?.id === "effects" && clip.effects.map((e) => (
-          <Effect key={e.id} clip={clip} effect={e} targets={effectTargets(selected, e)} host={host} def={init?.effects.find((x) => x.id === e.type)} selected={session.effects.some((x) => x.clip === clip.id && x.id === e.id)} />
+          <Effect key={e.id} clip={clip} effect={e} targets={effectTargets(selected, e, project.tracks)} partner={transitionPartner(project.tracks, clip, e)} host={host} def={init?.effects.find((x) => x.id === e.type)} selected={session.effects.some((x) => x.clip === clip.id && x.id === e.id)} />
         ))}
       <ClipId ids={selected.map((c) => c.id)} host={host} />
     </>
@@ -396,7 +399,7 @@ function FontRows({ font, weight, installed, set, preview, label }: { font: stri
 }
 
 type Count = { from: number; to: number; seconds: number; decimals: number };
-type CalloutProp = { shape: string; cornerRadius: number; count?: Count; fill?: RGBA; stroke?: { color: RGBA; width: number }; text?: { text: string; font: string; weight: number; size: number; color: RGBA; align: string } & Record<string, unknown> };
+type CalloutProp = { shape: string; cornerRadius: number; count?: Count; fill?: RGBA; stroke?: { color: RGBA; width: number }; text?: { text: string; font: string; weight: number; size: number; color: RGBA; align: string; lineSpacing: number; outline?: { color: RGBA; width: number } } & Record<string, unknown> };
 
 /** Annotation properties, what the user changes: text, font, size, colour; a shape's fill, outline and corners. */
 function CalloutProps({ clip, edit, host, at }: { clip: Clip; edit: Edit; host: Host; at: number }) {
@@ -432,6 +435,11 @@ function CalloutProps({ clip, edit, host, at }: { clip: Clip; edit: Edit; host: 
           />
           <Slider unit="" label="Size" value={text.size} min={8} max={400} onChange={(v, key) => setText({ size: Math.max(8, v) }, "Font Size", key)} />
           <ColorRow label="Color" color={text.color} onChange={(color, key) => setText({ color }, "Text Color", key)} />
+          <Slider unit="" label="Line Spacing" wrap title="Space added between lines, in pixels (below 0 closes them up)" value={text.lineSpacing} min={-100} max={200} onChange={(v, key) => setText({ lineSpacing: v }, "Line Spacing", key)} />
+          <ColorRow label="Outline" color={text.outline?.color ?? [0, 0, 0, 0]} onChange={(color, key) => setText({ outline: { width: text.outline?.width ?? 4, color } }, "Text Outline", key)} />
+          {text.outline && text.outline.color[3] > 0 && (
+            <Slider unit="" label="Thickness" value={text.outline.width} max={40} onChange={(width, key) => setText({ outline: { color: text.outline!.color, width: Math.min(100, Math.max(0, width)) } }, "Text Outline", key)} />
+          )}
           <Row label="Align">
             <div className="flex gap-1">
               {(["left", "center", "right"] as const).map((a) => (
@@ -568,6 +576,7 @@ function CaptionProps({ clip, selected, project, host }: { clip: Clip; selected:
         <FontRows font={style.font} weight={style.weight} installed={installed} set={set} preview={(font) => host.previewEffect(font === null ? null : { command: "captions.style", args: { style: { font }, track: track.id } })} label="Caption Font" />
         <Slider unit="" label="Size" value={style.size} min={12} max={200} onChange={(v, key) => set({ size: Math.max(12, v) }, "Caption Size", key)} />
         <ColorRow label="Color" color={style.color} onChange={(color, key) => set({ color }, "Caption Color", key)} />
+        <Slider unit="" label="Line Spacing" wrap title="Space added between lines, in pixels (below 0 closes them up)" value={style.lineSpacing} min={-100} max={200} onChange={(v, key) => set({ lineSpacing: Math.min(400, Math.max(-200, v)) }, "Caption Line Spacing", key)} />
         <div className="mt-3 ml-[92px]">
           <Check label="All capitals" checked={style.uppercase} onChange={(uppercase) => set({ uppercase }, "Caption Capitals")} />
         </div>
@@ -577,6 +586,12 @@ function CaptionProps({ clip, selected, project, host }: { clip: Clip; selected:
           <div className="ml-[92px] mb-3 text-caption text-text-faint">The spoken word. Transparent for none</div>
           <ColorRow label="Box" color={style.background} onChange={(background, key) => set({ background }, "Caption Box", key)} />
           <Slider unit="" label="Corners" value={style.cornerRadius} max={60} onChange={(v, key) => set({ cornerRadius: Math.max(0, v) }, "Caption Corners", key)} />
+      </Fold>
+      <Fold id="caption-outline" title="Outline" hint={style.outline[3] > 0 ? "On" : ""}>
+          <ColorRow label="Outline" color={style.outline} onChange={(outline, key) => set({ outline }, "Caption Outline", key)} />
+          {style.outline[3] > 0 && (
+            <Slider unit="" label="Thickness" value={style.outlineWidth} max={30} onChange={(v, key) => set({ outlineWidth: Math.min(60, Math.max(0, v)) }, "Caption Outline", key)} />
+          )}
       </Fold>
       <Fold id="caption-shadow" title="Shadow" hint={style.shadow[3] > 0 ? "On" : ""}>
           <ColorRow label="Shadow" color={style.shadow} onChange={(shadow, key) => set({ shadow }, "Caption Shadow", key)} />
@@ -748,21 +763,28 @@ type JsonSchema = {
   asset?: string;
   /** For a file asset: the extensions it takes, and a Choose… button that imports one. */
   extensions?: string[];
-  /** Shown only while the other params named have these values (Remove Background's blur with background "blur"). */
+  /** Shown only while the other params named have these values, or one of a list (Remove Background's blur with background "blur"). */
   when?: Record<string, unknown>;
   slider?: { min?: number; max: number }; percent?: boolean; degrees?: boolean; hue?: boolean; color?: boolean; minimum?: number; maximum?: number; exclusiveMinimum?: number; enum?: unknown[]; properties?: Record<string, JsonSchema>; pattern?: string };
 
 /** The effect of `fx`'s type on each selected clip that has one, the shown clip's first: what a change in its section applies to. */
-function effectTargets(selected: Clip[], fx: EffectInstance): { clip: string; effect: string }[] {
-  return selected.flatMap((c) => {
+function effectTargets(selected: Clip[], fx: EffectInstance, tracks: Track[]): { clip: string; effect: string }[] {
+  const out = new Map<string, { clip: string; effect: string }>();
+  for (const c of selected) {
     const own = c.effects.find((e) => e.type === fx.type);
-    return own ? [{ clip: c.id, effect: own.id }] : [];
-  });
+    if (!own) continue;
+    out.set(own.id, { clip: c.id, effect: own.id });
+    // A transition across a cut is two halves, set together.
+    const partner = transitionPartner(tracks, c, own);
+    if (partner) out.set(partner.fx.id, { clip: partner.clip.id, effect: partner.fx.id });
+  }
+  return [...out.values()];
 }
 
 /** An effect's params as controls generated from its schema (PLAN §2.6), with on/off and remove; params change on every clip in `targets`. */
-function Effect({ clip, effect, targets, host, def, selected }: { clip: Clip; effect: EffectInstance; targets: { clip: string; effect: string }[]; host: Host; def?: Init["effects"][number]; selected: boolean }) {
+function Effect({ clip, effect, targets, partner, host, def, selected }: { clip: Clip; effect: EffectInstance; targets: { clip: string; effect: string }[]; partner?: { clip: Clip; fx: EffectInstance }; host: Host; def?: Init["effects"][number]; selected: boolean }) {
   const fields = (def?.schema as JsonSchema | undefined)?.properties ?? {};
+  const yours = useYours();
   const name = def?.title ?? effect.type;
   const setOn = (params: Record<string, unknown>, label: string, key?: string) => host.run("effect.set", { effects: targets, params }, label, key);
   const set = (params: Record<string, unknown>, key?: string) => setOn(params, name, key);
@@ -824,7 +846,13 @@ function Effect({ clip, effect, targets, host, def, selected }: { clip: Clip; ef
       selectHint="Select to copy (⌘C) or delete"
       onSelect={(e) => host.run("effect.select", { effects: [{ clip: clip.id, id: effect.id }], add: e.shiftKey || e.metaKey })}
       action={keep ? { icon: "floppy-disk", label: "Save as a look", run: () => setNaming(nextName()), disabled: preset ? `Already ${preset.title}` : undefined } : undefined}
-      remove={{ label: "Remove Effect", run: () => host.run("effect.remove", { clip: clip.id, effect: effect.id }, `Remove ${name}`) }}
+      remove={{
+        label: "Remove Effect",
+        run: () => {
+          host.run("effect.remove", { clip: clip.id, effect: effect.id }, `Remove ${name}`, `remove-${effect.id}`);
+          if (partner) host.run("effect.remove", { clip: partner.clip.id, effect: partner.fx.id }, `Remove ${name}`, `remove-${effect.id}`);
+        },
+      }}
       enabled={effect.enabled}
       onEnable={(on) => host.run("effect.set", { clip: clip.id, effect: effect.id, enabled: on }, on ? `Enable ${name}` : `Disable ${name}`)}
     >
@@ -888,10 +916,19 @@ function Effect({ clip, effect, targets, host, def, selected }: { clip: Clip; ef
               {def?.preparing ?? "Preparing"} failed: {failed}
             </div>
           )}
-          {[...Object.keys(fields).filter((k) => k in effect.params), ...Object.keys(effect.params).filter((k) => !(k in fields))].map((k) => {
+          {transitionEdge(effect.type) && (
+            <div className="mb-2 flex flex-col gap-3" data-effect-transition-style>
+              <StyleControls value={effect.params as Parameters<typeof StyleControls>[0]["value"]} set={(f, label, key) => setOn(f, label, key)} />
+            </div>
+          )}
+          {[...Object.keys(fields).filter((k) => k in effect.params), ...Object.keys(effect.params).filter((k) => !(k in fields))].filter((k) => !(transitionEdge(effect.type) && (k === "style" || k === "knobs" || k === "recipe"))).map((k) => {
             const v = effect.params[k];
             const f = fields[k] ?? {};
-            if (f.when && Object.entries(f.when).some(([o, want]) => effect.params[o] !== want)) return null;
+            // A saved transition carries its recipe: its own controls say which of these it answers to.
+            const own = transitionEdge(effect.type) && isYours(String(effect.params.kind)) ? (effect.params.recipe as Recipe | undefined) : undefined;
+            if (own && (k === "strength" || k === "direction" || k === "color")) {
+              if (!styled(own, effect.params.style as string | undefined).controls.includes(k)) return null;
+            } else if (f.when && Object.entries(f.when).some(([o, want]) => (Array.isArray(want) ? !want.includes(effect.params[o]) : effect.params[o] !== want))) return null;
             const label = k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
             if (typeof v === "boolean") return <div key={k} className="mb-2 ml-[92px]"><Check label={label} checked={v} onChange={(on) => set({ [k]: on })} /></div>;
             if (typeof v === "number") {
@@ -917,6 +954,15 @@ function Effect({ clip, effect, targets, host, def, selected }: { clip: Clip; ef
             if (f.enum) {
               const names = def?.choices?.[k];
               const options = f.enum.map((o) => ({ id: String(o), label: names?.[String(o)]?.label ?? String(o).replace(/^./, (c) => c.toUpperCase()), art: names?.[String(o)]?.art }));
+              if (transitionEdge(effect.type) && k === "kind") {
+                options.push(...yours.map((y) => ({ id: y.kind, label: y.recipe.name, art: undefined })));
+                if (own && !options.some((o) => o.id === v)) options.push({ id: String(v), label: own.name, art: undefined });
+              }
+              // A saved transition's recipe comes with it, copied into the project.
+              const choose = (id: string) => {
+                const saved = transitionEdge(effect.type) && k === "kind" ? yours.find((y) => y.kind === id) : undefined;
+                if (id !== String(v)) set({ [k]: id, ...(saved ? { recipe: saved.recipe } : {}) });
+              };
               if (options.some((o) => o.art))
                 return (
                   <Row key={k} label={label}>
@@ -925,7 +971,7 @@ function Effect({ clip, effect, targets, host, def, selected }: { clip: Clip; ef
                       options={options}
                       onPreview={(id) => host.previewEffect(id === null ? null : { clip: clip.id, effect: effect.id, params: { ...effect.params, [k]: id } })}
                       onChange={(id) => {
-                        if (id !== String(v)) set({ [k]: id });
+                        choose(id);
                         host.previewEffect(null);
                       }}
                       data-effect-param={k}
@@ -935,12 +981,12 @@ function Effect({ clip, effect, targets, host, def, selected }: { clip: Clip; ef
               if (options.length === 2)
                 return (
                   <Row key={k} label={label}>
-                    <Toggle value={String(v)} options={options.map((o) => ({ value: o.id, label: o.label }))} onChange={(id) => set({ [k]: id })} data-effect-param={k} />
+                    <Toggle value={String(v)} options={options.map((o) => ({ value: o.id, label: o.label }))} onChange={choose} data-effect-param={k} />
                   </Row>
                 );
               return (
                 <Row key={k} label={label}>
-                  <Select value={String(v)} onChange={(e) => set({ [k]: e.target.value })} data-effect-param={k}>
+                  <Select value={String(v)} onChange={(e) => choose(e.target.value)} data-effect-param={k}>
                     {options.map((o) => (
                       <option key={o.id} value={o.id}>
                         {o.label}

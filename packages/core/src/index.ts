@@ -36,5 +36,6 @@ export {
   type Keys,
   type ShortcutInfo,
 } from "@beacon/model";
-export { captureWindow, focusPage, windowNumber, type DroppedFile } from "@beacon/media";
+export { captureWindow, focusPage, silent, windowNumber, type DroppedFile } from "@beacon/media";
 export type { LiveView, ViewTarget } from "@beacon/render";
+export { samplePictures } from "./transition-preview";

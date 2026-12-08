@@ -12,7 +12,9 @@ use core_text::font::{self, CTFont};
 use core_text::font_collection;
 use core_text::font_descriptor::{SymbolicTraitAccessors, TraitAccessors};
 use core_text::framesetter::CTFramesetter;
-use core_text::string_attributes::{kCTFontAttributeName, kCTForegroundColorAttributeName, kCTKernAttributeName};
+use core_text::string_attributes::{
+    kCTFontAttributeName, kCTForegroundColorAttributeName, kCTKernAttributeName, kCTStrokeColorAttributeName, kCTStrokeWidthAttributeName,
+};
 use serde::Deserialize;
 use std::path::PathBuf;
 use std::sync::Once;
@@ -53,6 +55,27 @@ pub struct TextSpec {
     /// Raster pixels per box unit.
     #[serde(default = "unit")]
     pub scale: f64,
+    /// A line drawn round the outside of every glyph; the raster grows by `pad()` on every side to hold it.
+    #[serde(default)]
+    pub outline: Option<Outline>,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+pub struct Outline {
+    /// Straight RGBA, 0–1.
+    pub color: [f64; 4],
+    /// Box units out from the glyphs' edges.
+    pub width: f64,
+}
+
+impl TextSpec {
+    /// Box units the raster reaches past the text box on each side (`textPad` in `scene.ts`).
+    pub fn pad(&self) -> f64 {
+        match &self.outline {
+            Some(o) if o.width > 0.0 && o.color[3] > 0.0 => o.width.ceil(),
+            _ => 0.0,
+        }
+    }
 }
 
 fn regular() -> f64 {
@@ -133,7 +156,8 @@ struct Laid {
     h: usize,
 }
 
-fn lay_out(spec: &TextSpec) -> Result<Laid> {
+/// `outline`: lay the text out to stroke its glyphs' edges in that colour instead of filling them.
+fn lay_out(spec: &TextSpec, outline: Option<&Outline>) -> Result<Laid> {
     let s = spec.scale.max(0.01);
     let (w, h) = ((spec.width * s).round().max(1.0) as usize, (spec.height * s).round().max(1.0) as usize);
     let font = find_font(spec, spec.size * s)?;
@@ -147,6 +171,12 @@ fn lay_out(spec: &TextSpec) -> Result<Laid> {
         string.set_attribute(range, kCTForegroundColorAttributeName, &CGColor::rgb(r, g, b, a));
         if spec.tracking != 0.0 {
             string.set_attribute(range, kCTKernAttributeName, &CFNumber::from(spec.tracking * s));
+        }
+        if let Some(o) = outline {
+            let [r, g, b, a] = o.color;
+            string.set_attribute(range, kCTStrokeColorAttributeName, &CGColor::rgb(r, g, b, a));
+            // A percentage of the font size, positive to stroke only; the stroke is centred on the edge, so twice as wide.
+            string.set_attribute(range, kCTStrokeWidthAttributeName, &CFNumber::from(200.0 * o.width / spec.size.max(1e-3)));
         }
     }
 
@@ -183,17 +213,36 @@ fn lay_out(spec: &TextSpec) -> Result<Laid> {
 }
 
 pub fn render(spec: &TextSpec) -> Result<Pixels> {
-    let Laid { lines, at, w, h } = lay_out(spec)?;
-    let mut data = vec![0u8; w * h * 4];
-    let ctx = crate::cursor::bitmap(&mut data, w, h);
+    let Laid { lines, at, w, h } = lay_out(spec, None)?;
+    let pad = (spec.pad() * spec.scale.max(0.01)).round();
+    let (pw, ph) = (w + 2 * pad as usize, h + 2 * pad as usize);
+    let mut data = vec![0u8; pw * ph * 4];
+    let ctx = crate::cursor::bitmap(&mut data, pw, ph);
     ctx.set_should_antialias(true);
     ctx.set_allows_font_smoothing(false);
-    for (line, (x, y)) in lines.iter().zip(at) {
-        ctx.set_text_position(x, y);
-        line.draw(&ctx);
+    ctx.set_line_join(core_graphics::context::CGLineJoin::CGLineJoinRound);
+    let draw = |lines: &[core_text::line::CTLine], at: &[(f64, f64)]| {
+        for (line, (x, y)) in lines.iter().zip(at) {
+            ctx.set_text_position(x + pad, y + pad);
+            line.draw(&ctx);
+        }
+    };
+    if let Some(o) = spec.outline.as_ref().filter(|_| pad > 0.0) {
+        // Stroked opaque and composited once at the outline's alpha: stroked translucent, the strokes of
+        // neighbouring letters (and a variable font's overlapping contours) add up into darker patches.
+        let [r, g, b, a] = o.color;
+        let stroked = lay_out(spec, Some(&Outline { color: [r, g, b, 1.0], width: o.width }))?;
+        let raw = foreign_types::ForeignType::as_ptr(&ctx) as *mut std::ffi::c_void;
+        ctx.set_alpha(a);
+        unsafe { CGContextBeginTransparencyLayer(raw, std::ptr::null()) };
+        ctx.set_alpha(1.0);
+        draw(&stroked.lines, &stroked.at);
+        unsafe { CGContextEndTransparencyLayer(raw) };
+        ctx.set_alpha(1.0);
     }
+    draw(&lines, &at);
     drop(ctx);
-    Ok(Pixels { width: w as u32, height: h as u32, data })
+    Ok(Pixels { width: pw as u32, height: ph as u32, data })
 }
 
 /// Every font family installed, sorted, for the callout's font menu.
@@ -219,7 +268,7 @@ pub struct LineLayout {
 }
 
 pub fn layout(spec: &TextSpec) -> Result<Vec<LineLayout>> {
-    let Laid { lines, at, h, .. } = lay_out(spec)?;
+    let Laid { lines, at, h, .. } = lay_out(spec, None)?;
     let s = spec.scale.max(0.01);
     Ok(lines
         .iter()
@@ -244,6 +293,8 @@ unsafe extern "C" {
     fn CTLineGetTrailingWhitespaceWidth(line: core_text::line::CTLineRef) -> f64;
     fn CTLineGetStringRange(line: core_text::line::CTLineRef) -> CFRange;
     fn CTLineGetOffsetForStringIndex(line: core_text::line::CTLineRef, index: isize, secondary: *mut f64) -> f64;
+    fn CGContextBeginTransparencyLayer(ctx: *mut std::ffi::c_void, aux: *const std::ffi::c_void);
+    fn CGContextEndTransparencyLayer(ctx: *mut std::ffi::c_void);
 }
 
 /// Polylines stroked with round caps and joins (sketch callouts).
@@ -286,4 +337,71 @@ pub fn render_strokes(spec: &StrokeSpec) -> Result<Pixels> {
     }
     drop(ctx);
     Ok(Pixels { width: w as u32, height: h as u32, data })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn spec(outline: Option<Outline>) -> TextSpec {
+        TextSpec {
+            text: "I".into(),
+            font: "Helvetica Neue".into(),
+            weight: 700.0,
+            italic: false,
+            size: 100.0,
+            color: [1.0, 1.0, 1.0, 1.0],
+            tracking: 0.0,
+            line_spacing: 0.0,
+            align: "center".into(),
+            valign: "center".into(),
+            width: 200.0,
+            height: 200.0,
+            scale: 1.0,
+            outline,
+        }
+    }
+
+    /// Opaque pixels along the middle row, left to right.
+    fn middle_row(p: &Pixels) -> Vec<[u8; 4]> {
+        let y = p.height as usize / 2;
+        (0..p.width as usize).map(|x| p.data[(y * p.width as usize + x) * 4..][..4].try_into().unwrap()).filter(|px: &[u8; 4]| px[3] > 240).collect()
+    }
+
+    #[test]
+    fn an_outline_rings_the_glyphs_in_its_colour_and_widens_the_raster() {
+        let plain = render(&spec(None)).unwrap();
+        assert_eq!((plain.width, plain.height), (200, 200));
+        let outlined = render(&spec(Some(Outline { color: [1.0, 0.0, 0.0, 1.0], width: 6.0 }))).unwrap();
+        assert_eq!((outlined.width, outlined.height), (212, 212));
+        let (before, after) = (middle_row(&plain), middle_row(&outlined));
+        // About 6 px of red (Core Text's generic RGB lands near [255, 38, 0]) on each side of the stem, the white stem as wide as before.
+        let red = after.iter().filter(|p| p[0] > 240 && p[1] < 60).count();
+        let white = after.iter().filter(|p| p[0] > 240 && p[1] > 240).count();
+        assert!((9..=15).contains(&red), "{red} red pixels");
+        assert!(white.abs_diff(before.len()) <= 2, "{white} white of {}", before.len());
+        assert!(after.first().unwrap()[1] < 60 && after.last().unwrap()[1] < 60);
+    }
+
+    #[test]
+    fn a_translucent_outline_is_even_where_letters_outlines_overlap() {
+        let mut two = spec(Some(Outline { color: [0.0, 0.0, 0.0, 0.5], width: 6.0 }));
+        two.text = "II".into();
+        two.tracking = -4.0;
+        let p = render(&two).unwrap();
+        let y = p.height as usize / 2;
+        let row: Vec<[u8; 4]> = (0..p.width as usize).map(|x| p.data[(y * p.width as usize + x) * 4..][..4].try_into().unwrap()).collect();
+        let white: Vec<usize> = (0..row.len()).filter(|&x| row[x][0] > 240).collect();
+        let gap = white.windows(2).find(|w| w[1] - w[0] > 1).expect("two stems");
+        // Between the stems both letters' outlines cover the same pixels; the outline is still 50%, not 75%.
+        let outline: Vec<u8> = row[gap[0] + 1..gap[1]].iter().filter(|p| p[0] < 10).map(|p| p[3]).collect();
+        assert!(outline.len() >= 4 && outline.iter().all(|a| (120..=136).contains(a)), "{:?} between the stems", &row[gap[0]..=gap[1]]);
+    }
+
+    #[test]
+    fn a_transparent_outline_draws_nothing_and_adds_no_pad() {
+        let none = spec(Some(Outline { color: [0.0, 0.0, 0.0, 0.0], width: 6.0 }));
+        assert_eq!(none.pad(), 0.0);
+        assert_eq!(render(&none).unwrap().data, render(&spec(None)).unwrap().data);
+    }
 }

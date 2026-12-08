@@ -103,6 +103,8 @@ pub struct Renderer {
     textures: HashMap<(String, usize), SourceTex>,
     frame: u64,
     white: wgpu::Texture,
+    /// `other` for passes with no second picture.
+    clear_px: wgpu::Texture,
     /// Free render targets: width, height, the frame each was last used, the texture.
     pool: Vec<(u32, u32, u64, wgpu::Texture)>,
     trecs: HashMap<PathBuf, beacon_media::Trec>,
@@ -204,7 +206,7 @@ impl Renderer {
         });
         let pass_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("pass"),
-            entries: &[uniform(0), uniform(1), texture(2), texture(3), sampler_entry(4), lut_entry(5)],
+            entries: &[uniform(0), uniform(1), texture(2), texture(3), sampler_entry(4), lut_entry(5), texture(6)],
         });
 
         let additive = wgpu::BlendState {
@@ -250,6 +252,12 @@ impl Renderer {
             wgpu::util::TextureDataOrder::LayerMajor,
             &[255; 4],
         );
+        let clear_px = device.create_texture_with_data(
+            &queue,
+            &tex_desc(1, 1, 1, wgpu::TextureUsages::TEXTURE_BINDING),
+            wgpu::util::TextureDataOrder::LayerMajor,
+            &[0; 4],
+        );
         let output = device.create_texture(&tex_desc(job.width, job.height, 1, rt_usage()));
         let no_lut = lut_texture(&device, &queue, &crate::lut::Cube { size: 1, rgb: vec![1.0; 3] });
         Ok(Self {
@@ -279,6 +287,7 @@ impl Renderer {
             textures: HashMap::new(),
             frame: 0,
             white,
+            clear_px,
             pool: Vec::new(),
             trecs: HashMap::new(),
             gpu_error,
@@ -614,7 +623,7 @@ impl Renderer {
         for layer in layers {
             match layer {
                 Layer::Visual(v) => self.draw_visual(enc, target, w, h, v, seen)?,
-                Layer::Backdrop(b) => self.draw_backdrop(enc, target, w, h, b)?,
+                Layer::Backdrop(b) => self.draw_backdrop(enc, target, w, h, b, seen)?,
             }
         }
         Ok(())
@@ -654,7 +663,7 @@ impl Renderer {
             return Ok(());
         };
         if !v.passes.is_empty() && (0..=v.motion.len()).any(|i| v.perspective_of(i) != [0.0, 0.0]) {
-            let r = self.draw_tilted(enc, target, w, h, v, &content, color, local, matte.as_ref());
+            let r = self.draw_tilted(enc, target, w, h, v, &content, color, local, matte.as_ref(), seen);
             if let Some(g) = group_tex {
                 self.give(g);
             }
@@ -696,7 +705,7 @@ impl Renderer {
             layer: [local[0], local[1], scale_of(&v.transform), 0.0],
             radius: v.radius,
         };
-        let layer_tex = self.run_passes(enc, layer_tex, w, h, frame, &v.passes)?;
+        let layer_tex = self.run_passes(enc, layer_tex, w, h, frame, &v.passes, seen)?;
         let bg = self.builtin_group(bytemuck::cast_slice(&[v.opacity, 0.0f32, 0.0, 0.0]), &layer_tex.create_view(&Default::default()));
         run_fullscreen(enc, &target.create_view(&Default::default()), Some(()), &self.comp_pipe, &bg);
         self.give(layer_tex);
@@ -730,6 +739,7 @@ impl Renderer {
         color: [f32; 4],
         local: [f32; 2],
         matte: Option<&(wgpu::TextureView, [f32; 2])>,
+        seen: &mut HashMap<String, usize>,
     ) -> Result<()> {
         let m = &v.transform;
         let longest = local[0].max(local[1]);
@@ -762,7 +772,7 @@ impl Renderer {
             layer: [local[0], local[1], s, 0.0],
             radius: v.radius,
         };
-        let flat = self.run_passes(enc, flat, fw, fh, frame, &v.passes)?;
+        let flat = self.run_passes(enc, flat, fw, fh, frame, &v.passes, seen)?;
         let layer_tex = self.take(w, h);
         clear(enc, &layer_tex, wgpu::Color::TRANSPARENT);
         let accum;
@@ -804,7 +814,7 @@ impl Renderer {
         Ok(())
     }
 
-    fn draw_backdrop(&mut self, enc: &mut wgpu::CommandEncoder, target: &wgpu::Texture, w: u32, h: u32, b: &Backdrop) -> Result<()> {
+    fn draw_backdrop(&mut self, enc: &mut wgpu::CommandEncoder, target: &wgpu::Texture, w: u32, h: u32, b: &Backdrop, seen: &mut HashMap<String, usize>) -> Result<()> {
         let Some(inv) = inverse(&b.transform) else { return Ok(()) };
         let copy = self.take(w, h);
         enc.copy_texture_to_texture(target.as_image_copy(), copy.as_image_copy(), target.size());
@@ -814,7 +824,7 @@ impl Renderer {
             layer: [b.size[0], b.size[1], scale_of(&b.transform), 0.0],
             radius: b.radius,
         };
-        let processed = self.run_passes(enc, copy, w, h, frame, &b.passes)?;
+        let processed = self.run_passes(enc, copy, w, h, frame, &b.passes, seen)?;
         #[repr(C)]
         #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
         struct MaskU {
@@ -835,6 +845,7 @@ impl Renderer {
         Ok(())
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn run_passes(
         &mut self,
         enc: &mut wgpu::CommandEncoder,
@@ -843,9 +854,20 @@ impl Renderer {
         h: u32,
         mut frame: PassFrameU,
         passes: &[PassUse],
+        seen: &mut HashMap<String, usize>,
     ) -> Result<wgpu::Texture> {
         let mut current = input;
         for p in passes {
+            let other = match &p.with {
+                Some(v) => {
+                    let t = self.take(w, h);
+                    clear(enc, &t, wgpu::Color::TRANSPARENT);
+                    self.draw_visual(enc, &t, w, h, v, seen)?;
+                    Some(t)
+                }
+                None => None,
+            };
+            let other_view = other.as_ref().unwrap_or(&self.clear_px).create_view(&Default::default());
             let steps = self.passes.get(&p.pass).ok_or_else(|| Error::Scene(format!("unknown pass \"{}\"", p.pass)))?.clone();
             if p.params.len() > MAX_PARAMS {
                 return Err(Error::Scene(format!("pass \"{}\": more than {MAX_PARAMS} params", p.pass)));
@@ -878,6 +900,7 @@ impl Renderer {
                         wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&orig_view) },
                         wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::Sampler(&self.sampler) },
                         wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(&lut_view) },
+                        wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::TextureView(&other_view) },
                     ],
                 });
                 run_fullscreen(enc, &out.create_view(&Default::default()), None, step, &bg);
@@ -892,6 +915,9 @@ impl Renderer {
                 }
                 None => orig,
             };
+            if let Some(t) = other {
+                self.give(t);
+            }
         }
         Ok(current)
     }
@@ -1035,7 +1061,13 @@ fn source_key(seen: &mut HashMap<String, usize>, source: &str) -> (String, usize
 /// `parent`: target pixels per pixel of the canvas these layers are on (groups nest).
 fn collect_videos(layers: &[Layer], parent: f32, out: &mut Vec<(String, f64, f32)>) {
     for layer in layers {
-        let Layer::Visual(v) = layer else { continue };
+        let v = match layer {
+            Layer::Visual(v) => v,
+            Layer::Backdrop(b) => {
+                collect_pass_videos(&b.passes, parent, out);
+                continue;
+            }
+        };
         let scale = std::iter::once(&v.transform).chain(v.motion.iter()).map(scale_of).fold(0.0f32, f32::max) * parent;
         match &v.content {
             Content::Source { source, time } => out.push((source.clone(), *time, scale)),
@@ -1044,6 +1076,16 @@ fn collect_videos(layers: &[Layer], parent: f32, out: &mut Vec<(String, f64, f32
         }
         if let Some(m) = &v.matte {
             out.push((m.source.clone(), m.time, scale));
+        }
+        collect_pass_videos(&v.passes, parent, out);
+    }
+}
+
+/// The videos passes' second pictures draw, drawn on the same canvas as the layer itself.
+fn collect_pass_videos(passes: &[PassUse], parent: f32, out: &mut Vec<(String, f64, f32)>) {
+    for p in passes {
+        if let Some(w) = &p.with {
+            collect_videos(std::slice::from_ref(&Layer::Visual((**w).clone())), parent, out);
         }
     }
 }

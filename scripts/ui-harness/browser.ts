@@ -17,7 +17,7 @@ const bits = (mods: Mods = []) => mods.reduce((n, m) => n | MOD[m], 0);
 
 /** A headless page driven over the DevTools protocol: mouse, keys, screenshots, script. */
 export async function openPage(url: string, size = { width: 1600, height: 1000 }) {
-  const proc = Bun.spawn([headlessShell(), "--remote-debugging-port=0", `--window-size=${size.width},${size.height}`, "--hide-scrollbars", "about:blank"], { stderr: "pipe", stdout: "ignore" });
+  const proc = Bun.spawn([headlessShell(), "--remote-debugging-port=0", `--window-size=${size.width},${size.height}`, "--hide-scrollbars", ...(process.env.BEACON_SILENT === "1" ? ["--mute-audio", "--disable-audio-output"] : []), "about:blank"], { stderr: "pipe", stdout: "ignore" });
   const reader = proc.stderr.getReader();
   let log = "";
   let browserWs = "";

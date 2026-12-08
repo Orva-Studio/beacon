@@ -112,6 +112,17 @@ function ExportDialog({ sheet, host, muted = [], unmute }: { sheet: ExportSheet;
     setExists(!!r.error?.includes("already exists"));
     setError(r.error);
   };
+  const choose = (on: boolean) => {
+    if (on === selectionOnly) return;
+    setSelectionOnly(on);
+    // The format and sound picked for the clips (audio only, no audio track) aren't the whole project's.
+    const usual = sheet.clips?.usual;
+    if (!usual) return;
+    const next = on ? { format: sheet.settings.format, audio: sheet.settings.audio } : usual;
+    // Crossing between audio and video formats, Audio only's way back is the one left.
+    if (isAudioFormat(next.format) !== isAudioFormat(s.format)) setOther(s.format);
+    set(next);
+  };
   const video = s.format === "mp4" || s.format === "mov";
   const audioOnly = isAudioFormat(s.format);
   const sizeKey = s.size ? `${s.size.width}x${s.size.height}` : "";
@@ -119,6 +130,24 @@ function ExportDialog({ sheet, host, muted = [], unmute }: { sheet: ExportSheet;
   const autoRate = autoBitrate(fitted.width, fitted.height, s.fps ?? sheet.canvas.fps);
   return (
     <Modal title={span && selectionOnly ? "Export Selection" : "Export"} width={680} onClose={close} onEnter={() => void start()}>
+      {span && (
+        <div className="mb-4 grid grid-cols-2 gap-2" role="radiogroup" aria-label="What to export" data-export-scope>
+          <ScopeOption
+            on={!selectionOnly}
+            title="Whole Video"
+            detail={clock(sheet.duration, { tenths: true })}
+            onClick={() => choose(false)}
+            data-export-whole
+          />
+          <ScopeOption
+            on={selectionOnly}
+            title={sheet.clips ? `Selected ${sheet.clips.ids.length === 1 ? "Clip" : "Clips"}` : "Selection"}
+            detail={`${sheet.clips ? `${sheet.clips.ids.length === 1 ? "1 clip" : `${sheet.clips.ids.length} clips`} · ` : ""}${clock(span.in, { tenths: true })}–${clock(span.out, { tenths: true })}`}
+            onClick={() => choose(true)}
+            data-export-only
+          />
+        </div>
+      )}
       <div className="flex flex-col gap-3">
         <Row label="Export As">
           <TextInput
@@ -136,25 +165,6 @@ function ExportDialog({ sheet, host, muted = [], unmute }: { sheet: ExportSheet;
           </span>
           <Button onClick={async () => (await host.chooseFolder(folder).then((f) => f && setFolder(f)), setError(undefined))}>Choose…</Button>
         </Row>
-        {span && (
-          <Row label="">
-            <Check
-              label={`${sheet.clips ? `Export the selected clips only (${sheet.clips.ids.length === 1 ? "1 clip" : `${sheet.clips.ids.length} clips`}, ` : "Export the selection only ("}${clock(span.in, { tenths: true })}–${clock(span.out, { tenths: true })})`}
-              checked={selectionOnly}
-              onChange={(on) => {
-                setSelectionOnly(on);
-                // The format and sound picked for the clips (audio only, no audio track) aren't the whole project's.
-                const usual = sheet.clips?.usual;
-                if (!usual) return;
-                const next = on ? { format: sheet.settings.format, audio: sheet.settings.audio } : usual;
-                // Crossing between audio and video formats, Audio only's way back is the one left.
-                if (isAudioFormat(next.format) !== isAudioFormat(s.format)) setOther(s.format);
-                set(next);
-              }}
-              data-export-only
-            />
-          </Row>
-        )}
         <Row label="File format">
           <div className="w-72">
             <Select value={s.format} onChange={(e) => pick(e.target.value as ExportSettings["format"])}>
@@ -287,11 +297,29 @@ function ExportDialog({ sheet, host, muted = [], unmute }: { sheet: ExportSheet;
       )}
       <div className="mt-5 flex justify-end gap-2">
         <Button onClick={close}>Cancel</Button>
-        <Button look="primary" disabled={!name.trim()} onClick={() => void start()}>
-          Export
+        <Button look="primary" disabled={!name.trim()} onClick={() => void start()} data-export-go>
+          {span && selectionOnly ? "Export Selection" : "Export"}
         </Button>
       </div>
     </Modal>
+  );
+}
+
+/** One side of the export dialog's header: the whole video or only the selection, so a selection is never exported by mistake. */
+function ScopeOption({ on, title, detail, onClick, ...data }: { on: boolean; title: string; detail: string; onClick: () => void; [data: `data-${string}`]: unknown }) {
+  return (
+    <button
+      {...data}
+      role="radio"
+      aria-checked={on}
+      aria-label={title}
+      onClick={onClick}
+      onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+      className={`flex flex-col items-start gap-0.5 rounded-lg px-4 py-3 text-left ${on ? "bg-accent-wash ring-2 ring-accent" : "bg-well/60 ring-1 ring-divider hover:ring-text-faint"}`}
+    >
+      <span className={`text-body font-semibold ${on ? "text-accent" : "text-text-strong"}`}>{title}</span>
+      <span className="text-label text-text-muted tabular-nums">{detail}</span>
+    </button>
   );
 }
 

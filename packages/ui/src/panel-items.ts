@@ -7,7 +7,7 @@ import { isPanelEffect } from "@beacon/model";
 export type Item = PanelItem & { title: string; art?: string; item: string };
 
 /** The features' items of one panel (`annotation:`, `visual:` or `audio:`), its tile's picture named after what follows. */
-function featureItems(init: Init | undefined, panel: "annotation" | "visual" | "audio"): Item[] {
+function featureItems(init: Init | undefined, panel: "annotation" | "visual" | "audio" | "transition"): Item[] {
   return (init?.panelItems ?? [])
     .filter((it) => it.id.startsWith(`${panel}:`))
     .map((it) => ({
@@ -18,7 +18,7 @@ function featureItems(init: Init | undefined, panel: "annotation" | "visual" | "
       command: it.command,
       args: it.args,
       traits: it.traits ?? [],
-      ...(it.seconds ? { media: { seconds: it.seconds } } : {}),
+      ...(panel === "transition" ? { cut: { seconds: it.seconds ?? 0.4 } } : it.seconds ? { media: { seconds: it.seconds } } : {}),
     }));
 }
 
@@ -27,10 +27,13 @@ export const annotations = (init: Init | undefined) => featureItems(init, "annot
 
 export const audioEffects = (init: Init | undefined) => featureItems(init, "audio");
 
+/** The Transitions panel: dropped on a clip's edge (that clip only), or over the whole picture at a cut. */
+export const transitions = (init: Init | undefined) => featureItems(init, "transition");
+
 /** The Visual Effects panel: the effects for what is seen (the cursor's are on the Cursor tab, the audio's in Audio Effects), and Clip Speed. */
 export const visualEffects = (init: Init | undefined): Item[] => [
   ...(init?.effects ?? [])
-    .filter((e) => isPanelEffect(e.traits))
+    .filter((e) => isPanelEffect(e.traits) && !e.hidden)
     .map((e) => ({ label: e.title, title: e.description, art: e.id, item: `effect:${e.id}`, command: "edit.addEffect", args: { type: e.id }, traits: e.traits })),
   ...featureItems(init, "visual"),
 ];
@@ -39,6 +42,7 @@ export const visualEffects = (init: Init | undefined): Item[] => [
 export const allItems = (init: Init | undefined): (Item & { group: string })[] => [
   ...annotations(init).map((it) => ({ ...it, group: "Annotation" })),
   ...visualEffects(init).map((it) => ({ ...it, group: "Visual Effect" })),
+  ...transitions(init).map((it) => ({ ...it, group: "Transition" })),
   ...audioEffects(init).map((it) => ({ ...it, group: "Audio Effect" })),
 ];
 

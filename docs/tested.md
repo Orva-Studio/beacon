@@ -24,6 +24,146 @@ feature lands and when it is checked.
 - `cloud_submit` from Claude in the real app, with the token added in Settings › AI.
 - Email (Resend isn't set up), a long take through the service, an upload interrupted and resumed for real.
 
+## v0.24.1 fixes: New Project without ~/Movies/Beacon, see-through text outlines (`fix/v0.24.1`)
+
+### Checked headless only
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **New Project on a Mac without ~/Movies/Beacon** (shared with the user, 2026-12-07: a new install refused "~/Movies/Beacon doesn't exist"): Beacon's own folder is made when first needed; a folder the user chose that has gone is still refused | 2026-12-07 | (this branch) | desktop test (`windows.test.ts`: fails before the fix with the same message); reviewed by Codex |
+| **A see-through text outline is even where letters meet** (the user, 2026-12-04): stroked opaque and composited once at the outline's alpha, so neighbouring letters' strokes no longer add up into darker patches | 2026-12-04 | (this branch) | cargo test (`text.rs`: fails before the fix); the user's caption settings rendered and looked at by the agent; reviewed by Codex |
+
+### Not checked yet
+
+- In the app: New Project with ~/Movies/Beacon renamed away (put it back after): it is made and the project opens
+- In the app: a caption or callout with a see-through outline: even where letters meet
+
+## Transitions as recipes of primitives; Blocks, VHS, RGB Split, Light Leak; Simple and Stylised tabs; GL Transitions ports (`feat/transition-recipes`, Phase 16c)
+
+### Checked headless only
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **Every transition is a recipe**: how the two sides meet, then primitive shader passes with an envelope, amount, jump rate and seed; the eleven kinds as built-in recipes draw the same frames as before | 2026-12-03 | (this branch) | 154 frames (each kind on a clip pair and over the whole picture, 7 moments) compared pixel for pixel with the renders before the change |
+| **Primitives**: RGB split, strips, blocks, block shift, row waves, noise and scan lines, colour shift, directional and radial blur, move, exposure, light leak | 2026-12-03 | (this branch) | core test (each new recipe draws at its cut, so every shader compiles); frames on `take.brec` looked at by the agent |
+| **Blocks, VHS, RGB Split, Light Leak** (from the user's Uppbeat references: Glitch Transition Blue, Speed Ramp) | 2026-12-03 | (this branch) | frame sheets across the cut on `take.brec` looked at by the agent; tuned until Blocks and VHS matched the reference's look |
+| **Speed Ramp**: each side on its own clock (the clip before speeding up hard into the cut, a cube; the one after slowing from that speed, a square), up to six moments averaged per frame for motion blur, a radial blur on top; moments before a file's start held at its first frame, identical moments sampled once | 2026-12-03 | (this branch) | core test (the clocks: speed 1 where they meet playback, the top at the cut, the incoming side back on its own time, always forward); frame sheets on `take.brec` (whole picture) and on the screen animation `video-3.mp4` (a clip pair) looked at by the agent |
+| **Simple and Stylised tabs**: Simple first in a landscape video, Stylised in a Short; Stylised sorted by the user's own use (the counts ⌘K keeps, on the Mac) | 2026-12-03 | (this branch) | UI flow (`Transitions: a panel of tiles…`); screenshots of both tabs looked at by the agent |
+| **Reveals, masks and generators** (from the user's second batch of references): Ripped Paper, Ink, Burst, Light Sweep, RGB Liquid, Splat, Film Burn, Flicker, Whip Pan; Light Leak stronger | 2026-12-03 | (this branch) | core test (every kind draws at its cut); frame sheets on a clip pair of two different shots (`video-3.mp4`, 2 s cut to 8 s) looked at by the agent; Ripped Paper and Splat fixed after that look (they ran backwards, and Splat cleared before the cut); the eleven earlier kinds still pixel-identical |
+| **Whole-picture transitions meet each track at its own cut** (a full-screen graphic ending a frame or two before the camera cut was on neither side, so Ink showed only the next shot: found by the user on a real project) | 2026-12-03 | (this branch) | core test (fails before the fix); the user's project rendered read-only at 91.5–93 s, Ink now spreads over the graphic going out; the 154 golden frames unchanged |
+| **Styles**: one tile per family, a Style menu in its settings (Ink 9, Ripped Paper 7, Light Leak 6, Film Burn 5, Light Sweep 5, Splat 5, Burst 4, RGB Liquid 4); new masks for them (drips, a straight tear; Ink's coloured lead, swirl and droplets) | 2026-12-03 | (this branch) | UI flow (Ink, a style picked from the list, then Drips, whose blob controls go; another kind clears the style); every style rendered across a cut and looked at by the agent; the kinds' defaults unchanged (golden frames identical, Ink's within one level at a few edge pixels, PSNR 95–111 dB) |
+| **Each family's own controls** (a recipe's knobs: Ink's start point, wobble, softness, droplets; Ripped Paper's hole size and edge; Light Leak's size and drift; Blocks' and VHS's jumps a second; Whip Pan's and Speed Ramp's top speed…), with a reset to the style's own value; agents set them as `knobs` | 2026-12-03 | (this branch) | UI flow (Ink's Wobble shown, gone for Drips); typecheck |
+| **Previews rendered by Beacon** (`scripts/transition-previews.ts`): each transition and style between two drawn sample shots, as a strip of frames beside styles.css (not inlined: 2.3 MB), the still the frame that shows it best, played on hover on the tile and in the Style list | 2026-12-03 | (this branch) | UI flow screenshots of the tiles and the Style list looked at by the agent; every still looked at |
+| **The Style list closes when a style is chosen** (it sat in a `<label>`, which clicked its button again) | 2026-12-03 | (this branch) | UI flow |
+| **A silent test suite** (the user, 2026-12-04: random beeps while tests ran): `BEACON_SILENT=1` from every test script and the bun preload; headless Chrome `--mute-audio --disable-audio-output`; native output zero-gain on the real device; no afplay (Check Sync, the recorder's tones), volume, mute or output-device change | 2026-12-04 | (this branch) | full suite with the user's beep watcher (`~/beep-watch`): no sound from tests; Chrome no longer opens the device; the engine's playback tests and the app test still open it (silent, so latency is measured), which the watcher logs as SOUND |
+| **Agents tidy rows after big edits** (the user, 2026-12-04: projects came back with rows they didn't need): `track_tidy` loaded when an agent connects, the entry instructions and the guide say to run it after a big edit, the rough-cut workflow ends with it | 2026-12-04 | (this branch) | MCP test (`lean.test.ts`: loaded at start; instructions under 4,096 characters) |
+| **A comment at a moment made a stretch** (the user, 2026-12-04): its right-click menu's Make a Stretch (3 s, up to the timeline's end) or Make a Moment, as `comment.span` for agents | 2026-12-04 | (this branch) | UI flow (through the action; the native menu can't be clicked headless): made a stretch, its end dragged on the lane, back to a moment |
+| **Your own transitions (Yours)**: `transition_define` (MCP) saves an agent's recipe for every project with a preview rendered between two sample shots (a palette PNG strip, ~40 KB) and returned to the agent; `transition_parts`, `transition_recipe`, `transition_yours`, `transition_remove`; Yours tab (third tab; empty state; × deletes); a placed one carries a copy of its recipe (draws after it's deleted from Yours), in the Kind menu and a clip edge's kind menu with its own controls; transitions data version 6 | 2026-12-04 | (this branch) | core test (invalid recipe refused, preview strip size, replace by name, placed by kind on the whole picture and on a clip pair, draws the same after removal, unknown kinds refused); UI flow (tile with its preview, double-click places it with its recipe, Kind menu, × deletes, the placed one keeps its name); screenshot of the tab looked at by the agent |
+| **Touching sections: each side of the join is its own section's edge** (the user, 2026-12-04: dragging the right one's start took the left one's end); comment bars the same | 2026-12-04 | (this branch) | UI flow (fails before the fix: the right section's start pressed 3 points past the join, then the left one's end 3 points before it); the Sections and Comments flows |
+| **Transitions' previews in the command palette** (the user, 2026-12-07: ⌘K showed an empty picture for Ink): each transition's rendered strip, still, played while its row is chosen or under the pointer | 2026-12-07 | (this branch) | UI flow (`the command palette opens on ⌘K…`: Ink's row loads `transition-art/ink.webp`) |
+| **An export of part of the timeline waits only for what its clips need** (the user, 2026-12-07: 90–140 s waited on Remove Background for a cut-out minutes away): Remove Background's matte is made first only for clips in the range | 2026-12-07 | (this branch) | core test (`remove-background.test.ts`: fails before the fix) |
+| **Projects saved by v0.24 keep their transitions** (transitions data version 1 to 6): a Dip over the picture and a Whip on two clips' edges open unchanged and draw | 2026-12-07 | (this branch) | core test (`transitions.test.ts`); a real project made by v0.24.2's code rendered by this branch: 8 frames across the cut pixel-identical |
+| **From Codex's review of the branch (2026-12-07)**: a saved transition chosen in a clip edge's Kind menu brings its recipe (that menu has no pictures, so it was the plain one, which didn't); a long saved transition's preview spans the whole of it, sampled more sparsely, instead of stopping at the cut; an export waits for analyses of clips a transition reaches across a cut (its range padded by 5 s) | 2026-12-07 | (this branch) | UI flow (`Transitions: a panel of tiles…`: Kind menu to a saved one) and core test (a 5 s recipe's preview), each failing before its fix; `remove-background.test.ts` |
+| **Two-picture shaders, the renderer's second input**: a pass can read a second picture (`PassUse.with`, drawn as the layer would be, bound as `other`), so a transition reads both sides in one shader | 2026-12-04 | (this branch) | core test (Iris on a clip pair and over the whole picture: the next shot in the middle, the last at the corners; a shader's first frame is the side going out); clippy; the existing transition tests unchanged |
+| **GL Transitions ports** (22, MIT; Page Curl BSD): Cube (Outside, No Floor, Inside), Page Curl, Doorway (Doors, Swap), Iris (Open, Close) in Simple; Ripple (Water Drop), Swirl (3), Warp (Warp Wipe, Zoom Sweep, Morph, Dreamy), Pixelize (Squares, Hexagons, Mosaic), Cross Zoom (Circles), Grid (Card Flip, Slices, Polka Dots), TV Off in Stylised; their settings as knobs; credits in About (Credits.html) and THIRD_PARTY_NOTICES; data version 5 | 2026-12-04 | (this branch) | core test (every port and style draws at its cut); contact sheets of every one across a cut of two fixture clips looked at by the agent (Warp's direction flipped after that look); previews rendered; UI flow (the new tiles in Simple and Stylised; Cube's Inside style shows Direction, Outside doesn't) |
+| **A transition at cuts a frame apart plays** (the user's bug: shown scrubbing, not playing): cuts on other tracks within a sixth of a second count as one cut when a transition is fitted, and another kind picked for a transition keeps its place and length (the kind list re-fitted it between the two cuts, two frames) | 2026-12-03 | (this branch) | core test (fails before the fix with the project's two frames); UI flow (the kind list keeps the length); a copy of the user's project: lengthened, kind changed, placed fresh, and a frame rendered mid-way |
+| **Data version 4** for transitions (`style`, `knobs`) | 2026-12-03 | (this branch) | typecheck; migration is the identity |
+| **Data version 3** for transitions (the new kinds) | 2026-12-03 | (this branch) | typecheck; migration is the identity |
+| **Data version 2** for transitions: an older Beacon refuses a project with kinds it can't draw | 2026-12-03 | (this branch) | typecheck; migration is the identity |
+
+### Not checked yet
+
+- In the app: ⌘K, type a transition's name: its preview shows, and plays while the row is chosen
+- Over MCP: after Claude Code's next big edit, the rows are tidy without asking
+- In the app: right-click a comment at a moment › Make a Stretch, drag its edges; Make a Moment turns it back
+- In the app: Punch Glitch (designed over MCP on 2026-12-07, placed at 144.3 s in the test copy) shows in Yours with its preview; × deletes it
+- In the app: two touching sections, the right one's start dragged to shorten it
+- In the app: the GL Transitions ports (Cube, Page Curl, Doorway, Iris, Ripple, Swirl, Warp, Pixelize, Cross Zoom, Grid, TV Off and their styles) on your footage, over the whole picture and on a clip pair, in a Short and a long video; which to keep, which look dated
+- In the app: the preview's frame rate through the heavier ports (Cube, Grid, Cross Zoom, Swirl): both sides drawn, then one shader
+- In the app: About Beacon shows the GL Transitions credits (a build of the app)
+- In the app: the transition at 92 s in the Riemann project, lengthened with Duration (it was left two frames long), plays; then another kind picked from the list keeps its length
+- In the app: Blocks, VHS, RGB Split and Light Leak on a clip pair and over the whole picture, on a talking-head take, in a Short and a long video: do they read as the references do?
+- In the app: the four new tiles' hover previews
+- In the app: the rendered previews playing on hover (tiles and the Style list), smooth and in step; the app's build copies them (Beacon Dev needs a rebuild)
+- In the app: each family's styles and sliders on your own footage; are the styles different enough, and are the sliders the right ones?
+- In the app: Ripped Paper, Ink, Burst, Light Sweep, RGB Liquid, Splat, Film Burn, Flicker and Whip Pan on a clip pair and over the whole picture, in a Short and a long video; how close they come to the Uppbeat references; their hover previews
+- In the app: a Short opens the panel on Stylised; Stylised reorders as transitions are used
+- In the app: Speed Ramp on footage that moves (B-roll, a camera move, fast scrolling) and on a talking head, a clip pair and the whole picture: does it read as the Uppbeat reference? Is the top speed right?
+- In the app: the preview's frame rate through Speed Ramp (several decodes per frame at speed)
+- In the app: the preview's frame rate through Blocks and VHS (several passes per frame); export matching the preview
+
+## Two-sided transitions: Crossfade, Slide, Push, Wipe; Apply to All on a clip (`feat/crossfade`, Phase 16b)
+
+### Checked headless only
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **Crossfade, Slide, Push, Wipe** (the user, 2026-12-02): both sides of a cut at once, centred on it, from each clip's media past its edit point (the edge frame held where the file runs out); picture only, the audio a hard cut. On a clip at a cut (Out before, In after); alone, it goes to or comes from nothing; over the whole picture (double-click, a Transitions track clip), everything under it before the cut into everything after. Direction for Slide, Push and Wipe; no Strength | 2026-12-02 | this branch | core test (`transitions.test.ts`: an even mix at the cut, the next shot in the right half for Slide, Push and Wipe left, a lone fade, the whole picture); frames of a real take across a ripple-deleted cut rendered for each kind both ways and looked at by the agent |
+| **Apply to All on a clip transition**: the fx section's button puts the pair on every other cut between two clips on that track, one undo step | 2026-12-02 | this branch | core test (with undo); UI flow (`Transitions: a panel of tiles…`: the button, the cut at 2 s getting the Crossfade pair) |
+| **Transitions apply after a clip's look**: the feature now runs after the visual effects (transform, film look, shadow, device frame), so a transition sees the finished clip | 2026-12-02 | this branch | full suite |
+
+### Not checked yet
+
+- In the app: the four new tiles' hover previews
+- In the app: a Crossfade, Slide, Push and Wipe dragged onto a clip at a cut and double-clicked (whole picture), in a Short and a long recording: playing in the preview (does it hold its frame rate with both sides decoding?) and exported
+- In the app: Apply to All in a clip transition's fx section after Remove Silences
+- In the app: a clip transition at the very start or end of a recording (the edge frame held)
+
+## Beta readiness: Relaunch after Screen Recording, Send Feedback (`feat/beta-ready`)
+
+### Checked by hand
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **Two projects in two windows both show thumbnails and waveforms** (the bug open since v0.18.0) | 2026-12-03 | v0.24.0 | the user, in the app |
+| **Help › Send Feedback…** arrives in Better Stack with the message, email and diagnostics; the screenshot attachment doesn't (Better Stack doesn't keep Sentry attachments) | 2026-12-03 | 43bff45 | the user, in the app |
+
+### Checked headless only
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **Relaunch after Screen Recording is turned on** (the user, 2026-12-02): while the Record dialog shows Screen Recording refused, Beacon asks a new `beacon-recorder devices` every 2 s (the running one keeps its first answer); once on, "Screen Recording is on. Beacon needs to restart to use it." with Relaunch Beacon, which quits and opens Beacon again with the projects that were open (a shell waits for both of Beacon's processes to go) | 2026-12-02 | this branch | UI flow (`Screen Recording refused…`); the one-shot check run against the real recorder (true, 0.3 s); the waiting shell run with stand-in processes (waited for both, paths with spaces kept) |
+| **Help › Send Feedback…** (the user, 2026-12-02; the rail's smiley and "Sent anonymously" 2026-12-03): opened from Help or the smiley at the foot of the tool rail; says it's sent anonymously unless an email is added; a message (Send needs words), an optional reply email, diagnostics on with See what's sent, sent to Better Stack as an `info` event tagged `feedback`, with error reports off too. The screenshot option was removed 2026-12-03: Better Stack doesn't keep attachments (the user) | 2026-12-02 | this branch | unit test (`error-reports.test.ts`: the event, the capped diagnostics, no user without an email); UI flow (`Help › Send Feedback…`: the rail button, the anonymity line); screenshots of the rail and dialog looked at by the agent |
+
+### Not checked yet
+
+- In the app: the smiley at the foot of the tool rail opens Send Feedback
+- In the app: Screen Recording turned off, then on while the Record dialog is open: Relaunch Beacon appears, and Beacon comes back with its projects, able to record the screen
+
+## Text outline and line spacing; motion graphics edit view; AI working marks; transitions; export header (`feat/text-outline`)
+
+### Checked by hand
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **Clip transitions at a cut**: a tile dragged onto a clip's edge at a cut puts a block either side (an Out before, an In after), both selected, dragging one sizes both | 2026-12-02 | 4764fc0 | the user, in the app ("these are perfect") |
+
+### Checked headless only
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **Text outline** (the user, 2026-12-01): a text annotation's Outline (colour) and Thickness, and captions' Outline fold (colour, Thickness, any look, word by word too): a crisp line round the letters with round joins, drawn under the fill and past the text box (the raster grows by it), transparent for none | 2026-12-01 | this branch | Rust test (`text.rs`: the ring's colour and width, the fill unchanged, no pad when transparent); core test (`text-outline.test.ts`: red pixels round white text in a callout, classic and word-by-word captions, a transparent outline drawing exactly as none); a callout rendered and looked at by the agent; UI flow (`a text annotation's Line Spacing and Outline…`: Thickness only once it has a colour) |
+| **Line spacing** (the user, 2026-12-01): a text annotation's Line Spacing slider (the field was there, unshown) and captions' Line Spacing (labelled "Spacing" until 2026-12-02: too vague beside letters), in pixels between lines, below 0 to close them up | 2026-12-01 | this branch | core test (`text-outline.test.ts`: a callout's lines 40 px further apart; caption boxes 50 px taller per gap, classic and word by word); UI flow (the slider sets it, one undo step) |
+| **Captions v7**: a saved caption style gains the outline (off) and line spacing (0), so it draws as before | 2026-12-01 | this branch | migration test (`captions v4 to v7…`) |
+| **Motion graphics: made ones are edited, not made again** (the user, 2026-12-02): once a take is shown, the tab is "What should change?" and Revise, the Take menu, and Edit Code… / Draw Again / Show in Finder; Look, Skill, Prompt, Reference Image and Make Again go (Look and Words stay for Apple's templates; with Apple, which can't Revise, the prompt and Make Again stay). Empty, it's the full form as before | 2026-12-02 | this branch | UI flow (`motion graphics…`: Skill and Reference Image before the first Make, the edit layout with Apple and with OpenAI); screenshots looked at by the agent |
+| **Comment on Clip on ⌥M** (the user, 2026-12-02): an action with a key, so the clip menu shows "Comment on Clip (⌥M)" and the key opens the comment over the selected clips with their ids (Edit menu too); agents get it as `edit.commentOnClip` through `transaction` | 2026-12-02 | this branch | UI flow (`Comment on Clip…`: ⌥M on a selected clip opens the editor with its id, the default key, the action adding the comment) |
+| **Transitions** (Phase 16, the user, 2026-12-02): a Transitions panel (Zoom, Whip, Flash, Shake, Glitch, Blur, Dip; each tile plays it on hover); dropped or double-clicked, it goes on the nearest cut, centred, on a Transitions track over the whole picture; its tab sets the kind (the same clip), duration, strength, a whip's direction and a flash's or dip's colour; Apply to All puts it on every other cut where all tracks cut together, one undo step. Dragged onto a clip (as Camtasia): on that clip's nearer edge (not its linked clips), and at a cut on its track the other half on the clip across it (an Out before, an In after, the user 2026-12-02); a teal block with a grip at the clip's start or end, clicked to select both halves, either's inner edge dragged for both lengths, kept on its edge when trimmed | 2026-12-02 | this branch | core test (`transitions.test.ts`: Dip black and Flash white at the cut, every kind drawing, replacing at a cut, Apply to All skipping a cut a clip runs across, undo; a Dip and then a Flash across a cut from either clip, both halves changed, after a trim too, and one alone where no clip meets the edge); frames across a real cut rendered for every kind and looked at by the agent; UI flow (`Transitions: a panel of tiles…`: double-click, drop below the tracks, drop on a clip at a cut (both halves, blocks either side), click selecting both, edge drag sizing both); screenshots looked at |
+| **Export: Whole Video or Selection** (the user, 2026-12-02: a selection exported by mistake): with clips or a range selected, the dialog opens with two choices at the top, Whole Video and Selected Clip(s)/Selection with their lengths, the chosen one lit, and the button says Export Selection | 2026-12-02 | this branch | UI flow (`⌘E with clips selected…`); screenshot looked at by the agent |
+| **Start screen: eight recent projects** (the user, 2026-12-02): the last eight, two rows in view and the rest scrolled to | 2026-12-02 | this branch | UI flow (`opened without a project, the start screen offers…`: eight of ten shown, the list scrolls, two rows high); screenshot looked at by the agent |
+| **AI working marks** (the user, 2026-12-02): an agent's toast shows its own animated mark (Claude Code orbiting dots, Codex a turning arc, others Beacon's green pulse) and a shimmer across what it's doing, still once it stops or with Reduce Motion; the motion tab shows the model's mark while Making | 2026-12-02 | this branch | UI flow (`an agent working from a terminal…`: Claude Code's mark, an unknown agent's pulse, the shimmer running); screenshot looked at by the agent |
+
+### Not checked yet
+
+- In the app: a text annotation's Outline colour and Thickness, and Line Spacing, in the inspector and on the canvas
+- In the app: captions' Outline fold and Line Spacing, in a classic look and in Word Pop
+- In the app: a made motion graphic's tab (Revise first, nothing for making a new one), and an empty one's full form
+- In the app: right-click a clip, "Comment on Clip (⌥M)"; ⌥M with clips selected
+- In the app: the agent toast's animated mark and shimmer while Claude Code works, and the mark while a motion graphic is Made
+- In the app: each transition at a cut in a Short and a long recording, playing in the preview (does it hold its frame rate?) and exported
+- In the app: the Transitions panel's hover previews; removing a clip transition in the fx tab removes both halves; a tile double-clicked (whole picture); Apply to All after Remove Silences
+- In the app: ⌘E with a selection: the Whole Video / Selection choice at the top
+- In the app: the start screen with more than four recent projects, scrolled
+
 ## Editing round: safe areas, Record permissions, Paste Properties over a run, Comment on Clip, the DMG window (`feat/no-youtube-safe-areas`)
 
 ### Checked by hand

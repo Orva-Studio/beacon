@@ -86,6 +86,7 @@ export async function serveUi(project: string, opts: { cacheDir?: string; closed
       if (path === "/ws") return srv.upgrade(req) ? undefined : new Response("no", { status: 400 });
       if (path === "/view.js") return new Response(js, { headers: { "content-type": "text/javascript" } });
       if (path === "/styles.css") return new Response(Bun.file(join(root, "packages/ui/dist/styles.css")));
+      if (/^\/transition-art\/[a-z0-9-]+\.webp$/.test(path)) return new Response(Bun.file(join(root, "packages/ui/src", path)));
       if (path === "/motion-frame.html") return new Response(Bun.file(join(root, "packages/ui/src/motion-frame.html")), { headers: { "content-type": "text/html" } });
       return new Response(html, { headers: { "content-type": "text/html" } });
     },
@@ -188,6 +189,10 @@ export async function serveUi(project: string, opts: { cacheDir?: string; closed
         else if (msg.type === "openRecord") menus.push(p.mode ? `openRecord:${p.mode}` : "openRecord");
         // As macOS's prompt allowed: the asked sources granted (but those in `failAccess`, whose asking fails), and
         // told as the app tells them.
+        else if (msg.type === "feedbackDiagnostics") result = "Beacon 0.0.0 on macOS 26";
+        // Never sent: what would go is what a test checks.
+        else if (msg.type === "sendFeedback") (menus.push(`sendFeedback:${JSON.stringify(p)}`), (result = { ok: true }));
+        else if (msg.type === "screenAllowed") result = !!(narrationDevices as { screenOn?: boolean }).screenOn;
         else if (msg.type === "recordAccess") {
           menus.push(`recordAccess:${Object.keys(p).sort().join(",")}`);
           const d = narrationDevices as { permissions: Record<string, string>; failAccess?: string[] };

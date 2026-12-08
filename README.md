@@ -10,7 +10,7 @@
 </p>
 
 > [!WARNING]
-> **Beacon is very early alpha software.** Expect bugs, missing features and
+> **Beacon is very beta software.** Expect bugs, missing features and
 > things that break between versions; formats and commands may still change.
 > Keep your own copies of anything you edit with it, and please
 > [open an issue](https://github.com/Orva-Studio/beacon/issues) when something
