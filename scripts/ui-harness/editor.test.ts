@@ -877,6 +877,8 @@ test.skipIf(skip)("Settings › Transcripts picks the transcriber; OpenAI's wait
   // Every key is in Settings › AI: added there, OpenAI's is chosen and Settings comes back here.
   await page.evaluate(`${button("Add Key in AI…")}.click()`);
   await page.until(`!!document.querySelector('[data-secret="openai-api-key"] input')`);
+  // Beacon Cloud's access token is there too.
+  expect(await page.evaluate<boolean>(`!!document.querySelector('[data-secret="beacon-cloud-token"] input')`)).toBe(true);
   await page.click(...(await centre('[data-secret="openai-api-key"] input')));
   await type("sk-test-123");
   await page.key("Enter", "Enter");

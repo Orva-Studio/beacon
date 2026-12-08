@@ -5,6 +5,25 @@ the real app; **headless** is an agent (UI-harness flows, renders, core queries)
 window. A change to something after its check moves it back to *Not checked yet*. Update this file when a
 feature lands and when it is checked.
 
+## Beacon Cloud, beta slice 1 (`feat/beacon-cloud`; service in `Orva-Studio/beacon-cloud`)
+
+### Checked by hand
+
+| What | Date | Commit | How |
+|---|---|---|---|
+
+### Checked headless only
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **cloud_submit** sends the timeline's media (a `.brec` folder's files named inside it) to Beacon Cloud in parts, skipping parts already there, then starts the job; **cloud_jobs** lists jobs; with no token it says to add one in Settings › AI | 2026-12-08 | this branch | core test (`cloud.test.ts`, a stand-in service: bytes rejoined equal the fixture's, a second send uploads nothing) |
+| **The deployed service edits a recording**: `take.brec` uploaded (14.5 s), the job on a Modal L4 (transcribe, silences, Film Look, 1080p export) done 36 s after sending; the download link serves the MP4 and refuses a tampered signature (403); its frame matches the Mac's render of the same import, Film Look's grade apart | 2026-12-08 | this branch | live run through `LocalCore` with the user's token; frames compared by eye |
+
+### Not checked yet
+
+- `cloud_submit` from Claude in the real app, with the token added in Settings › AI.
+- Email (Resend isn't set up), a long take through the service, an upload interrupted and resumed for real.
+
 ## Editing round: safe areas, Record permissions, Paste Properties over a run, Comment on Clip, the DMG window (`feat/no-youtube-safe-areas`)
 
 ### Checked by hand

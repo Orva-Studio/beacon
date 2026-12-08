@@ -12,6 +12,7 @@ const KEYS: { id: string; label: string; use: string; placeholder: string }[] = 
   { id: "replicate-api-token", label: "Replicate", use: "For B-roll footage", placeholder: "r8_…" },
   { id: "auphonic-api-key", label: "Auphonic", use: "For Clean with Auphonic", placeholder: "Auphonic API key" },
   { id: "epidemic-sound-api-key", label: "Epidemic Sound", use: "For Music. Downloads need a paid subscription", placeholder: "Epidemic Sound key" },
+  { id: "beacon-cloud-token", label: "Beacon Cloud", use: "For editing in Beacon Cloud (cloud_submit), beta: an access token from Orva", placeholder: "bc_…" },
 ];
 
 /** A choice made elsewhere in Settings that waits for a key: once the key is saved here, it is made and Settings goes back. */
