@@ -544,3 +544,27 @@ fn fs_flare(v: VOut) -> @location(0) vec4<f32> {
   let l = clamp(light, vec3(0.0), vec3(1.0)) * c.a;
   return vec4(c.rgb + l - c.rgb * l, c.a);
 }
+
+// A recipe's overlay video (`other`, drawn as it covers the canvas). own: 0 its mode (0 Screen, 1 over by its alpha,
+// 2 a matte clearing the picture where the overlay is bright), 1 inverts the matte. Screen and alpha fade in and out
+// over the transition's first and last tenth, so a clip not yet black there doesn't pop in.
+@fragment
+fn fs_overlay(v: VOut) -> @location(0) vec4<f32> {
+  let c = textureSampleLevel(src, samp, v.uv, 0.0);
+  let o = textureSampleLevel(other, samp, v.uv, 0.0);
+  let mode = own(0u);
+  if (mode > 1.5) {
+    let s = select(vec3(0.0), o.rgb / o.a, o.a > 0.0);
+    let m = select(dot(s, vec3(0.2126, 0.7152, 0.0722)) * o.a, o.a, own(2u) > 0.5);
+    // Done by the cut: what it hasn't covered by then fades in just before it, so the next shot doesn't pop in.
+    let cover = clamp(select(m, 1.0 - m, own(1u) > 0.5) * strength(), 0.0, 1.0);
+    return c * (1.0 - mix(cover, 1.0, smoothstep(0.3, 0.5, progress())));
+  }
+  let p = progress();
+  let b = o * clamp(smoothstep(0.0, 0.1, p) * (1.0 - smoothstep(0.9, 1.0, p)) * strength(), 0.0, 1.0);
+  if (mode > 0.5) {
+    return b + c * (1.0 - b.a);
+  }
+  let l = clamp(b.rgb, vec3(0.0), vec3(1.0)) * c.a;
+  return vec4(c.rgb + l - c.rgb * l, c.a);
+}

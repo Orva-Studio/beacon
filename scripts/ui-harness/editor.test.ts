@@ -7158,7 +7158,60 @@ test.skipIf(skip)("Yours: a transition an agent saved shows in the Transitions p
   await page.click(...(await centre("[data-transition-tabs] button:first-child")));
 }, 60_000);
 
-test.skipIf(skip)("Transitions: a panel of tiles previewed on hover, in Simple and Stylised tabs (Simple first in a landscape video, Stylised most used first); double-clicking one puts it on the nearest cut (every track cut there) on a Transitions track, with its own tab; changing the kind keeps the clip; Apply to All covers the other cut where every track cuts", async () => {
+test.skipIf(skip)("Overlays in Stylised: Beacon's own among its tiles, the user's in Your overlays at its end, added with its Add tile (read, previewed, placed by a double-click with the video in the Media Bin; a file that isn't one says why), not in Yours, and × takes one out", async () => {
+  const steps = (await ui.core.history(ui.handle)).undo.length;
+  await ui.core.setPreference("transitionRecipes", "[]");
+  await run("clip.split", { at: 2 });
+  await run("playhead.set", { time: 2.1 });
+  await run("panel.show", { tool: "transitions" });
+  await page.until(`!!document.querySelector('[data-transition-tabs]')`);
+  await page.click(...(await centre("[data-transition-tabs] button:nth-child(2)")));
+  await page.until("!!document.querySelector('[data-add-overlay]')");
+  for (const kind of ["ink-bloom", "paper-rip"]) expect(await page.evaluate<boolean>(`!!document.querySelector('[data-item="transition:${kind}"] [data-transition-preview]')`), kind).toBe(true);
+
+  const broken = join(dir, "Not A Video.mp4");
+  writeFileSync(broken, "no");
+  ui.chooseFile(broken);
+  await page.click(...(await centre("[data-add-overlay]")));
+  await page.until("!!document.querySelector('[data-overlay-error]')", 20_000);
+  expect(ui.menus).toContain("chooseFile:mp4,mov,m4v,webm");
+
+  // Light on black: its right half white in its middle, black again by its end.
+  const [w, h] = [160, 90];
+  const raw = new Uint8Array(w * h * 10);
+  for (let f = 4; f < 7; f++) for (let y = 0; y < h; y++) raw.fill(255, f * w * h + y * w + w / 2, f * w * h + (y + 1) * w);
+  const leak = join(dir, "Soft Leak.mp4");
+  Bun.spawnSync([tool("ffmpeg"), "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", `${w}x${h}`, "-r", "10", "-i", "-", "-c:v", "h264_videotoolbox", "-b:v", "2M", "-pix_fmt", "yuv420p", leak], { stdin: raw });
+  ui.chooseFile(leak);
+  await page.click(...(await centre("[data-add-overlay]")));
+  const kind = "yours-overlay-soft-leak";
+  await page.until(`!!document.querySelector('[data-transition-preview="${kind}"]')`, 60_000);
+  // The tile shows once Yours is saved, a moment before the reply clears the earlier file's error.
+  await page.until("!document.querySelector('[data-overlay-error]')");
+  await page.evaluate("document.querySelector('[data-your-overlays]').scrollIntoView({ block: 'center' })");
+  await page.screenshot(join(dir, "transitions-overlay.png"));
+  await page.dblclick(...(await centre(`[data-item="transition:${kind}"]`)));
+  await arrived(() => clips().some((c) => c.type === "transition"));
+  const t = clips().find((c) => c.type === "transition")!;
+  const overlay = (t.props.transition as { recipe: { overlay: { library: string; assetId: string; mode: string } } }).recipe.overlay;
+  expect(overlay).toMatchObject({ library: "soft-leak", mode: "screen" });
+  expect(ui.core.doc(ui.handle).assets[overlay.assetId]?.name).toBe("Soft Leak");
+
+  // Not one of Yours (agents' designs), and × takes it out of Your overlays.
+  await page.click(...(await centre("[data-transition-tabs] button:nth-child(3)")));
+  await page.until("!!document.querySelector('[data-yours-empty]')");
+  await page.click(...(await centre("[data-transition-tabs] button:nth-child(2)")));
+  await page.until(`!!document.querySelector('[data-item="transition:${kind}"]')`);
+  await page.hover(...(await centre(`[data-item="transition:${kind}"]`)));
+  await page.click(...(await centre(`[data-yours-delete="${kind}"]`)));
+  await page.until(`!document.querySelector('[data-item="transition:${kind}"]')`);
+  expect(await ui.core.query(ui.handle, "transition.overlays", {})).toEqual([]);
+
+  for (let n = (await ui.core.history(ui.handle)).undo.length - steps; n > 0; n--) await ui.core.undo(ui.handle);
+  await page.click(...(await centre("[data-transition-tabs] button:first-child")));
+}, 120_000);
+
+test.skipIf(skip)("Transitions: a panel of tiles previewed on hover, in Simple and Stylised tabs (Simple first in a landscape video), each A–Z by name; double-clicking one puts it on the nearest cut (every track cut there) on a Transitions track, with its own tab; changing the kind keeps the clip; Apply to All covers the other cut where every track cuts", async () => {
   const steps = (await ui.core.history(ui.handle)).undo.length;
   await run("clip.split", { at: 2 });
   await run("clip.split", { at: 4 });
@@ -7166,7 +7219,7 @@ test.skipIf(skip)("Transitions: a panel of tiles previewed on hover, in Simple a
   await run("panel.show", { tool: "transitions" });
   await page.until(`!!document.querySelector('[data-item="transition:dip"]')`);
   const tiles = () => page.evaluate<string[]>("[...document.querySelectorAll('[data-transition-preview]')].map((e) => e.dataset.transitionPreview)");
-  expect(await tiles()).toEqual(["blur", "dip", "crossfade", "slide", "push", "wipe", "cube", "page-curl", "doorway", "iris"]);
+  expect(await tiles()).toEqual(["blur", "crossfade", "cube", "dip", "doorway", "iris", "page-curl", "push", "slide", "wipe"]);
   const stylised = async () => {
     await page.click(...(await centre('[data-transition-tabs] button:nth-child(2)')));
     await page.until(`!!document.querySelector('[data-item="transition:zoom"]')`);
@@ -7236,11 +7289,10 @@ test.skipIf(skip)("Transitions: a panel of tiles previewed on hover, in Simple a
   const piece = clips().find((c) => c.assetId === screen.assetId && ticksToSeconds(c.start) === 4)!;
   let { box, xAt, y, h } = await timelinePlaces(piece.id);
   const row = await timelinePlaces(transitions()[0]!.id);
-  // Stylised, most used first: Whip, used through ⌘K's count, leads; the rest keep their order.
+  // Stylised A–Z too: using one doesn't move it.
   await ui.core.itemUsed("transition:whip");
   await stylised();
-  await page.until(`document.querySelector('[data-transition-preview]')?.dataset.transitionPreview === "whip"`);
-  expect(await tiles()).toEqual(["whip", "zoom", "flash", "shake", "glitch", "glitch-blocks", "vhs", "rgb-split", "ripped-paper", "ink", "burst", "light-sweep", "liquid", "splat", "film-burn", "flicker", "whip-pan", "speed-ramp", "light-leak", "ripple", "swirl", "warp", "pixelize", "cross-zoom", "grid", "tv-off"]);
+  expect(await tiles()).toEqual(["glitch-blocks", "burst", "cross-zoom", "film-burn", "flash", "flicker", "glitch", "grid", "ink", "ink-bloom", "light-leak", "light-sweep", "paper-rip", "pixelize", "liquid", "rgb-split", "ripped-paper", "ripple", "shake", "speed-ramp", "splat", "swirl", "tv-off", "vhs", "warp", "whip", "whip-pan", "zoom"]);
   await page.drag(await centre('[data-item="transition:zoom"]'), [box.x + xAt(4.4), box.y + row.y + row.h / 2], undefined, 20);
   await arrived(() => transitions().length === 2);
   const zoom = transitions().find((c) => (c.props.transition as { kind: string }).kind === "zoom")!;

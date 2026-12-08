@@ -1,10 +1,10 @@
-import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { diagnosticsReport, projectsRedactor, type DiagnosticsExtra } from "./diagnostics";
 import { homedir } from "node:os";
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
-import { createRegistry, RecipeSchema, yoursKind, YOURS_PREF, yoursOf, type YoursEntry } from "@beacon/features";
+import { createRegistry, OVERLAYS_PREF, overlaysOf, packResource, type PackOverlay, RecipeSchema, yoursKind, YOURS_PREF, yoursOf, type OverlayEntry, type Recipe, type YoursEntry } from "@beacon/features";
 import { palettePng, samplePictures, scratch } from "./transition-preview";
-import { fileFingerprint, pastePng, probeMedia, type RecorderPreviewEvent, type RecorderSources } from "@beacon/media";
+import { analyzeOverlay, fileFingerprint, pastePng, probeMedia, type RecorderPreviewEvent, type RecorderSources } from "@beacon/media";
 import {
   changedSettings,
   formatIssues,
@@ -185,7 +185,10 @@ export class LocalCore implements BeaconCore {
     this.#analyses = new Analyses(this.#parts, this.#jobs, this.#config, (fn) => this.watchApp(fn));
     this.#exporter = new Exporter(this.#parts, this.#jobs, this.#config, this.#analyses);
     this.#importer = new Importer(this.#parts, this.#config, this.#analyses);
-    this.#tasks = new Tasks(this.#parts, this.#config);
+    this.#tasks = new Tasks(this.#parts, this.#config, {
+      file: (id) => this.#analyses.resourceFile(id),
+      fetch: async (id) => ((await this.#analyses.fetchResource(id).done) as { path: string }).path,
+    });
     this.#recording = new Recording(this.#parts, this.#config, this.#analyses, (h, files, o) => this.import(h, files, o));
   }
 
@@ -1110,6 +1113,74 @@ export class LocalCore implements BeaconCore {
   }
 
   /**
+   * Adds a video to the user's overlays: a copy in Beacon's folder (so it stays when the original moves), read for how
+   * it is laid on and its peak, and saved as a transition in Yours built on it.
+   */
+  async addOverlay(file: string, opts: { name?: string } = {}): Promise<{ overlay: OverlayEntry; preview: Image }> {
+    if (!existsSync(file)) throw new Error(`${file} doesn't exist`);
+    const media = await probeMedia(file);
+    if (!media.streams.some((x) => x.kind === "video")) throw new Error(`${basename(file)} has no video`);
+    const info = await analyzeOverlay(file);
+    const name = (opts.name ?? basename(file, extname(file))).slice(0, 40).trim() || "Overlay";
+    const saved = overlaysOf((await this.preferences()).find((p) => p.id === OVERLAYS_PREF)?.value);
+    const slug = yoursKind(name).slice("yours-".length).slice(0, 24).replace(/-+$/, "") || "overlay";
+    const dir = join(this.configDir, "overlays");
+    mkdirSync(dir, { recursive: true });
+    const pathOf = (x: string) => join(dir, `${x}${extname(file).toLowerCase()}`);
+    // A removed overlay's file stays for the projects using it, so its name isn't taken again.
+    let id = slug;
+    for (let n = 2; saved.some((o) => o.id === id) || existsSync(pathOf(id)); n++) id = `${slug}-${n}`;
+    const path = pathOf(id);
+    copyFileSync(file, path);
+    try {
+      const recipe: Recipe = {
+        name,
+        title: info.mode === "matte" ? `${name}: the next shot shows where it spreads` : `${name} over the cut`,
+        tab: "stylised",
+        seconds: info.seconds,
+        combine: info.mode === "matte" ? "reveal" : "crossfade",
+        passes: [],
+        controls: [],
+        overlay: { library: id, mode: info.mode, at: info.at, ...(info.speed !== 1 ? { speed: info.speed } : {}), ...(info.invert ? { invert: true } : {}), ...(info.channel ? { channel: info.channel } : {}) },
+      };
+      const overlay: OverlayEntry = {
+        id,
+        name,
+        path,
+        fingerprint: fileFingerprint(path),
+        media: JSON.parse(JSON.stringify(media)) as OverlayEntry["media"],
+        mode: info.mode,
+        invert: info.invert,
+        ...(info.channel ? { channel: info.channel } : {}),
+        at: info.at,
+        seconds: info.seconds,
+        speed: info.speed,
+        cover: info.cover,
+        kind: `yours-overlay-${id}`,
+        added: new Date().toISOString(),
+      };
+      // Saved first: the Yours preview places it by its library id.
+      await this.setPreference(OVERLAYS_PREF, JSON.stringify([...saved, overlay]));
+      const { preview } = await this.defineTransition(recipe, { kind: overlay.kind });
+      return { overlay, preview };
+    } catch (e) {
+      await this.setPreference(OVERLAYS_PREF, JSON.stringify(saved));
+      rmSync(path, { force: true });
+      throw e;
+    }
+  }
+
+  /** Takes a video out of the user's overlays and its transition out of Yours; its file stays, for the projects using it. */
+  async removeOverlay(id: string): Promise<boolean> {
+    const saved = overlaysOf((await this.preferences()).find((p) => p.id === OVERLAYS_PREF)?.value);
+    const o = saved.find((x) => x.id === id);
+    if (!o) return false;
+    await this.setPreference(OVERLAYS_PREF, JSON.stringify(saved.filter((x) => x.id !== id)));
+    await this.removeTransition(o.kind);
+    return true;
+  }
+
+  /**
    * A recipe's preview: Beacon's render of it between the two sample shots, a strip of small frames from just before
    * it to just after (as the built-in tiles have), in a scratch project that is thrown away.
    */
@@ -1127,7 +1198,20 @@ export class LocalCore implements BeaconCore {
         await this.run(h, "clip.add", { track, type: "image", assetId: b, start: 3, duration: 3 });
         await this.run(h, "edit.addTransition", { kind: "crossfade", time: 3 });
         const t = clips().find((c) => c.type === "transition")!;
-        const r = recipe as { seconds: number; color?: number[] };
+        const r = recipe as { seconds: number; color?: number[]; overlay?: { library?: string; pack?: PackOverlay; assetId?: string } };
+        if ((r.overlay?.library || r.overlay?.pack) && !r.overlay.assetId) {
+          const { library, pack } = r.overlay;
+          let path: string;
+          if (pack) path = this.#analyses.resourceFile(packResource(pack)) ?? ((await this.#analyses.fetchResource(packResource(pack)).done) as { path: string }).path;
+          else {
+            const o = overlaysOf((await this.preferences()).find((p) => p.id === OVERLAYS_PREF)?.value).find((x) => x.id === library);
+            if (!o) throw new Error(`no overlay "${library}" in your overlays (transition_overlays)`);
+            path = o.path;
+          }
+          const [asset] = (await this.import(h, [path])).assets as string[];
+          await this.run(h, "clip.remove", { clips: clips().filter((c) => c.assetId === asset).map((c) => c.id) });
+          recipe = { ...r, overlay: { ...r.overlay, assetId: asset } };
+        }
         await this.run(h, "clip.set", { clip: t.id, props: { transition: { kind, recipe, style: undefined, knobs: undefined, ...(r.color ? { color: r.color } : {}) } } });
         await this.run(h, "clip.trim", { clip: t.id, start: 3 - r.seconds / 2, end: 3 + r.seconds / 2 });
         const from = 3 - r.seconds / 2 - lead / fps;

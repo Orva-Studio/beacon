@@ -4134,6 +4134,81 @@ Resolve template previews the user recorded (Uppbeat: "Speed Ramp Transitions", 
   list re-fitted it between a graphic's cut and the camera's a frame later; near cuts are now one cut and a kind change
   keeps the length.
 
+- **Released in v0.25.0 (2026-12-07)**, 16a–16c. The user, testing it: "a great first take", but the flashier
+  references (glitter ink, film leaks and burns, projector flow, paper) look flatter: they are filmed or rendered
+  footage, which primitives only imitate.
+
+#### 16d — Overlay transitions (the user, 2026-12-07; planning, waiting on the user's choices)
+
+A transition that plays a short video over the cut (a light leak, a film burn, ink, paper, glitter) and hides the cut
+inside it, as the references do. Lifts the earlier "only if an agent needs them" (the user, 2026-12-07: focus on
+making the transitions flashier).
+
+- **Today:** no blend modes and no track mattes. Video with transparency already plays (the motion graphics are
+  alpha .movs over the camera).
+- **How an overlay meets the cut (proposed defaults):** Beacon reads the overlay once (an analysis): whether it is on
+  black (drawn with **Screen**, so the black disappears) or transparent (drawn with its **alpha**), and the frame where
+  it covers the most, which is put on the cut. A reveal overlay (ink, paper) can also be a **matte**: the next shot
+  shows where it has passed. All three are a recipe's new `overlay` combine, so styles, knobs and agents work as now.
+- **Decided (the user, 2026-12-07):** overlays come from **the user's own files** (any pack they're licensed for)
+  and later **a starter pack in Beacon** (how its footage is made or bought: decided later; built with the user's
+  files first). Tested with **free test clips** under permissive licences, never shipped. **Agents use them in
+  recipes**: they list the user's overlays and build transitions from them, saved to Yours. Not now: generating
+  overlays on demand.
+- **Design (2026-12-07, to approve):**
+  - **A recipe's `overlay`**: `{ asset, mode: screen | alpha | matte, at }`, `at` the overlay's second that lands
+    on the cut (found by the analysis, adjustable). Drawn by a new `overlay` pass whose second picture (`PassUse.with`,
+    as the GL ports read the incoming shot) is the overlay video at `at` plus the time from the cut: Screen
+    (`1 − (1 − a)(1 − b)`) or alpha-over on the whole picture; `matte` is an `on: "leaving"` pass with `combine:
+    reveal`, the outgoing shot cleared where the overlay is bright or opaque.
+  - **Files:** the user's overlays live in Beacon's library (Settings' folder, copied in); placed, one is imported
+    into the project as a Media Bin asset (so standalone projects carry it and relinking works) and the copied
+    recipe points at that asset.
+  - **Analysis** (`overlay`, per asset): alpha or not from the stream's pixel format; per frame, mean brightness (on
+    black) or coverage (alpha) at a small size; the peak is `at`, the mode Screen or alpha. A preview strip as Yours.
+  - **Panel:** Overlays as a family in Yours (each overlay a tile with its preview), Add Overlay… to import files.
+  - **Agents:** `transition_overlays` lists them (name, mode, length, peak); a recipe's `overlay` names one, so
+    `transition_define` builds on it (an overlay plus zoom, glitch…).
+  - **Tests:** core: Screen keeps the picture under black and brightens under light; alpha-over; the matte reveals
+    the next shot where the overlay has passed; the analysis finds the peak of a generated test clip; undo; a
+    standalone project carries the file. UI flow: import, tile, place.
+- **Order:** the overlay pass with Screen and alpha, then the matte, then the library and analysis, then the panel,
+  then agents.
+- **Built (2026-12-07): the overlay pass** (Screen, alpha, matte, invert; `amount`), a recipe's `overlay` with its
+  `assetId` (so Remove Unused Media and copying between projects see it); transitions data version 7. Not on clip
+  edge transitions yet (they have no clip to time it from). Then **the analysis and library**: read once when added
+  (not a per-project job): mode, peak, length, `speed`; a matte's reveal ends on the cut (the shot going out has
+  nothing past its end: found on the Riemann copy, whose second half went black); the overlays a preference
+  (`transitionOverlays`) beside each one's Yours transition (`yours-overlay-<id>`); `transition_addOverlay`,
+  `transition_removeOverlay`, `transition_overlays`. Then **the panel**: Add Overlay… in Yours (a file picker; its
+  transition's tile and preview there like any of Yours). Next: the user's check in the app; then agents designing
+  on overlays (a recipe of an overlay plus passes) tried over MCP.
+- **Changed by the user's look (2026-12-07):** "why do I have a file picker, why isn't it in the ui if it comes with
+  Beacon, why is it in Yours if an agent didn't make it". Decided: Beacon's own overlays are **tiles in Stylised**
+  among the others, the user's own in a **Your overlays** section at its end with an Add tile (no button on top; Yours
+  is agent-made only); Beacon's pack is **5 overlays generated** on the user's Replicate (not 20), the user choosing;
+  the clips **download on first use** (previews ship with the app), as the speech model does. Same day: hosted as
+  the `overlays-1` pre-release (never latest: the updater reads the latest release); built-in tiles Ink Bloom and
+  Paper Rip beside the shader ones (the user: own tiles, own names; Warm Leak, Glitter Burst and Burnt Film dropped
+  on their look, placed ones migrate to Light Leak, Burst and Film Burn, data version 10). Transition tiles A–Z in every tab, with no
+  tooltips (the user's call, 2026-12-07); placing one not
+  downloaded starts a download job then places it (`TaskEnv.fetchResource`, `ActionContext.resource`); its video in
+  the Media Bin is held on the transition (`assetId`, data version 9); overlays only over the whole picture (dropped
+  on a clip's edge: the cut there).
+- **Test clips (2026-12-07):** five light leaks on black from Mixkit (its free licence; testing only, never shipped
+  or committed) in `$BEACON_FIXTURES/overlays-test/`. Still needed: an overlay with alpha and an ink or paper reveal.
+
+#### After 16d — SubQ Savant as a third AI provider (the user, 2026-12-07; decided, not started)
+
+The user has used SubQ's Savant (`subq-savant-1.4`, api.subq.ai/v1, OpenAI-compatible, about $0.10 / $0.50 per 1M
+tokens in third-party listings; its Responses API is in preview) and wants it beside OpenAI and Claude. **Decided:
+everywhere OpenAI is** (music suggestions, Remove Retakes' judge, B-roll planning, Film Look Auto Tune, motion
+graphics), on the user's own SubQ key in Settings › AI; **after overlay transitions**, on its own branch. Found in
+its docs (2026-12-07): structured output as OpenAI's; web search is `web_search_preview`; `reasoning.effort` is
+low/high/max (no off, no medium); images only as uploaded `file_id`s (`POST /v1/files`), not data URLs; `tool_choice`
+not documented; no `[DONE]` in streams; a reasoning item first in `output`. Still to read: its Chat Completions,
+rate-limit and pricing pages (blocked to the agent's fetch).
+
 ### Phase 17 — Themes (the user, 2026-12-02; after Phase 16)
 
 A theme is a finished look for a short, applied in one go and swapped later, kept editable on the timeline (what

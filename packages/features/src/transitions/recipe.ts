@@ -1,5 +1,6 @@
 import { z } from "zod";
-import type { PassUse, RGBA } from "@beacon/model";
+import type { PassUse, RGBA, VisualLayer } from "@beacon/model";
+import { PACK_IDS } from "./pack";
 
 /**
  * A transition is a recipe (Phase 16c): how the picture before the cut meets the one after it (`combine`), then
@@ -141,6 +142,63 @@ export const KnobSchema = z.strictObject({
 });
 export type Knob = z.infer<typeof KnobSchema>;
 
+/**
+ * A video played over the cut (a light leak, film burn, ink): its second `at` lands on the cut. `screen` for light on
+ * black (the black disappears), `alpha` for one with transparency, `matte` (with `combine: reveal`) clears the picture
+ * going out where the overlay is bright (`invert`: where it is dark), showing the next, all of it by the cut. `library`: one of the user's
+ * overlays (transition.overlays), `pack`: one of Beacon's (downloaded on first use), either added to the project's
+ * Media Bin as `assetId` when placed.
+ */
+export const OverlaySchema = z.strictObject({
+  library: z.string().regex(/^[a-z0-9][a-z0-9-]{0,40}$/).optional(),
+  pack: z.enum(PACK_IDS).optional(),
+  assetId: z.string().min(1).optional(),
+  mode: z.enum(["screen", "alpha", "matte"]),
+  at: z.number().min(0),
+  /** Times its own speed (default 1): a long reveal sped up to fit. */
+  speed: z.number().min(0.25).max(4).optional(),
+  /** 0–2 (default 1): how strongly it is laid on. */
+  amount: z.number().min(0).max(2).optional(),
+  invert: z.boolean().optional(),
+  /** A matte read from its transparency (a shape on a see-through frame), not its brightness. */
+  channel: z.enum(["alpha"]).optional(),
+});
+export type Overlay = z.infer<typeof OverlaySchema>;
+
+/** One of the user's overlay videos, kept for every project: its file (a copy in Beacon's folder) and what reading it found. */
+export const OverlayEntrySchema = z.strictObject({
+  id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,40}$/),
+  name: z.string().min(1).max(60),
+  path: z.string().startsWith("/"),
+  fingerprint: z.string(),
+  /** Its probe, so placing it adds it to a project's Media Bin without reading the file again. */
+  media: z.looseObject({ duration: z.number(), streams: z.array(z.looseObject({ kind: z.string() })) }),
+  mode: z.enum(["screen", "alpha", "matte"]),
+  invert: z.boolean(),
+  channel: z.enum(["alpha"]).optional(),
+  at: z.number().min(0),
+  seconds: z.number().positive(),
+  speed: z.number().min(0.25).max(4),
+  /** How much of the frame it covers at its fullest, 0–1. */
+  cover: z.number(),
+  /** The Yours transition made from it. */
+  kind: z.string(),
+  added: z.string(),
+});
+export type OverlayEntry = z.infer<typeof OverlayEntrySchema>;
+export const OverlaysSchema = z.array(OverlayEntrySchema).max(200);
+export const OVERLAYS_PREF = "transitionOverlays";
+
+/** The overlays in the preference's text; none when it doesn't read. */
+export function overlaysOf(value: string | undefined): OverlayEntry[] {
+  try {
+    const r = OverlaysSchema.safeParse(JSON.parse(value ?? "[]"));
+    return r.success ? r.data : [];
+  } catch {
+    return [];
+  }
+}
+
 const RecipeFields = {
   name: z.string().min(1).max(40),
   /** The tile's tooltip. */
@@ -158,6 +216,7 @@ const RecipeFields = {
   /** The two-picture shader `combine: "shader"` runs. */
   shader: ShaderUseSchema.optional(),
   passes: z.array(PassStepSchema).max(8),
+  overlay: OverlaySchema.optional(),
   /** The controls it answers to, beside its length. */
   controls: z.array(z.enum(["strength", "direction", "color"])),
   /** Its colour to start with (a flash's white, a dip's black). */
@@ -672,6 +731,26 @@ export const BUILTIN = {
       { id: "rows", label: "Rows", min: 1, max: 12, default: 4, field: "shader", param: 1 },
     ],
   },
+  "ink-bloom": {
+    name: "Ink Bloom",
+    title: "Filmed ink blooming from the middle, the next shot where it spreads",
+    tab: "stylised",
+    seconds: 2,
+    combine: "reveal",
+    passes: [],
+    controls: [],
+    overlay: { pack: "ink-bloom", mode: "matte", at: 4.6, speed: 3.6, invert: true },
+  },
+  "paper-rip": {
+    name: "Paper Rip",
+    title: "Filmed paper ripping open on the next shot",
+    tab: "stylised",
+    seconds: 2,
+    combine: "reveal",
+    passes: [],
+    controls: [],
+    overlay: { pack: "paper-rip", mode: "matte", at: 4.6, speed: 1.8, invert: true },
+  },
   "tv-off": {
     name: "TV Off",
     title: "The shot collapses to a glowing line and a dot like an old TV, the next powering on",
@@ -726,6 +805,8 @@ export interface PassInput {
   dx: number;
   dy: number;
   color: RGBA;
+  /** The recipe's overlay video at this frame, laid over the canvas; none when it isn't playing. */
+  overlay?: VisualLayer;
 }
 
 /**
@@ -733,11 +814,16 @@ export interface PassInput {
  * then the envelope's value, the jump's number, the seed, then the primitive's own settings.
  */
 export function recipePasses(recipe: Recipe, at: PassInput, on: "picture" | "leaving" = "picture"): PassUse[] {
-  return recipe.passes.filter((s) => (s.on ?? "picture") === on).map((s) => {
+  const o = recipe.overlay;
+  const overlay: PassUse[] =
+    o && at.overlay && (o.mode === "matte") === (on === "leaving")
+      ? [{ pass: "transition-overlay", params: [at.p, o.amount ?? 1, at.dx, at.dy, ...at.color, 0, -1, 0, ["screen", "alpha", "matte"].indexOf(o.mode), o.invert ? 1 : 0, o.channel === "alpha" ? 1 : 0], with: at.overlay }]
+      : [];
+  return [...recipe.passes.filter((s) => (s.on ?? "picture") === on).map((s) => {
     const jump = s.rate ? Math.floor(at.seconds * s.rate) : -1;
     return {
       pass: `transition-${s.primitive}`,
       params: [at.p, at.strength * (s.amount ?? 1), at.dx, at.dy, ...at.color, envelope(s.envelope, at.p, s.ease) * at.strength * (s.amount ?? 1), jump, s.seed ?? 0, ...(s.params ?? [])],
     };
-  });
+  }), ...overlay];
 }

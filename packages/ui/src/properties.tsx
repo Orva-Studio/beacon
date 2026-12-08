@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Clip, EffectInstance, Project, Session, Track } from "@beacon/model";
-import { isYours, styled, transitionEdge, transitionPartner } from "@beacon/features/ui";
+import { isYours, styled, TRANSITION_RECIPES, transitionEdge, transitionPartner } from "@beacon/features/ui";
 import { assetName, clipSpeed, EASINGS, formatColor, inspectorTabs, KeptLooksSchema, rationalToNumber, ticksToSeconds, wordsInWindow } from "@beacon/model";
 import type { Host } from "./app";
 import { boxGroup, cameraTurn, contentSize, valueAt } from "./canvas-clips";
@@ -953,9 +953,13 @@ function Effect({ clip, effect, targets, partner, host, def, selected }: { clip:
             }
             if (f.enum) {
               const names = def?.choices?.[k];
-              const options = f.enum.map((o) => ({ id: String(o), label: names?.[String(o)]?.label ?? String(o).replace(/^./, (c) => c.toUpperCase()), art: names?.[String(o)]?.art }));
-              if (transitionEdge(effect.type) && k === "kind") {
-                options.push(...yours.map((y) => ({ id: y.kind, label: y.recipe.name, art: undefined })));
+              // Overlays play over the whole picture, not on a clip's edge.
+              const edgeKind = transitionEdge(effect.type) && k === "kind";
+              const options = f.enum
+                .filter((o) => !edgeKind || !(TRANSITION_RECIPES as Record<string, { overlay?: unknown }>)[String(o)]?.overlay)
+                .map((o) => ({ id: String(o), label: names?.[String(o)]?.label ?? String(o).replace(/^./, (c) => c.toUpperCase()), art: names?.[String(o)]?.art }));
+              if (edgeKind) {
+                options.push(...yours.filter((y) => !y.recipe.overlay).map((y) => ({ id: y.kind, label: y.recipe.name, art: undefined })));
                 if (own && !options.some((o) => o.id === v)) options.push({ id: String(v), label: own.name, art: undefined });
               }
               // A saved transition's recipe comes with it, copied into the project.

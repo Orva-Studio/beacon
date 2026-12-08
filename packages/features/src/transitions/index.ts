@@ -4,6 +4,7 @@ import {
   defineAction,
   defineQuery,
   defineFeature,
+  eachRawClip,
   IDENTITY,
   parseColor,
   RgbaSchema,
@@ -12,6 +13,7 @@ import {
   TICKS_PER_SECOND,
   ticksToSeconds,
   type ActionContext,
+  type ActionPlan,
   type ActionStep,
   type Affine,
   type BackdropLayer,
@@ -25,13 +27,16 @@ import {
   type Track,
   type VisualLayer,
 } from "@beacon/model";
+import { mediaInfo, sourceOf, streamOf } from "../media";
 import { cuts, nearestCut, sharedCuts } from "./cuts";
+import { PACK, PACK_MEDIA, PACK_RESOURCES, packResource } from "./pack";
 import { across, CLIP_TRANSITIONS, transitionEdge, transitionPartner } from "./label";
-import { BUILTIN, isYours, PRIMITIVE_INFO, PRIMITIVES, ramped, RecipeSchema, recipePasses, SHADER_INFO, SHADERS, shaderPass, styled, YOURS_PREF, yoursOf, YoursSchema, type BuiltinKind, type Combine, type PassInput, type Recipe } from "./recipe";
+import { BUILTIN, isYours, OVERLAYS_PREF, overlaysOf, OverlaysSchema, PRIMITIVE_INFO, PRIMITIVES, ramped, RecipeSchema, recipePasses, SHADER_INFO, SHADERS, shaderPass, styled, YOURS_PREF, yoursOf, YoursSchema, type BuiltinKind, type Combine, type Overlay, type PassInput, type Recipe } from "./recipe";
 import glWgsl from "./gl.wgsl" with { type: "text" };
 import wgsl from "./transitions.wgsl" with { type: "text" };
 
 export { cuts, nearestCut, sharedCuts, CLIP_TRANSITIONS };
+export { packResource, type PackOverlay } from "./pack";
 export * from "./recipe";
 
 export const TRANSITION_KINDS = Object.keys(BUILTIN) as [BuiltinKind, ...BuiltinKind[]];
@@ -99,6 +104,8 @@ const transitionSchema = z.strictObject({
   knobs: z.record(z.string(), z.number()).optional(),
   /** A saved recipe's kind (`yours-…`): its recipe, copied in when placed so the project draws it anywhere. */
   recipe: RecipeSchema.optional(),
+  /** A built-in overlay transition's video in the Media Bin, added when placed. */
+  assetId: z.string().optional(),
 });
 export type TransitionProps = z.infer<typeof transitionSchema>;
 
@@ -274,6 +281,32 @@ function rampedLayers(edge: "start" | "end", time: number, h0: number, half: num
 }
 
 /**
+ * A recipe's overlay video at this frame, covering the canvas: its `at` second on the transition's middle. A light
+ * (Screen, alpha) is none before its first frame or past its last; none when its asset has left the Media Bin.
+ */
+function overlayLayer(recipe: Recipe, e: ClipEval, ctx: EvalContext, assetId?: string): VisualLayer | undefined {
+  const o = recipe.overlay;
+  const id = o?.assetId ?? assetId;
+  const asset = id ? ctx.project.assets[id] : undefined;
+  if (!o || !asset?.derived.media) return;
+  const info = mediaInfo(asset);
+  let time = o.at + (o.speed ?? 1) * ticksToSeconds(e.time - e.clip.start - e.clip.duration / 2);
+  if (!info.streams.some((x) => x.kind === "video")) return;
+  // A matte holds its first and last frames: without it the reveal combine draws the outgoing shot whole again.
+  if (o.mode === "matte") time = Math.min(Math.max(time, 0), Math.max(0, info.duration - 0.05));
+  else if (time < 0 || time >= info.duration) return;
+  const { width = 1, height = 1 } = streamOf(asset, "video", 0);
+  const { width: w, height: h } = ctx.canvas;
+  const k = Math.max(w / width, h / height);
+  return {
+    kind: "visual",
+    content: { type: "source", source: ctx.source({ kind: "video", ...sourceOf(asset, "video", 0) }), time },
+    size: [width, height],
+    transform: [k, 0, 0, k, (w - width * k) / 2, (h - height * k) / 2],
+  };
+}
+
+/**
  * A two-sided whole-picture transition (the Transitions track's): everything under its track as it is before the cut
  * and as it is after it, both at this moment, the clips on either side drawn past their edges.
  */
@@ -311,7 +344,7 @@ function pictureBetween(e: ClipEval, t: TransitionProps, ctx: EvalContext) {
     layers = between("cut", p, t.direction, p < 0.5 ? shown : [], p < 0.5 ? [] : shown, ctx.canvas, background);
   }
   const [dx, dy] = DIRECTIONS[t.direction];
-  const input = { p, seconds: ticksToSeconds(e.time - e.clip.start), strength: t.strength, dx, dy, color: t.color };
+  const input = { p, seconds: ticksToSeconds(e.time - e.clip.start), strength: t.strength, dx, dy, color: t.color, overlay: overlayLayer(recipe, e, ctx, t.assetId) };
   if (!recipe.time) layers = between(recipe.combine, p, t.direction, side(before), side(after), ctx.canvas, background, recipePasses(recipe, input, "leaving"), shaderOf(recipe, input));
   e.layers.push(...withPasses(layers!, recipePasses(recipe, input), ctx.canvas));
 }
@@ -319,7 +352,7 @@ function pictureBetween(e: ClipEval, t: TransitionProps, ctx: EvalContext) {
 /** A transition of `kind` (and `style`), keeping what it replaces' strength and direction, and its style and settings when the same kind. */
 const kindProps = (kind: TransitionKind, from?: Partial<TransitionProps>, style?: string, recipe?: Recipe): TransitionProps => {
   const same = kind === from?.kind && (style === undefined || style === from?.style);
-  const { style: _s, knobs: _k, recipe: _r, ...rest } = from ?? {};
+  const { style: _s, knobs: _k, recipe: _r, assetId: _a, ...rest } = from ?? {};
   const st = style ?? (same ? from?.style : undefined);
   return {
     strength: 0.5,
@@ -331,6 +364,7 @@ const kindProps = (kind: TransitionKind, from?: Partial<TransitionProps>, style?
     style: st,
     knobs: same ? from?.knobs : undefined,
     recipe,
+    assetId: undefined,
   };
 };
 
@@ -398,6 +432,38 @@ function place(ctx: ActionContext, placements: Placement[]): ActionStep[] {
   return steps;
 }
 
+/**
+ * A plan placing a transition whose overlay is a video of the user's (`library`) or of Beacon's (`pack`) adds it to the
+ * Media Bin first, unless the project has it, and swaps `target` (the object it places: a copied recipe, or a built-in's
+ * props) in its steps for `linked`, which holds the asset (so standalone projects carry it and it relinks). A pack video
+ * not yet downloaded is downloaded first, as a job, then `again` plans the placing.
+ */
+function linkOverlay(plan: ActionPlan, ctx: ActionContext, o: Overlay | undefined, target: object, linked: (assetId: string) => object, again: (c: ActionContext) => ActionPlan): ActionPlan {
+  if (!o || o.assetId || (!o.library && !o.pack)) return plan;
+  let source: { path: string; fingerprint: string; name: string; media: unknown };
+  if (o.pack) {
+    const pack = o.pack;
+    const path = ctx.resource?.(packResource(pack));
+    if (!path) return { label: plan.label, task: { label: `Download ${PACK[pack].name}`, run: async (env) => (await env.fetchResource(packResource(pack)), again) } };
+    source = { path, fingerprint: `sha256:${PACK[pack].sha256}`, name: PACK[pack].name, media: PACK_MEDIA };
+  } else {
+    const entry = overlaysOf(ctx.pref(OVERLAYS_PREF)).find((x) => x.id === o.library);
+    if (!entry) throw new Error(`the overlay "${o.library}" is no longer in your overlays (transition_overlays): add it again`);
+    source = entry;
+  }
+  const swap = (v: unknown, to: object): unknown =>
+    v === target ? to : Array.isArray(v) ? v.map((x) => swap(x, to)) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, swap(x, to)])) : v;
+  const argsOf = (step: ActionStep, r: unknown[]) => (typeof step.args === "function" ? (step.args as (r: unknown[]) => unknown)(r) : step.args);
+  const have = Object.values(ctx.project.assets).find((a) => a.path === source.path);
+  if (have) return { ...plan, steps: plan.steps?.map((st) => ({ ...st, args: (r: unknown[]) => swap(argsOf(st, r), linked(have.id)) })) };
+  const add: ActionStep = { command: "asset.add", args: { kind: "video", path: source.path, fingerprint: source.fingerprint, name: source.name, derived: { media: source.media } } };
+  return {
+    ...plan,
+    steps: [add, ...(plan.steps ?? []).map((st) => ({ ...st, args: (r: unknown[]) => swap(argsOf(st, r.slice(1)), linked(r[0] as string)) }))],
+    ...(plan.after ? { after: (r: unknown[]) => plan.after!(r.slice(1)) } : {}),
+  };
+}
+
 /** Apply to All from a clip transition: the pair on every other cut between two seen clips on its track. */
 function clipsToAll(ctx: ActionContext, id: string | undefined, effect: string) {
   const track = ctx.scope.tracks.find((t) => t.clips.some((c) => c.id === id));
@@ -433,18 +499,39 @@ const mainOnly = (ctx: ActionContext) => {
  * everything drawn under it, as blur regions do. Zoom, Whip, Flash, Shake, Glitch, Blur and Dip need nothing past
  * either side of the cut: each is an "out" half before it and an "in" half after.
  */
+/** v10: Warm Leak, Glitter Burst and Burnt Film were taken out before release; one placed in testing becomes the shader nearest it. */
+function droppedOverlays(doc: unknown): unknown {
+  const nearest: Record<string, string> = { "warm-leak": "light-leak", "glitter-burst": "burst", "burnt-film": "film-burn" };
+  eachRawClip(doc, (c) => {
+    const t = c.props?.transition as Record<string, unknown> | undefined;
+    const kind = nearest[String(t?.kind)];
+    if (t && kind) {
+      const { assetId: _a, ...rest } = t;
+      c.props.transition = { ...rest, kind };
+    }
+  });
+  return doc;
+}
+
 export const transitions = defineFeature({
   id: "transitions",
   // 2: more kinds (Crossfade, Slide, Push, Wipe, then the recipes of primitives; 5, the two-picture shaders), the data
   // otherwise the same; an older Beacon must not open what it can't draw. 6: saved recipes' kinds, their recipe carried.
-  version: 6,
+  version: 11,
   migrations: [
     { version: 2, migrate: (doc) => doc },
     { version: 3, migrate: (doc) => doc },
     { version: 4, migrate: (doc) => doc },
     { version: 5, migrate: (doc) => doc },
     { version: 6, migrate: (doc) => doc },
+    { version: 7, migrate: (doc) => doc },
+    { version: 8, migrate: (doc) => doc },
+    { version: 9, migrate: (doc) => doc },
+    { version: 10, migrate: droppedOverlays },
+    // An overlay may say its matte is read from its transparency (`channel`); older ones read brightness, as before.
+    { version: 11, migrate: (doc) => doc },
   ],
+  resources: PACK_RESOURCES,
   preferences: [
     {
       id: YOURS_PREF,
@@ -453,6 +540,15 @@ export const transitions = defineFeature({
         "Transitions saved for every project (the Transitions panel's Yours tab): each a kind (yours-…), its recipe and its preview. An agent saves one with transition_define; placing one copies its recipe into the project",
       options: [],
       schema: YoursSchema,
+      default: "[]",
+    },
+    {
+      id: OVERLAYS_PREF,
+      title: "Your overlays",
+      description:
+        "Overlay videos (light leaks, film burns, ink, paper) kept for every project, each a copy in Beacon's folder with how it is laid on and the second put on the cut; each is also a transition in Yours. Added with transition_addOverlay",
+      options: [],
+      schema: OverlaysSchema,
       default: "[]",
     },
   ],
@@ -480,6 +576,13 @@ export const transitions = defineFeature({
         primitives: PRIMITIVE_INFO,
         shaders: Object.fromEntries(Object.entries(SHADER_INFO).map(([k, v]) => [k, { about: v.about, params: v.params }])),
       }),
+    }),
+    defineQuery({
+      id: "transition.overlays",
+      description:
+        "The user's overlay videos (kept for every project): each id, name, how it is laid on (mode: screen for light on black, alpha, matte a reveal, done by the cut; invert: the reveal is where it is dark), `at` (its second put on the cut), `seconds` (a length holding its strongest part), `speed` (a long reveal sped up to fit), its length, how much of the frame it covers at its fullest, and its Yours transition's kind. A recipe uses one as `overlay: {library: id, mode, at}` in transition_define, under or over other passes",
+      args: z.strictObject({}),
+      run: (_, { pref }) => overlaysOf(pref(OVERLAYS_PREF)).map(({ path: _p, fingerprint: _f, media, ...o }) => ({ ...o, duration: media.duration })),
     }),
     defineQuery({
       id: "transition.yours",
@@ -528,6 +631,7 @@ export const transitions = defineFeature({
   passes: [
     ...PRIMITIVES.filter((k) => k !== "blur").map((k) => ({ id: `transition-${k}`, wgsl, steps: [`fs_${k.replaceAll("-", "_")}`] })),
     { id: "transition-blur", wgsl, steps: ["fs_blur_h", "fs_blur_v"] },
+    { id: "transition-overlay", wgsl, steps: ["fs_overlay"] },
     ...SHADERS.map((k) => ({ id: `transition-gl-${k}`, wgsl: glWgsl, steps: [`fs_gl_${k.replaceAll("-", "_")}`] })),
   ],
   actions: [
@@ -542,7 +646,8 @@ export const transitions = defineFeature({
         duration: z.number().positive().max(5).optional(),
         clip: z.string().optional(),
       }),
-      resolve: ({ kind, style, time, duration, clip: id }, ctx) => {
+      resolve: function addTransition(args, ctx): ActionPlan {
+        let { kind, style, time, duration, clip: id } = args;
         mainOnly(ctx);
         const saved = isBuiltin(kind) ? undefined : yoursOf(ctx.pref(YOURS_PREF)).find((y) => y.kind === kind)?.recipe;
         if (!isBuiltin(kind) && !saved) throw new Error(`no transition "${kind}": the built-ins are ${TRANSITION_KINDS.join(", ")}${isYours(kind) ? "; transition_yours lists the saved ones" : ""}`);
@@ -550,6 +655,15 @@ export const transitions = defineFeature({
         const info = infoOf(kind, saved);
         const styles = own.styles;
         if (style !== undefined && !styles?.[style]) throw new Error(styles ? `${kind} has the styles ${Object.keys(styles).join(", ")}` : `${kind} has no styles`);
+        if (id && own.overlay) {
+          // An overlay plays over the whole picture: dropped on a clip's edge, it goes on the cut there.
+          const clip = ctx.scope.tracks.flatMap((t) => t.clips).find((c) => c.id === id);
+          if (clip) {
+            const want = secondsToTicks(time ?? ctx.session.playhead);
+            time = ticksToSeconds(want < clip.start + clip.duration / 2 ? clip.start : clipEnd(clip));
+          }
+          id = undefined;
+        }
         if (id) {
           const clip = ctx.scope.tracks.flatMap((t) => t.clips).find((c) => c.id === id);
           if (!clip) throw new Error(`no clip "${id}" on the timeline`);
@@ -588,7 +702,7 @@ export const transitions = defineFeature({
         const there = at(ctx.project, t);
         const props = kindProps(kind, there?.clip.props.transition as TransitionProps | undefined, style, saved);
         const ticks = fit(ctx.project, duration ?? info.seconds, t, all);
-        return {
+        const plan: ActionPlan = {
           label: `Add ${info.name} Transition`,
           steps: place(ctx, [{ t, props, ticks, keep: duration === undefined }]),
           after: (r) => {
@@ -596,6 +710,12 @@ export const transitions = defineFeature({
             return [{ command: "selection.set", args: { clips: [id], linked: false } }, { command: "inspector.tab", args: { tab: "transition" } }];
           },
         };
+        // A copied recipe gets the asset in its overlay; a built-in's is on the transition.
+        const target: object = saved ?? props;
+        const linked = (assetId: string) => (saved ? { ...saved, overlay: { ...saved.overlay!, assetId } } : { ...props, assetId });
+        // Once downloaded, placed where it was asked for, whatever the playhead has done since.
+        const again = (c: ActionContext) => addTransition({ ...args, kind, style, duration, clip: undefined, time: ticksToSeconds(t) }, c);
+        return linkOverlay(plan, ctx, own.overlay, target, linked, again);
       },
     }),
     defineAction({
@@ -636,7 +756,7 @@ export const transitions = defineFeature({
         transform: IDENTITY,
         radius: [0, 0, 0, 0],
         invert: false,
-        passes: recipePasses(recipeFor(t), { p, seconds: ticksToSeconds(e.time - e.clip.start), strength: t.strength, dx, dy, color: t.color }),
+        passes: recipePasses(recipeFor(t), { p, seconds: ticksToSeconds(e.time - e.clip.start), strength: t.strength, dx, dy, color: t.color, overlay: overlayLayer(recipeFor(t), e, ctx, t.assetId) }),
       };
       e.layers.push(layer);
       e.main = layer;
