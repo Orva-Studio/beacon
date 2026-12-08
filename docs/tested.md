@@ -18,10 +18,12 @@ feature lands and when it is checked.
 |---|---|---|---|
 | **cloud_submit** sends the timeline's media (a `.brec` folder's files named inside it) to Beacon Cloud in parts, skipping parts already there, then starts the job; **cloud_jobs** lists jobs; with no token it says to add one in Settings › AI | 2026-12-08 | this branch | core test (`cloud.test.ts`, a stand-in service: bytes rejoined equal the fixture's, a second send uploads nothing) |
 | **The deployed service edits a recording**: `take.brec` uploaded (14.5 s), the job on a Modal L4 (transcribe, silences, Film Look, 1080p export) done 36 s after sending; the download link serves the MP4 and refuses a tampered signature (403); its frame matches the Mac's render of the same import, Film Look's grade apart | 2026-12-08 | this branch | live run through `LocalCore` with the user's token; frames compared by eye |
+| **Your keys in Beacon Cloud**: with Use My Keys in Beacon Cloud on (the default), the Epidemic Sound key goes with a job's start; off, none leaves the Mac; music with no key refused on the Mac before uploading. Live: a 90 s cut of a take with `music` came back 41.6 s with "Restorative Imagination" under the voice, the job record naming the key, never its value | 2026-12-08 | this branch | core test (`cloud.test.ts`); live run with the user's keys |
 
 ### Not checked yet
 
 - `cloud_submit` from Claude in the real app, with the token added in Settings › AI.
+- The music's level under the voice in the 90 s live result (`cloud-90s.mp4`), by ear.
 - Email (Resend isn't set up), a long take through the service, an upload interrupted and resumed for real.
 
 ## v0.24.1 fixes: New Project without ~/Movies/Beacon, see-through text outlines (`fix/v0.24.1`)

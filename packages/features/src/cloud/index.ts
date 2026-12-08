@@ -5,6 +5,8 @@ import { jobSignal } from "@beacon/media";
 import { assetName, defineAction, defineFeature, defineQuery } from "@beacon/model";
 
 const TOKEN = "beacon-cloud-token";
+/** The user's keys a cloud job can use, sent with it when they say so (`cloudKeys`): music on their own Epidemic Sound account. */
+const KEYS = ["epidemic-sound-api-key"];
 /** Beacon Cloud's API; `BEACON_CLOUD_URL` points it elsewhere (a test, another deployment). */
 const api = () => (process.env.BEACON_CLOUD_URL ?? "https://richardbray89--beacon-cloud-api.us-east.modal.run").replace(/\/$/, "");
 
@@ -48,12 +50,13 @@ function filesOf(path: string): { name: string; path: string; size: number }[] {
 const submit = defineAction({
   id: "cloud.submit",
   description:
-    "Send this project's media to Beacon Cloud to be edited there (transcribed, silences removed with the user's learned settings, Film Look, a 1080p export), then emailed to the user: the media on the timeline is uploaded as a job (job_status; resumes if interrupted), then the cloud job starts and runs without this Mac or agent. When it says the upload is done, the user can close their agent. cloud_jobs follows it. Needs the user's Beacon Cloud access token (Settings › AI). Only when the user asks",
+    "Send this project's media to Beacon Cloud to be edited there (transcribed, silences removed with the user's learned settings, Film Look, with `music` a calm instrumental Epidemic Sound track ducked under the voice on the user's own key, a 1080p export), then emailed to the user: the media on the timeline is uploaded as a job (job_status; resumes if interrupted), then the cloud job starts and runs without this Mac or agent. When it says the upload is done, the user can close their agent. cloud_jobs follows it. Needs the user's Beacon Cloud access token (Settings › AI). Only when the user asks",
   args: z.strictObject({
     title: z.string().min(1).max(200).optional().describe("What the job and its email are called; the project's name by default"),
     instructions: z.string().max(10000).optional().describe("What the user asked for, in their words: kept with the job (the cloud agent reads them in a later version)"),
+    music: z.boolean().default(false).describe("Add music: needs the user's Epidemic Sound key and Use My Keys in Beacon Cloud on; downloads count against their subscription"),
   }),
-  resolve: ({ title, instructions }, ctx) => {
+  resolve: ({ title, instructions, music }, ctx) => {
     const used = new Set(ctx.project.tracks.flatMap((t) => t.clips.map((c) => c.assetId)).filter(Boolean));
     const assets = Object.values(ctx.project.assets).filter((a) => used.has(a.id) && (a.kind === "video" || a.kind === "audio" || a.kind === "recording"));
     if (!assets.length) throw new Error("nothing to send: put a recording, video or audio on the timeline first");
@@ -64,6 +67,13 @@ const submit = defineAction({
         label: `Send ${name} to Beacon Cloud`,
         run: async (env) => {
           const token = await tokenOf(env.secret);
+          // Read before anything goes up, so a missing key stops the job here rather than in the cloud.
+          const keys: Record<string, string> = {};
+          if (env.pref("cloudKeys") === "on") for (const id of KEYS) {
+            const v = await env.secret(id);
+            if (v) keys[id] = v;
+          }
+          if (music && !keys["epidemic-sound-api-key"]) throw new Error(env.pref("cloudKeys") === "on" ? "music needs your Epidemic Sound key: add it in Settings › AI" : "music needs your Epidemic Sound key in the cloud: turn on Use My Keys in Beacon Cloud");
           const files = assets.flatMap((a) => filesOf(a.path));
           const total = files.reduce((n, f) => n + f.size, 0);
           const job = await call<CloudJob & { part: number }>(token, "/jobs", {
@@ -82,7 +92,8 @@ const submit = defineAction({
               env.progress(sent / total, `Uploading ${f.name} · ${Math.round(sent / 1e6)} of ${Math.round(total / 1e6)} MB`);
             }
           }
-          await call(token, `/jobs/${job.id}/start`, { method: "POST" });
+          // The keys go with the start alone: Beacon Cloud hands them to the job's container and keeps none.
+          await call(token, `/jobs/${job.id}/start`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ keys, music }) });
           return () => ({ label: "Send to Beacon Cloud", note: `Uploaded: Beacon Cloud is editing ${name} as ${job.id} and will email the link. Nothing more is needed here: cloud_jobs follows it.` });
         },
       },
@@ -95,6 +106,18 @@ export const cloud = defineFeature({
   id: "cloud",
   version: 1,
   secrets: [{ id: TOKEN, title: "Beacon Cloud access token" }],
+  preferences: [
+    {
+      id: "cloudKeys",
+      title: "Use My Keys in Beacon Cloud",
+      description: "Send your API keys (Epidemic Sound) with a Beacon Cloud job so it can use them, on your accounts: used for that job alone and never kept there",
+      options: [
+        { id: "on", title: "On", description: "A cloud job can add music on your Epidemic Sound account" },
+        { id: "off", title: "Off", description: "No key leaves this Mac: cloud jobs do without music" },
+      ],
+      default: "on",
+    },
+  ],
   actions: [submit],
   queries: [
     defineQuery({

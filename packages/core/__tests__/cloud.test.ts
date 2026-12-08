@@ -13,6 +13,7 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 function standIn(part: number) {
   const jobs = new Map<string, { title: string; instructions: string; files: { name: string; size: number }[]; parts: Map<string, Uint8Array>; state: string }>();
   const seen: string[] = [];
+  const starts: { keys: Record<string, string>; music: boolean }[] = [];
   const server = Bun.serve({
     port: 0,
     async fetch(req) {
@@ -38,6 +39,7 @@ function standIn(part: number) {
         return Response.json({ ok: true });
       }
       if (start) {
+        starts.push((await req.json()) as { keys: Record<string, string>; music: boolean });
         job.state = "queued";
         return Response.json({ id, state: "queued" });
       }
@@ -45,7 +47,7 @@ function standIn(part: number) {
       return new Response("?", { status: 405 });
     },
   });
-  return { server, jobs, seen };
+  return { server, jobs, seen, starts };
 }
 
 async function waitJob(core: LocalCore, id: string) {
@@ -57,9 +59,9 @@ async function waitJob(core: LocalCore, id: string) {
   }
 }
 
-test.skipIf(!existsSync(TAKE))("Send to Beacon Cloud: a recording's folder goes up whole, in parts, skipping the parts already there; the job starts; cloud.jobs lists it; no token says where to add one", async () => {
+test.skipIf(!existsSync(TAKE))("Send to Beacon Cloud: a recording's folder goes up whole, in parts, skipping the parts already there; the job starts; cloud.jobs lists it; no token says where to add one; the user's Epidemic Sound key goes with a job only when Use My Keys in Beacon Cloud is on", async () => {
   const part = 256 * 1024;
-  const { server, jobs, seen } = standIn(part);
+  const { server, jobs, seen, starts } = standIn(part);
   process.env.BEACON_CLOUD_URL = `http://localhost:${server.port}`;
   const secrets = new Map<string, string>();
   const core = new LocalCore({ cacheDir: join(dir, "cache"), configDir: join(dir, "config"), secrets: { get: async (id) => secrets.get(id), set: async (id, v) => void (v === null ? secrets.delete(id) : secrets.set(id, v)) } });
@@ -86,6 +88,8 @@ test.skipIf(!existsSync(TAKE))("Send to Beacon Cloud: a recording's folder goes 
       expect(joined.equals(readFileSync(join(TAKE, f.name.slice("take.brec/".length))))).toBe(true);
     }
     expect(job.state).toBe("queued");
+    // No Epidemic Sound key set: none goes with it.
+    expect(starts.at(-1)).toEqual({ keys: {}, music: false });
     expect(seen.at(-1)).toBe("POST /jobs/job-1/start");
     // Nothing in the project changes.
     expect((await core.history(h)).undo.length - steps).toBeLessThanOrEqual(1);
@@ -96,6 +100,17 @@ test.skipIf(!existsSync(TAKE))("Send to Beacon Cloud: a recording's folder goes 
     await waitJob(core, ((await core.run(h, "cloud.submit", { title: "Take" })).results.at(-1) as { job: string }).job);
     expect(seen.filter((s) => s.startsWith("PUT"))).toEqual([]);
     expect(seen.at(-1)).toBe("POST /jobs/job-1/start");
+
+    // Music: the user's Epidemic Sound key goes with the start (Use My Keys in Beacon Cloud is on by default)…
+    await expect(core.run(h, "cloud.submit", { music: true }).then((x) => waitJob(core, (x.results.at(-1) as { job: string }).job))).rejects.toThrow(/music needs your Epidemic Sound key: add it in Settings › AI/);
+    secrets.set("epidemic-sound-api-key", "es_test");
+    await waitJob(core, ((await core.run(h, "cloud.submit", { music: true })).results.at(-1) as { job: string }).job);
+    expect(starts.at(-1)).toEqual({ keys: { "epidemic-sound-api-key": "es_test" }, music: true });
+    // …and none leaves this Mac when it's off.
+    await core.setPreference("cloudKeys", "off");
+    await waitJob(core, ((await core.run(h, "cloud.submit", {})).results.at(-1) as { job: string }).job);
+    expect(starts.at(-1)).toEqual({ keys: {}, music: false });
+    await expect(core.run(h, "cloud.submit", { music: true }).then((x) => waitJob(core, (x.results.at(-1) as { job: string }).job))).rejects.toThrow(/turn on Use My Keys in Beacon Cloud/);
     await core.close(h);
   } finally {
     delete process.env.BEACON_CLOUD_URL;

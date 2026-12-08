@@ -82,7 +82,7 @@ import { AppConfig } from "./config";
 import { Exporter } from "./exporter";
 import { Importer } from "./importer";
 import { Jobs } from "./jobs";
-import { keychain, type Secrets } from "./keychain";
+import { envSecrets, keychain, type Secrets } from "./keychain";
 import { copyFollowingLinks, isInside, realPath } from "./media-copy";
 import { lock, projectName, readEditor, readProject, unlock, writeEditor, writeProject, type OwnerInfo } from "./persist";
 import { pngImage, probeAsset, shortId, type CoreParts, type OpenProject, type Preview } from "./project";
@@ -165,7 +165,7 @@ export class LocalCore implements BeaconCore {
     this.#confirmAgentRecording = opts.confirmAgentRecording;
     this.cacheDir = opts.cacheDir ?? process.env.BEACON_CACHE_DIR ?? DEFAULT_CACHE_DIR;
     // BEACON_CONFIG_DIR: tests keep the user's preferences, settings and keys out of their runs (bunfig's preload).
-    this.#config = new AppConfig(opts.configDir ?? process.env.BEACON_CONFIG_DIR ?? DEFAULT_CONFIG_DIR, this.registry, opts.secrets ?? keychain, (e) => {
+    this.#config = new AppConfig(opts.configDir ?? process.env.BEACON_CONFIG_DIR ?? DEFAULT_CONFIG_DIR, this.registry, opts.secrets ?? (process.platform === "darwin" ? keychain : envSecrets), (e) => {
       for (const l of this.#appListeners) l(e);
     });
     this.#pref = this.#config.pref;
