@@ -323,14 +323,15 @@ export const CORE_COMMANDS: CommandDef[] = [
   defineCommand({
     id: "asset.place",
     description:
-      "Put media from the Media Bin on the timeline at `time`, as importing it does (a recording's screen, camera and audio on tracks next to each other, its camera and audio linked). With `track`, its first clip goes on that track and the others on the tracks above it (new tracks where those are taken); without, on the lowest tracks free there (new tracks above the top one). Refused over other media on `track`. Returns the clip ids",
-    args: z.strictObject({ asset: Id, time: Seconds, track: Id.optional() }),
-    apply(doc, { asset, time, track }, ctx) {
+      "Put media from the Media Bin on the timeline at `time`, as importing it does (a recording's screen, camera and audio on tracks next to each other, its camera and audio linked). With `track`, its first clip goes on that track and the others on the tracks above it (new tracks where those are taken); without, on the lowest tracks free there (new tracks above the top one). Refused over other media on `track`. An image lasts `duration` seconds, 5 without. Returns the clip ids",
+    args: z.strictObject({ asset: Id, time: Seconds, track: Id.optional(), duration: Seconds.optional() }),
+    apply(doc, { asset, time, track, duration }, ctx) {
       const a = doc.assets[asset];
       if (!a) throw new Error(`no asset "${asset}"`);
       const importer = ctx.registry.importerFor(a.path.slice(a.path.lastIndexOf(".")));
       if (!importer) throw new Error(`no feature places ${a.path}`);
-      return placeClips(doc, ctx, importer.clips(a, doc).map((spec) => ({ ...spec, assetId: asset })), time, track);
+      if (duration !== undefined && importer.kind !== "image") throw new Error(`only an image's length is chosen when placed: ${a.path} lasts as long as its media`);
+      return placeClips(doc, ctx, importer.clips(a, doc).map((spec) => ({ ...spec, assetId: asset, ...(duration !== undefined ? { duration: secondsToTicks(duration) } : {}) })), time, track);
     },
   }),
 

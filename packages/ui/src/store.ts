@@ -131,6 +131,7 @@ const NO_DIALOG: Partial<ViewState> = { feedback: false, settings: undefined, pr
 /** One main dialog at a time: one opening (⌘E then ⌘R) takes the place of whichever was open. */
 const opening = (opens: boolean, changes: Partial<ViewState>): Partial<ViewState> => (opens ? { ...NO_DIALOG, ...changes } : changes);
 
+const AGENT_FAILURE_MS = 4000;
 let state: ViewState = { status: "", usedItems: [], shortcuts: [], preferences: [], waveforms: {}, thumbs: {}, preparing: {}, transcribing: {}, judging: {}, judgeFailed: {}, analyzing: {}, analysisFailed: {}, jobFailed: {}, prepared: 0, proxies: {}, missing: [], binSelected: [], binSort: { by: "added", desc: false }, bin: { query: "", kind: "all", view: "grid" }, tasks: [], agentActivity: {}, previewClock: { time: 0, playing: false }, imports: {}, importsHidden: [] };
 const listeners = new Set<() => void>();
 let statusTimer: ReturnType<typeof setTimeout> | undefined;
@@ -301,6 +302,11 @@ export const replica = {
       return set({ imports, importsHidden: state.importsHidden.filter((id) => id !== i.id) });
     }
     set({ imports: { ...state.imports, [i.id]: i } });
+    // An agent's failed import is its to retry, not the user's to dismiss: it goes after a moment.
+    if (i.agent && i.state === "failed") setTimeout(() => {
+      const { [i.id]: _, ...imports } = state.imports;
+      if (state.imports[i.id]?.state === "failed") set({ imports });
+    }, AGENT_FAILURE_MS);
   },
   importsDismissed() {
     const reading = Object.values(state.imports).filter((i) => i.state === "reading");
