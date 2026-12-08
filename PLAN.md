@@ -4053,7 +4053,7 @@ valid project; the rules can't drift from the app's.
     for Linux in `build-tools.ts`, Beacon's own LGPL FFmpeg for Linux, `.trec` media (beacon-ffi's cdylib
     isn't built for Linux), a GPU run, x86.
 
-### Beacon Cloud: hosted editing on Linux workers (the user, 2026-12-01; planning, spike started)
+### Beacon Cloud: hosted editing on Linux workers (the user, 2026-12-01; spike on Modal working 2026-12-08)
 A hosted service, invite-only at first: a user uploads raw recordings (or a Google Drive / Dropbox link), picks
 a preset ("Talking head"; "Screen + camera" later), and is emailed a link to the edited video. Later, comments
 in a web UI that an agent works through, as comments in the app are today. Payments, templates, social
@@ -4071,15 +4071,27 @@ publishing and mobile apps are out of scope for the first stage.
   `packages/ui` over a remote core first, as `scripts/ui-harness` already serves it). The web app, storage and
   queue can live on Cloudflare (Workers, R2 for free downloads, Queues); the service's code goes in its own
   private repo (`beacon-cloud`), pinning a Beacon release, and the port stays here.
-- **Hosting:** test on AWS by the hour (a `g6.xlarge`, L4, from the Deep Learning Base OSS Nvidia AMI, whose
-  Vulkan wgpu needs); run on Hetzner once work is steady (a GEX44 GPU server is roughly a third of AWS's price
-  around the clock, CPU servers far cheaper), AWS spot as overflow. Cloudflare Workers can't edit video
-  (CPU, memory, no FFmpeg or GPU); Cloudflare Containers are Linux containers like any other host.
-- **Transcription:** whisper.cpp in the image (free per minute, the app's DTW timings; slow on CPU), or a
-  cloud API (OpenAI, Workers AI) as a setting; measured both ways before choosing.
-- **Measured needs** (from the spike above): Film Look needs a GPU on a server (8× slower than real time on
-  8 CPU cores); cuts, captions and plain exports are cheap on CPU.
-- **Order:** the GPU export test → whisper.cpp on Linux and a transcriber setting → captions on Linux
+- **Hosting (decided 2026-12-07): Modal**, one GPU container per job, billed by the second, nothing when idle,
+  parallel jobs as parallel calls. Compared from the providers' pages that day, all near $1 an hour for an L4 with
+  4 CPUs and 16 GB: Modal ($1.06, starts in seconds, $30 a month free), Cloud Run jobs ($1.05, ~5 s starts, but
+  no Vulkan without installing the driver's libraries in the image), AWS Batch on `g6.xlarge` ($1.02 in London,
+  Vulkan certain, 5–15 min starts from zero). Hetzner's GPU servers (GEX45, €0.34/h or €214/month) charge a €209
+  setup fee per server: only as one always-on worker. Lambda and Fargate have no GPU; RunPod serverless had no
+  Vulkan driver. The image is the same Docker image anywhere, so the host can change.
+- **Transcription (decided 2026-12-07):** whisper.cpp with CUDA in the image, the app's version and model, not a
+  cloud API: the same word timings as the app, so cuts match, for about a cent per 20 minutes.
+- **Measured on Modal (2026-12-07/08, L4, 4 CPUs; `docker/modal/spike.py`):** Vulkan sees the L4 with no
+  setup (Modal mounts NVIDIA's graphics libraries and ICD), NVENC is there. The 20 s clip: Film Look 9.4 s
+  (163 s on CPU). A 20-minute 4K HEVC camera take to 1080p with Film Look: 732 s, then 461 s once 4K sources
+  in a 1080p export are decoded at half size off a Mac (`decode_factor`): about $0.14, so ~$0.40 per hour of
+  video. Per minute of 4K, after that: decode 3–5 s, upload 2 s, draw and read back 11–14 s (the next cost; Film
+  Look itself adds nothing measurable). NVENC instead of x264 changed nothing on time (the encoder isn't the
+  limit) but makes smaller files and frees the CPUs; `BEACON_ENCODE_CPU=1` forces x264. The take's 20-minute
+  microphone through Beacon's transcript job: 33 s, 1,128 words (the M5 Pro: 24 s, 1,132 words). Image build:
+  ~4 min for the CUDA and whisper.cpp layer, cached; Beacon's own layer ~1.5 min when its code changes.
+- **Next speed-ups:** convert to YUV on the GPU and read back less (or hand frames to NVENC on the GPU);
+  NVDEC decoding into Vulkan, as VideoToolbox feeds Metal on the Mac.
+- **Order:** ~~the GPU export test → whisper.cpp on Linux~~ (done in the spike) → captions on Linux
   (cosmic-text) → Beacon's LGPL FFmpeg for Linux and `.trec` on Linux → `beacon-cloud`: auth, uploads, queue,
   worker, email, limits, admin, metrics → the three-video report.
 - **Beacon changes it needs:** API usage (tokens, audio minutes, Auphonic credits) returned by the jobs that

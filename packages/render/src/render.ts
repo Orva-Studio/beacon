@@ -1,5 +1,5 @@
 import { copyFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
-import { ffmpegArgs, workerPath, ffmpegInput, ON_MAC, readLines, runTool, spawn, toolsDir } from "@beacon/media";
+import { ffmpegArgs, workerPath, ffmpegInput, ON_MAC, readLines, runTool, spawn, tool, toolsDir } from "@beacon/media";
 import { DEFAULT_CACHE_DIR, DerivedData } from "./derived";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
@@ -78,18 +78,37 @@ export function checkEncoding(format: ExportFormat, o: Pick<VideoEncoding, "code
   if (isAudioFormat(format) && o.audio === false) throw new Error(`.${format} is the audio alone; it can't be exported without audio`);
 }
 
+type Codec = NonNullable<VideoEncoding["codec"]>;
+const MAC_ENCODERS: Record<Codec, string[]> = {
+  h264: ["-c:v", "h264_videotoolbox", "-pix_fmt", "yuv420p", "-tag:v", "avc1"],
+  hevc: ["-c:v", "hevc_videotoolbox", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"],
+  prores: ["-c:v", "prores_videotoolbox", "-pix_fmt", "nv12", "-profile:v", "hq"],
+};
 // Away from a Mac (a server's own FFmpeg, never distributed): x264, x265 and FFmpeg's ProRes.
-const ENCODERS: Record<NonNullable<VideoEncoding["codec"]>, string[]> = ON_MAC
-  ? {
-      h264: ["-c:v", "h264_videotoolbox", "-pix_fmt", "yuv420p", "-tag:v", "avc1"],
-      hevc: ["-c:v", "hevc_videotoolbox", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"],
-      prores: ["-c:v", "prores_videotoolbox", "-pix_fmt", "nv12", "-profile:v", "hq"],
-    }
-  : {
-      h264: ["-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-tag:v", "avc1"],
-      hevc: ["-c:v", "libx265", "-preset", "fast", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"],
-      prores: ["-c:v", "prores_ks", "-pix_fmt", "yuv422p10le", "-profile:v", "3"],
-    };
+const CPU_ENCODERS: Record<Codec, string[]> = {
+  h264: ["-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-tag:v", "avc1"],
+  hevc: ["-c:v", "libx265", "-preset", "fast", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"],
+  prores: ["-c:v", "prores_ks", "-pix_fmt", "yuv422p10le", "-profile:v", "3"],
+};
+const NVENC: Partial<Record<Codec, string[]>> = {
+  h264: ["-c:v", "h264_nvenc", "-preset", "p4", "-pix_fmt", "yuv420p", "-tag:v", "avc1"],
+  hevc: ["-c:v", "hevc_nvenc", "-preset", "p4", "-pix_fmt", "yuv420p", "-tag:v", "hvc1"],
+};
+
+let nvenc: boolean | undefined;
+/** An NVIDIA GPU on a Linux server, and an ffmpeg built with NVENC (`BEACON_ENCODE_CPU=1`: x264/x265 anyway). */
+function hasNvenc(): boolean {
+  nvenc ??=
+    !process.env.BEACON_ENCODE_CPU &&
+    existsSync("/dev/nvidiactl") &&
+    Bun.spawnSync([tool("ffmpeg"), "-hide_banner", "-encoders"]).stdout.toString().includes("h264_nvenc");
+  return nvenc;
+}
+
+function encoderFor(codec: Codec): string[] {
+  if (ON_MAC) return MAC_ENCODERS[codec];
+  return (hasNvenc() && NVENC[codec]) || CPU_ENCODERS[codec];
+}
 
 /** RGBA → BT.709 limited range, tagged with the transfer of `space`, as players expect for HD. */
 const trc = (space: VideoEncoding["colorSpace"]) => (space === "srgb" ? "iec61966-2-1" : "bt709");
@@ -129,7 +148,7 @@ function encoderArgs(project: Project, o: Extract<RenderOutput, { kind: "video" 
   const codec = o.codec ?? "h264";
   const quality = codec === "prores" ? [] : ["-b:v", `${bitrateOf(project, o)}k`, ...keyframe];
   const profile = codec === "h264" && o.profile ? ["-profile:v", o.profile] : [];
-  return [...ENCODERS[codec], ...quality, ...profile, "-vf", `${fit}${toYuv(o.colorSpace)}`, ...colorTags(o.colorSpace), ...rate];
+  return [...encoderFor(codec), ...quality, ...profile, "-vf", `${fit}${toYuv(o.colorSpace)}`, ...colorTags(o.colorSpace), ...rate];
 }
 
 /**

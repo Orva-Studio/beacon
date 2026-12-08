@@ -51,6 +51,27 @@ const timed = async <T>(what: string, f: () => Promise<T>) => {
 try {
   await timed("project_create", () => ok("project_create", { path: join(dir, "Spike.beproj"), standalone: true }));
   const imported = JSON.parse(await timed("media_import", () => ok("media_import", { files: [resolve(video)] }))) as { clips: string[] };
+  if (process.argv.includes("--transcribe")) {
+    // Imports start a transcript job for media with speech; it is timed to its end.
+    await timed("transcript", async () => {
+      let id: string | undefined;
+      for (let tries = 0; !id && tries < 60; tries++) {
+        const jobs = JSON.parse(await ok("job_status", {})) as { id: string; kind: string }[];
+        id = jobs.find((j) => j.kind.includes("transcript"))?.id;
+        if (!id) await Bun.sleep(1000);
+      }
+      if (!id) throw new Error("no transcript job started");
+      for (;;) {
+        const s = JSON.parse(await ok("job_status", { id, wait: 55 })) as { state: string };
+        if (s.state === "done") return;
+        if (s.state !== "queued" && s.state !== "running") throw new Error(`transcript: ${JSON.stringify(s)}`);
+      }
+    });
+    const words = JSON.parse(await ok("transcript_get", { format: "words" })) as unknown[];
+    console.log(`transcript: ${words.length} words`);
+    if (!words.length) throw new Error("the transcript has no words");
+    if (process.argv.includes("--no-export")) process.exit(0);
+  }
   if (look) {
     for (const clip of imported.clips) await ok("effect_add", { clip, type: "film-look" }).catch((e: Error) => console.log(`    (${clip}: ${e.message.split("\n")[0]})`));
   }
