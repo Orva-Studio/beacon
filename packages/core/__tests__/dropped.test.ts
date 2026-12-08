@@ -2,7 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { draggedPaths, findDroppedFile } from "@beacon/media";
+import { draggedPaths, findDroppedFile, tool } from "@beacon/media";
 import { secondsToTicks } from "@beacon/model";
 import { findDropped, importDropped, LocalCore } from "../src";
 
@@ -70,5 +70,28 @@ test.skipIf(!existsSync(IMAGE))("a screenshot dropped from its thumbnail, or an 
   expect(readFileSync(kept!).equals(bytes)).toBe(true);
   // Without a folder, a file with no path is still lost.
   await expect(findDropped([shot], { dragged: [] })).rejects.toThrow("couldn't find Screenshot");
+  await core.close(h);
+});
+
+test("images imported onto one track a moment apart: each lasts the duration asked (5 s without, so the next is refused), several one after another", async () => {
+  const png = (name: string) => {
+    const path = join(dir, `${name}.png`);
+    Bun.spawnSync([tool("ffmpeg"), "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", "64x36", "-i", "-", "-frames:v", "1", path], { stdin: new Uint8Array(64 * 36) });
+    return path;
+  };
+  const core = new LocalCore({ cacheDir: join(dir, "cache-labels") });
+  const h = await core.create({ path: join(dir, "labels.beproj") });
+  const track = (await core.run(h, "track.add", { name: "Labels" })).results[0] as string;
+  const on = () => core.doc(h).tracks.find((t) => t.id === track)!.clips.map((c) => [c.start, c.duration]);
+  await core.import(h, [png("one")], { at: 0, track });
+  await expect(core.import(h, [png("two")], { at: 1.5, track })).rejects.toThrow('it would overlap media on "Labels"');
+  await core.run(h, "clip.remove", { clips: core.doc(h).tracks.find((t) => t.id === track)!.clips.map((c) => c.id) });
+  await core.import(h, [png("one")], { at: 0, track, duration: 1.5 });
+  await core.import(h, [png("two"), png("three")], { at: 1.5, track, duration: 1 });
+  expect(on()).toEqual([[0, secondsToTicks(1.5)], [secondsToTicks(1.5), secondsToTicks(1)], [secondsToTicks(2.5), secondsToTicks(1)]]);
+  // Not a whole number of frames: each still starts where the one before ends.
+  await core.import(h, [png("four"), png("five"), png("six")], { at: 10, track, duration: 0.05 });
+  const last = core.doc(h).tracks.find((t) => t.id === track)!.clips.slice(-3);
+  expect(last.slice(1).every((c, i) => c.start === last[i]!.start + last[i]!.duration)).toBe(true);
   await core.close(h);
 });

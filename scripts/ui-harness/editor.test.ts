@@ -3402,7 +3402,7 @@ test.skipIf(skip)("an audio file in the Media Bin shows its waveform", async () 
   await ui.core.undo(ui.handle);
 }, 90000);
 
-test.skipIf(skip)("importing shows a placeholder tile while a file is read and a dismissable panel of each file's stage until it is ready", async () => {
+test.skipIf(skip)("importing shows a placeholder tile while a file is read and a dismissable panel of each file's stage until it is ready; an agent's failed import goes by itself", async () => {
   await run("panel.show", { tool: "media" });
   // While read, before its media exist: a placeholder tile, and the file Reading in the panel.
   ui.send("importing", { id: "import-test", files: ["/somewhere/Big Take.mov"], state: "reading" });
@@ -3428,6 +3428,12 @@ test.skipIf(skip)("importing shows a placeholder tile while a file is read and a
   await page.until("!document.querySelector('[data-pending-media]')");
   await Bun.sleep(200);
   expect(await has('[data-import-progress]')).toBe(false);
+
+  // An agent's failed import is its own to retry: it goes by itself.
+  ui.send("importing", { id: "import-agent", files: ["/somewhere/Label.png"], state: "reading", agent: true });
+  ui.send("importing", { id: "import-agent", files: ["/somewhere/Label.png"], state: "failed", error: 'it would overlap media on "Labels"', agent: true });
+  await page.until(`document.querySelector('[data-import-row="Label.png"]')?.dataset.importStage === 'Failed'`);
+  await page.until("!document.querySelector('[data-import-progress]')", 6000);
 
   // A real one: its row follows the media until it is ready, then the panel says so.
   const copy = join(dir, `import-voice-${Date.now()}.m4a`);

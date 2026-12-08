@@ -29,6 +29,7 @@ feature lands and when it is checked.
 
 | What | Date | Commit | How |
 |---|---|---|---|
+| **Agents' imports**: `media_import` takes `duration`, an image's seconds (5 without; refused for other media), so images close together on one track aren't refused; an agent's failed import leaves the import panel by itself after 4 s | 2026-12-08 | (this branch) | core test (`dropped.test.ts`), UI flow (the import panel) |
 | **New Project on a Mac without ~/Movies/Beacon** (shared with the user, 2026-12-07: a new install refused "~/Movies/Beacon doesn't exist"): Beacon's own folder is made when first needed; a folder the user chose that has gone is still refused | 2026-12-07 | (this branch) | desktop test (`windows.test.ts`: fails before the fix with the same message); reviewed by Codex |
 | **A see-through text outline is even where letters meet** (the user, 2026-12-04): stroked opaque and composited once at the outline's alpha, so neighbouring letters' strokes no longer add up into darker patches | 2026-12-04 | (this branch) | cargo test (`text.rs`: fails before the fix); the user's caption settings rendered and looked at by the agent; reviewed by Codex |
 

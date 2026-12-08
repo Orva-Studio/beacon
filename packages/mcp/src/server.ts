@@ -266,9 +266,9 @@ export function createServer(local: BeaconCore, version: string, opts: ServerOpt
   });
   add("media_import", {
     description:
-      "Import media files (.trec recordings, video, images, audio) onto the timeline, at the end or at `at` seconds; with `track`, onto that track as a drop does (the rest of a recording on the tracks above; refused over other media). A .trec becomes linked Screen, Camera and Audio clips. Starts background transcript jobs for speech; see job_status",
-    schema: z.strictObject({ files: z.array(z.string()).min(1), at: Seconds.optional(), track: z.string().min(1).optional() }),
-    run: async ({ files, at, track }) => core.import(project(), files.map(expandHome), { at, ...(track ? { track } : {}) }),
+      "Import media files (.trec recordings, video, images, audio) onto the timeline, at the end or at `at` seconds; with `track`, onto that track as a drop does (the rest of a recording on the tracks above; refused over other media). Several files go one after another. An image lasts 5 s unless `duration` says (images only): set it when images follow each other closely on one track, or the next is refused. A .trec becomes linked Screen, Camera and Audio clips. Starts background transcript jobs for speech; see job_status",
+    schema: z.strictObject({ files: z.array(z.string()).min(1), at: Seconds.optional(), track: z.string().min(1).optional(), duration: Seconds.optional().describe("Each image's seconds on the timeline") }),
+    run: async ({ files, at, track, duration }) => core.import(project(), files.map(expandHome), { at, ...(track ? { track } : {}), ...(duration !== undefined ? { duration } : {}) }),
   });
   add("media_missing", {
     description: "Media whose file is no longer where the project says (moved, renamed or deleted): their asset ids",

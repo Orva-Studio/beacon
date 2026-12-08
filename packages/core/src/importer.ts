@@ -2,7 +2,8 @@ import { existsSync, rmSync } from "node:fs";
 import { basename, extname, resolve } from "node:path";
 import { importCmproj } from "@beacon/camtasia";
 import { fileFingerprint } from "@beacon/media";
-import { projectDuration, secondsToTicks, ticksToSeconds, type Asset, type MediaImporterDef, type Project } from "@beacon/model";
+import { currentAuthor } from "./author";
+import { projectDuration, secondsToTicks, snapSeconds, ticksToSeconds, type Asset, type MediaImporterDef, type Project } from "@beacon/model";
 import { DerivedData } from "@beacon/render";
 import type { ImportOptions, ImportResult, ProjectHandle } from "./api";
 import type { Analyses } from "./analyses";
@@ -54,13 +55,14 @@ export class Importer {
   async import(p: OpenProject, files: string[], opts: ImportOptions): Promise<ImportResult> {
     const id = `import-${++this.#imports}`;
     const paths = files.map((f) => resolve(f));
-    this.parts.emit(p, { kind: "importing", id, files: paths, state: "reading" });
+    const agent = currentAuthor() !== undefined ? { agent: true } : {};
+    this.parts.emit(p, { kind: "importing", id, files: paths, state: "reading", ...agent });
     try {
       const result = await this.#import(p, paths, opts);
-      this.parts.emit(p, { kind: "importing", id, files: paths, state: "done", assets: result.assets });
+      this.parts.emit(p, { kind: "importing", id, files: paths, state: "done", assets: result.assets, ...agent });
       return result;
     } catch (e) {
-      this.parts.emit(p, { kind: "importing", id, files: paths, state: "failed", error: e instanceof Error ? e.message : String(e) });
+      this.parts.emit(p, { kind: "importing", id, files: paths, state: "failed", error: e instanceof Error ? e.message : String(e), ...agent });
       throw e;
     }
   }
@@ -103,7 +105,7 @@ export class Importer {
             const id = tx.run<string>("asset.add", asset);
             result.assets.push(id);
             if (opts.place === false) continue;
-            const placed = tx.run<string[]>("asset.place", { asset: id, time: ticksToSeconds(at), ...(opts.track ? { track: opts.track } : {}) });
+            const placed = tx.run<string[]>("asset.place", { asset: id, time: ticksToSeconds(at), ...(opts.track ? { track: opts.track } : {}), ...(opts.duration !== undefined ? { duration: opts.duration } : {}) });
             result.clips.push(...placed);
             // A recording's cursor starts at the size Settings › Recording gives (100% unset).
             if (cursorScale !== 1 && importer.kind === "recording") {
@@ -112,7 +114,10 @@ export class Importer {
               const cursors = placed.filter((_, i) => specs[i] && registry.group(specs[i]!.type, "cursor"));
               if (cursors.length) tx.run("clip.set", { clips: cursors, props: { cursor: { scale: cursorScale } } });
             }
-            at += Math.max(0, ...importer.clips({ id, ...asset }, p.store.doc).map((s) => s.duration));
+            // From where asset.place put it, frame-snapped, so the next starts where this one ends.
+            const { fps } = p.store.doc.settings;
+            const lengths = opts.duration !== undefined ? [secondsToTicks(opts.duration)] : importer.clips({ id, ...asset }, p.store.doc).map((s) => s.duration);
+            at = snapSeconds(ticksToSeconds(at), fps) + Math.max(0, ...lengths.map((d) => snapSeconds(ticksToSeconds(d), fps)));
           }
         }),
         false,

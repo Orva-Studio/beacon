@@ -72,6 +72,8 @@ export interface ImportOptions {
   at?: number;
   /** A timeline track to put them on, as a drop does (the rest of a recording goes on the tracks above); refused over other media. */
   track?: string;
+  /** An image's seconds on the timeline (5 without); refused for other media. */
+  duration?: number;
   /** false: into the Media Bin only, no clips placed. */
   place?: boolean;
 }
@@ -284,7 +286,7 @@ export type CoreEvent =
   /** A narration ended (stopped, or it reached the end of its range) and was placed, or was discarded. */
   | { kind: "narrated"; result: RecordResult }
   /** Files being imported: `reading` while they are probed (before their media exist), then `done` with the media made, or `failed`. */
-  | { kind: "importing"; id: string; files: string[]; state: "reading" | "done" | "failed"; assets?: string[]; error?: string }
+  | { kind: "importing"; id: string; files: string[]; state: "reading" | "done" | "failed"; assets?: string[]; error?: string; agent?: boolean }
   /** What an agent working on the project is doing now, in a few words (each of its calls, or its `status`). */
   | { kind: "agentStatus"; agent: string; text: string }
   /** Something went wrong outside any call, e.g. the save after a drag: show it, the caller has already returned. */
