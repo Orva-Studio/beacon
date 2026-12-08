@@ -4364,6 +4364,13 @@ bake-off first: one of the user's takes, the same instructions, OpenAI against S
 one agent loop serves both; the user, 2026-12-08: OpenAI rather than Claude, Beacon's default provider already); compared on retakes caught against the user's own cut, time, tokens and cost (estimate $1-5 a
 20-minute video on a top model). Keys: the user's own, passed per job like Epidemic's, until Beacon provides them.
 Cheapest step before the agent: Beacon's Remove Retakes (its judge is already an AI call) as a recipe step.
+Done 2026-12-08: retakes in the recipe, judged by OpenAI on the user's key (live: 4 groups judged, 90 s → 33.8 s).
+**Bake-off, first run (2026-12-08, `beacon-cloud/eval/bakeoff.py`):** one long video (5 takes, 2,551 words; the finished
+video 1,139 words), each model given the script, the rough-cut skill's rules and the takes' words in one call, graded by
+word alignment with the finished video's transcript. Keeping everything: F1 0.60. gpt-5-mini 0.65. **gpt-6.1-sol 0.92
+twice** (precision 0.94, recall 0.90-0.91; about 60 s, 7.8k tokens in, 4k out). SubQ Savant 1.4: 0.89 once (precision
+0.93, recall 0.86; 288 s, 36.5k reasoning tokens out), timed out after 20 minutes the second time. Leaning gpt-6.1-sol;
+still to try: more videos, Savant's reasoning effort low, and the edit applied in Beacon (cuts on word edges) and watched.
 
 ### Permissions made easier (the user, 2026-11-27; candidate)
 
