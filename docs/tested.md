@@ -11,6 +11,8 @@ feature lands and when it is checked.
 
 | What | Date | Commit | How |
 |---|---|---|---|
+| **The result email** ("Your edit is ready", a download link for 14 days) arrives, sent through Resend to the token's address | 2026-12-08 | beacon-cloud 0314c31 | the user, in their inbox |
+| **The music in the 90 s live result** sounds right under the voice (the lip-sync was off in that test only: the clip was muxed by hand without the take's 0.312 s camera offset, which a `.brec` sent by `cloud_submit` carries) | 2026-12-08 | this branch | the user, by ear |
 
 ### Checked headless only
 
@@ -23,8 +25,8 @@ feature lands and when it is checked.
 ### Not checked yet
 
 - `cloud_submit` from Claude in the real app, with the token added in Settings › AI.
-- The music's level under the voice in the 90 s live result (`cloud-90s.mp4`), by ear.
-- Email (Resend isn't set up), a long take through the service, an upload interrupted and resumed for real.
+- A `.brec` with a camera offset through the service, lip-sync checked by eye.
+- Email to anyone but the Resend account's own address (needs a sending domain), a long take through the service, an upload interrupted and resumed for real.
 
 ## v0.24.1 fixes: New Project without ~/Movies/Beacon, see-through text outlines (`fix/v0.24.1`)
 
