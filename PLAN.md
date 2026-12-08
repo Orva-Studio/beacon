@@ -4374,6 +4374,8 @@ still to try: more videos, Savant's reasoning effort low, and the edit applied i
 Same day: gpt-6.2-sol 0.87, 0.85 (worse than 6.1). **Gemini 4 Neon (OpenRouter) 0.96 twice, the same edit both times**
 (precision 0.95, recall 0.97; about 320 s, 46k tokens, $0.58 a run). The user picked gpt-6.1-sol before Gemini ran:
 the choice between them (Gemini closer to the user's cut, gpt-6.1-sol 5x faster and cheaper) is the user's.
+**Decided (the user, 2026-12-08): Gemini 4 Neon.** On Google's Flex tier (half price, may queue; OpenRouter
+`provider.order: ["google-ai-studio/flex"]`): 0.955, 206 s, $0.27 a video. Cloud jobs run unattended, so Flex suits them.
 
 ### Permissions made easier (the user, 2026-11-27; candidate)
 
