@@ -6,7 +6,7 @@ import { assetName, defineAction, defineFeature, defineQuery } from "@beacon/mod
 
 const TOKEN = "beacon-cloud-token";
 /** The user's keys a cloud job can use, sent with it when they say so (`cloudKeys`): music on their own Epidemic Sound account. */
-const KEYS = ["epidemic-sound-api-key"];
+const KEYS = ["epidemic-sound-api-key", "openai-api-key"];
 /** Beacon Cloud's API; `BEACON_CLOUD_URL` points it elsewhere (a test, another deployment). */
 const api = () => (process.env.BEACON_CLOUD_URL ?? "https://richardbray89--beacon-cloud-api.us-east.modal.run").replace(/\/$/, "");
 

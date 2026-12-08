@@ -104,8 +104,9 @@ test.skipIf(!existsSync(TAKE))("Send to Beacon Cloud: a recording's folder goes 
     // Music: the user's Epidemic Sound key goes with the start (Use My Keys in Beacon Cloud is on by default)…
     await expect(core.run(h, "cloud.submit", { music: true }).then((x) => waitJob(core, (x.results.at(-1) as { job: string }).job))).rejects.toThrow(/music needs your Epidemic Sound key: add it in Settings › AI/);
     secrets.set("epidemic-sound-api-key", "es_test");
+    secrets.set("openai-api-key", "sk_test");
     await waitJob(core, ((await core.run(h, "cloud.submit", { music: true })).results.at(-1) as { job: string }).job);
-    expect(starts.at(-1)).toEqual({ keys: { "epidemic-sound-api-key": "es_test" }, music: true });
+    expect(starts.at(-1)).toEqual({ keys: { "epidemic-sound-api-key": "es_test", "openai-api-key": "sk_test" }, music: true });
     // …and none leaves this Mac when it's off.
     await core.setPreference("cloudKeys", "off");
     await waitJob(core, ((await core.run(h, "cloud.submit", {})).results.at(-1) as { job: string }).job);
