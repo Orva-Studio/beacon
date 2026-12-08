@@ -89,13 +89,15 @@ function ItemsPanel({ title, items: all, host, short }: { title: string; items: 
   const yours = useYours();
   const tabOf = (it: Item) => TRANSITION_RECIPES[it.art as keyof typeof TRANSITION_RECIPES]?.tab ?? "stylised";
   // The user's overlay videos are Stylised transitions, at the end of that tab; Yours is what agents designed.
-  const overlay = (y: YoursEntry) => !!y.recipe.overlay?.library;
+  // An overlay's own tile, not an agent's design built on it.
+  const overlay = (y: YoursEntry) => !!y.recipe.overlay?.library && y.kind === `yours-overlay-${y.recipe.overlay.library}`;
   const mine = yours.filter(overlay);
   const az = (a: Item, b: Item) => a.label.localeCompare(b.label);
   const items = !cut ? all : (tab === "yours" ? yours.filter((y) => !overlay(y)).map(yoursItem) : all.filter((it) => tabOf(it) === tab)).sort(az);
   const saved = (kind: string) => yours.find((y) => y.kind === kind);
   const forget = (kind: string) => {
-    const library = saved(kind)?.recipe.overlay?.library;
+    const y = saved(kind);
+    const library = y && overlay(y) ? y.recipe.overlay!.library : undefined;
     void (library ? host.removeOverlay(library) : host.setPreference(YOURS_PREF, JSON.stringify(yours.filter((y) => y.kind !== kind))));
   };
   const [adding, setAdding] = useState(false);

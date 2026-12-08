@@ -555,7 +555,7 @@ fn fs_overlay(v: VOut) -> @location(0) vec4<f32> {
   let mode = own(0u);
   if (mode > 1.5) {
     let s = select(vec3(0.0), o.rgb / o.a, o.a > 0.0);
-    let m = dot(s, vec3(0.2126, 0.7152, 0.0722)) * o.a;
+    let m = select(dot(s, vec3(0.2126, 0.7152, 0.0722)) * o.a, o.a, own(2u) > 0.5);
     // Done by the cut: what it hasn't covered by then fades in just before it, so the next shot doesn't pop in.
     let cover = clamp(select(m, 1.0 - m, own(1u) > 0.5) * strength(), 0.0, 1.0);
     return c * (1.0 - mix(cover, 1.0, smoothstep(0.3, 0.5, progress())));

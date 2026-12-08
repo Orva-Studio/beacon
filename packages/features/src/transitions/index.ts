@@ -36,6 +36,7 @@ import glWgsl from "./gl.wgsl" with { type: "text" };
 import wgsl from "./transitions.wgsl" with { type: "text" };
 
 export { cuts, nearestCut, sharedCuts, CLIP_TRANSITIONS };
+export { packResource, type PackOverlay } from "./pack";
 export * from "./recipe";
 
 export const TRANSITION_KINDS = Object.keys(BUILTIN) as [BuiltinKind, ...BuiltinKind[]];
@@ -280,12 +281,8 @@ function rampedLayers(edge: "start" | "end", time: number, h0: number, half: num
 }
 
 /**
- * A two-sided whole-picture transition (the Transitions track's): everything under its track as it is before the cut
- * and as it is after it, both at this moment, the clips on either side drawn past their edges.
- */
-/**
- * A recipe's overlay video at this frame, covering the canvas: its `at` second on the transition's middle. None before
- * its first frame or past its last, or when its asset has left the Media Bin.
+ * A recipe's overlay video at this frame, covering the canvas: its `at` second on the transition's middle. A light
+ * (Screen, alpha) is none before its first frame or past its last; none when its asset has left the Media Bin.
  */
 function overlayLayer(recipe: Recipe, e: ClipEval, ctx: EvalContext, assetId?: string): VisualLayer | undefined {
   const o = recipe.overlay;
@@ -293,8 +290,11 @@ function overlayLayer(recipe: Recipe, e: ClipEval, ctx: EvalContext, assetId?: s
   const asset = id ? ctx.project.assets[id] : undefined;
   if (!o || !asset?.derived.media) return;
   const info = mediaInfo(asset);
-  const time = o.at + (o.speed ?? 1) * ticksToSeconds(e.time - e.clip.start - e.clip.duration / 2);
-  if (!info.streams.some((x) => x.kind === "video") || time < 0 || time >= info.duration) return;
+  let time = o.at + (o.speed ?? 1) * ticksToSeconds(e.time - e.clip.start - e.clip.duration / 2);
+  if (!info.streams.some((x) => x.kind === "video")) return;
+  // A matte holds its first and last frames: without it the reveal combine draws the outgoing shot whole again.
+  if (o.mode === "matte") time = Math.min(Math.max(time, 0), Math.max(0, info.duration - 0.05));
+  else if (time < 0 || time >= info.duration) return;
   const { width = 1, height = 1 } = streamOf(asset, "video", 0);
   const { width: w, height: h } = ctx.canvas;
   const k = Math.max(w / width, h / height);
@@ -306,6 +306,10 @@ function overlayLayer(recipe: Recipe, e: ClipEval, ctx: EvalContext, assetId?: s
   };
 }
 
+/**
+ * A two-sided whole-picture transition (the Transitions track's): everything under its track as it is before the cut
+ * and as it is after it, both at this moment, the clips on either side drawn past their edges.
+ */
 function pictureBetween(e: ClipEval, t: TransitionProps, ctx: EvalContext) {
   const index = ctx.project.tracks.indexOf(e.track);
   if (index < 0 || e.clip.duration <= 0) return;
@@ -513,7 +517,7 @@ export const transitions = defineFeature({
   id: "transitions",
   // 2: more kinds (Crossfade, Slide, Push, Wipe, then the recipes of primitives; 5, the two-picture shaders), the data
   // otherwise the same; an older Beacon must not open what it can't draw. 6: saved recipes' kinds, their recipe carried.
-  version: 10,
+  version: 11,
   migrations: [
     { version: 2, migrate: (doc) => doc },
     { version: 3, migrate: (doc) => doc },
@@ -524,6 +528,8 @@ export const transitions = defineFeature({
     { version: 8, migrate: (doc) => doc },
     { version: 9, migrate: (doc) => doc },
     { version: 10, migrate: droppedOverlays },
+    // An overlay may say its matte is read from its transparency (`channel`); older ones read brightness, as before.
+    { version: 11, migrate: (doc) => doc },
   ],
   resources: PACK_RESOURCES,
   preferences: [

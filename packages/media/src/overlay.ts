@@ -6,6 +6,8 @@ export interface OverlayInfo {
   mode: "screen" | "alpha" | "matte";
   /** A matte that reveals where the overlay is dark (ink spreading on white) rather than bright. */
   invert: boolean;
+  /** A matte read from its transparency rather than its brightness. */
+  channel?: "alpha";
   /** The second to put on the cut. */
   at: number;
   /** A length across the cut holding its strongest part (for a matte, twice its reveal: the reveal is its first half), seconds. */
@@ -49,7 +51,7 @@ export async function analyzeOverlay(path: string): Promise<OverlayInfo> {
   const argmax = (xs: number[]) => xs.reduce((b, x, i) => (x > xs[b]! ? i : b), 0);
 
   // A reveal grows until it covers the frame and stays; light on black blooms and fades.
-  const reveal = (cover: number[], invert: boolean): OverlayInfo | undefined => {
+  const reveal = (cover: number[], invert: boolean, channel?: "alpha"): OverlayInfo | undefined => {
     const top = Math.max(...cover);
     const first = cover[0]!;
     const last = cover[frames - 1]!;
@@ -59,7 +61,8 @@ export async function analyzeOverlay(path: string): Promise<OverlayInfo> {
     const full = cover.findIndex((x) => rel(x) >= 0.95);
     // The reveal runs up to the cut, as the built-in reveals do: the shot going out often has nothing past its end.
     const reveal = Math.max(0.2, (full - start) / RATE);
-    return { mode: "matte", invert, at: second(full), seconds: Math.min(5, 2 * reveal), speed: Math.max(1, reveal / 2.5), cover: top, ...base };
+    // Past 10 s a reveal starts partway in rather than play faster than recipes allow.
+    return { mode: "matte", invert, ...(channel ? { channel } : {}), at: second(full), seconds: Math.min(5, 2 * reveal), speed: Math.min(4, Math.max(1, reveal / 2.5)), cover: top, ...base };
   };
   const light = (energy: number[], mode: "screen" | "alpha"): OverlayInfo => {
     // The middle of a plateau at the top, not whichever of its frames compression left brightest.
@@ -76,7 +79,7 @@ export async function analyzeOverlay(path: string): Promise<OverlayInfo> {
   };
 
   const alpha = per((f, i) => raw[(f * n + i) * 4 + 3]! / 255);
-  if (/a/.test((stream.pix_fmt ?? "").replace(/^(gray|gbr)/, "")) && Math.min(...alpha) < 0.98) return reveal(alpha, false) ?? light(alpha, "alpha");
+  if (/a/.test((stream.pix_fmt ?? "").replace(/^(gray|gbr)/, "")) && Math.min(...alpha) < 0.98) return reveal(alpha, false, "alpha") ?? light(alpha, "alpha");
   const mean = per(luma);
   if (mean[0]! > 0.5) {
     const dark = per((f, i) => (luma(f, i) < 0.5 ? 1 : 0));

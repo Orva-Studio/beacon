@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync 
 import { diagnosticsReport, projectsRedactor, type DiagnosticsExtra } from "./diagnostics";
 import { homedir } from "node:os";
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
-import { createRegistry, OVERLAYS_PREF, overlaysOf, RecipeSchema, yoursKind, YOURS_PREF, yoursOf, type OverlayEntry, type Recipe, type YoursEntry } from "@beacon/features";
+import { createRegistry, OVERLAYS_PREF, overlaysOf, packResource, type PackOverlay, RecipeSchema, yoursKind, YOURS_PREF, yoursOf, type OverlayEntry, type Recipe, type YoursEntry } from "@beacon/features";
 import { palettePng, samplePictures, scratch } from "./transition-preview";
 import { analyzeOverlay, fileFingerprint, pastePng, probeMedia, type RecorderPreviewEvent, type RecorderSources } from "@beacon/media";
 import {
@@ -1141,7 +1141,7 @@ export class LocalCore implements BeaconCore {
         combine: info.mode === "matte" ? "reveal" : "crossfade",
         passes: [],
         controls: [],
-        overlay: { library: id, mode: info.mode, at: info.at, ...(info.speed !== 1 ? { speed: info.speed } : {}), ...(info.invert ? { invert: true } : {}) },
+        overlay: { library: id, mode: info.mode, at: info.at, ...(info.speed !== 1 ? { speed: info.speed } : {}), ...(info.invert ? { invert: true } : {}), ...(info.channel ? { channel: info.channel } : {}) },
       };
       const overlay: OverlayEntry = {
         id,
@@ -1151,6 +1151,7 @@ export class LocalCore implements BeaconCore {
         media: JSON.parse(JSON.stringify(media)) as OverlayEntry["media"],
         mode: info.mode,
         invert: info.invert,
+        ...(info.channel ? { channel: info.channel } : {}),
         at: info.at,
         seconds: info.seconds,
         speed: info.speed,
@@ -1197,11 +1198,17 @@ export class LocalCore implements BeaconCore {
         await this.run(h, "clip.add", { track, type: "image", assetId: b, start: 3, duration: 3 });
         await this.run(h, "edit.addTransition", { kind: "crossfade", time: 3 });
         const t = clips().find((c) => c.type === "transition")!;
-        const r = recipe as { seconds: number; color?: number[]; overlay?: { library?: string; assetId?: string } };
-        if (r.overlay?.library && !r.overlay.assetId) {
-          const o = overlaysOf((await this.preferences()).find((p) => p.id === OVERLAYS_PREF)?.value).find((x) => x.id === r.overlay!.library);
-          if (!o) throw new Error(`no overlay "${r.overlay.library}" in your overlays (transition_overlays)`);
-          const [asset] = (await this.import(h, [o.path])).assets as string[];
+        const r = recipe as { seconds: number; color?: number[]; overlay?: { library?: string; pack?: PackOverlay; assetId?: string } };
+        if ((r.overlay?.library || r.overlay?.pack) && !r.overlay.assetId) {
+          const { library, pack } = r.overlay;
+          let path: string;
+          if (pack) path = this.#analyses.resourceFile(packResource(pack)) ?? ((await this.#analyses.fetchResource(packResource(pack)).done) as { path: string }).path;
+          else {
+            const o = overlaysOf((await this.preferences()).find((p) => p.id === OVERLAYS_PREF)?.value).find((x) => x.id === library);
+            if (!o) throw new Error(`no overlay "${library}" in your overlays (transition_overlays)`);
+            path = o.path;
+          }
+          const [asset] = (await this.import(h, [path])).assets as string[];
           await this.run(h, "clip.remove", { clips: clips().filter((c) => c.assetId === asset).map((c) => c.id) });
           recipe = { ...r, overlay: { ...r.overlay, assetId: asset } };
         }

@@ -160,6 +160,8 @@ export const OverlaySchema = z.strictObject({
   /** 0–2 (default 1): how strongly it is laid on. */
   amount: z.number().min(0).max(2).optional(),
   invert: z.boolean().optional(),
+  /** A matte read from its transparency (a shape on a see-through frame), not its brightness. */
+  channel: z.enum(["alpha"]).optional(),
 });
 export type Overlay = z.infer<typeof OverlaySchema>;
 
@@ -173,6 +175,7 @@ export const OverlayEntrySchema = z.strictObject({
   media: z.looseObject({ duration: z.number(), streams: z.array(z.looseObject({ kind: z.string() })) }),
   mode: z.enum(["screen", "alpha", "matte"]),
   invert: z.boolean(),
+  channel: z.enum(["alpha"]).optional(),
   at: z.number().min(0),
   seconds: z.number().positive(),
   speed: z.number().min(0.25).max(4),
@@ -814,7 +817,7 @@ export function recipePasses(recipe: Recipe, at: PassInput, on: "picture" | "lea
   const o = recipe.overlay;
   const overlay: PassUse[] =
     o && at.overlay && (o.mode === "matte") === (on === "leaving")
-      ? [{ pass: "transition-overlay", params: [at.p, o.amount ?? 1, at.dx, at.dy, ...at.color, 0, -1, 0, ["screen", "alpha", "matte"].indexOf(o.mode), o.invert ? 1 : 0], with: at.overlay }]
+      ? [{ pass: "transition-overlay", params: [at.p, o.amount ?? 1, at.dx, at.dy, ...at.color, 0, -1, 0, ["screen", "alpha", "matte"].indexOf(o.mode), o.invert ? 1 : 0, o.channel === "alpha" ? 1 : 0], with: at.overlay }]
       : [];
   return [...recipe.passes.filter((s) => (s.on ?? "picture") === on).map((s) => {
     const jump = s.rate ? Math.floor(at.seconds * s.rate) : -1;

@@ -472,7 +472,7 @@ test("a project saved by v0.24 (transitions data version 1) opens unchanged and 
   await core.close(h);
 });
 
-test("an overlay transition plays a video over the cut, its `at` second on the cut: Screen lightens under its light and keeps the picture under its black, alpha lays it on, a matte reveals the next shot where it is bright", async () => {
+test("an overlay transition plays a video over the cut, its `at` second on the cut: Screen lightens under its light and keeps the picture under its black, alpha lays it on, a matte reveals the next shot where it is bright (or opaque), holding its last frame", async () => {
   const core = new LocalCore({ cacheDir: join(dir, "cache-overlay") });
   const h = await core.create({ path: join(dir, "overlay.beproj") });
   const all = () => core.doc(h).tracks.flatMap((t) => t.clips);
@@ -526,9 +526,27 @@ test("an overlay transition plays a video over the cut, its `at` second on the c
   px = await sides(1.8);
   near(px.left, [0, 0, 255]);
   near(px.right, [255, 0, 0]);
+  // Its video over before the transition is: its last frame holds, past the cut the next shot only.
+  await use({ assetId: overlay!, mode: "matte", at: 1.9 }, "reveal");
+  px = await sides(2.3);
+  near(px.left, [0, 0, 255]);
+  near(px.right, [0, 0, 255]);
 
-  // The overlay's medium counts as used, so Remove Unused Media keeps it.
-  await expect(core.run(h, "edit.removeUnusedMedia", {})).rejects.toThrow(/every medium/);
+  // A matte read from transparency: an opaque black shape clears the shot going out where it is.
+  const shape = new Uint8Array(w * hh * 4 * 20);
+  for (let f = 0; f < 20; f++) for (let y = 0; y < hh; y++) for (let x = w / 2; x < w; x++) shape.set([0, 0, 0, 255], ((f * hh + y) * w + x) * 4);
+  const shapeFile = join(dir, "shape.mov");
+  Bun.spawnSync([tool("ffmpeg"), "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${w}x${hh}`, "-r", "10", "-i", "-", "-c:v", "png", shapeFile], { stdin: shape });
+  const [shapeAsset] = (await core.import(h, [shapeFile], { place: false })).assets as string[];
+  await use({ assetId: shapeAsset!, mode: "matte", at: 1.5, channel: "alpha" }, "reveal");
+  px = await sides(1.8);
+  near(px.left, [255, 0, 0]);
+  near(px.right, [0, 0, 255]);
+
+  // The overlay's medium counts as used, so Remove Unused Media keeps it (and takes the one no longer used).
+  await core.run(h, "edit.removeUnusedMedia", {});
+  expect(core.doc(h).assets[shapeAsset!]).toBeDefined();
+  expect(core.doc(h).assets[overlay!]).toBeUndefined();
   await core.close(h);
 }, 120_000);
 
