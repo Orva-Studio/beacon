@@ -4371,6 +4371,9 @@ word alignment with the finished video's transcript. Keeping everything: F1 0.60
 twice** (precision 0.94, recall 0.90-0.91; about 60 s, 7.8k tokens in, 4k out). SubQ Savant 1.4: 0.89 once (precision
 0.93, recall 0.86; 288 s, 36.5k reasoning tokens out), timed out after 20 minutes the second time. Leaning gpt-6.1-sol;
 still to try: more videos, Savant's reasoning effort low, and the edit applied in Beacon (cuts on word edges) and watched.
+Same day: gpt-6.2-sol 0.87, 0.85 (worse than 6.1). **Gemini 4 Neon (OpenRouter) 0.96 twice, the same edit both times**
+(precision 0.95, recall 0.97; about 320 s, 46k tokens, $0.58 a run). The user picked gpt-6.1-sol before Gemini ran:
+the choice between them (Gemini closer to the user's cut, gpt-6.1-sol 5x faster and cheaper) is the user's.
 
 ### Permissions made easier (the user, 2026-11-27; candidate)
 
