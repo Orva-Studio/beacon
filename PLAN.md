@@ -4360,8 +4360,8 @@ look, export) and is what a job delivers when the model fails; a model does what
 starts (keep the last full take), the user's instructions from `cloud_submit`, music chosen for the content. It drives
 Beacon's own MCP tools (`worker/pipeline.ts` is already an MCP client) and follows the user's memory. A job returns the
 `.beproj` with the MP4, so the edit opens in Beacon to review and undo (agents prepare, the user applies). Model by
-bake-off first: one of the user's takes, the same instructions, Claude (Sonnet 5.5, Opus 5.5) against SubQ Savant 1.4
-(OpenAI-compatible); compared on retakes caught against the user's own cut, time, tokens and cost (estimate $1-5 a
+bake-off first: one of the user's takes, the same instructions, OpenAI against SubQ Savant 1.4 (OpenAI-compatible, so
+one agent loop serves both; the user, 2026-12-08: OpenAI rather than Claude, Beacon's default provider already); compared on retakes caught against the user's own cut, time, tokens and cost (estimate $1-5 a
 20-minute video on a top model). Keys: the user's own, passed per job like Epidemic's, until Beacon provides them.
 Cheapest step before the agent: Beacon's Remove Retakes (its judge is already an AI call) as a recipe step.
 
