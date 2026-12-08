@@ -3,7 +3,7 @@ import { basename, extname, resolve } from "node:path";
 import { importCmproj } from "@beacon/camtasia";
 import { fileFingerprint } from "@beacon/media";
 import { currentAuthor } from "./author";
-import { projectDuration, secondsToTicks, ticksToSeconds, type Asset, type MediaImporterDef, type Project } from "@beacon/model";
+import { projectDuration, secondsToTicks, snapSeconds, ticksToSeconds, type Asset, type MediaImporterDef, type Project } from "@beacon/model";
 import { DerivedData } from "@beacon/render";
 import type { ImportOptions, ImportResult, ProjectHandle } from "./api";
 import type { Analyses } from "./analyses";
@@ -114,7 +114,10 @@ export class Importer {
               const cursors = placed.filter((_, i) => specs[i] && registry.group(specs[i]!.type, "cursor"));
               if (cursors.length) tx.run("clip.set", { clips: cursors, props: { cursor: { scale: cursorScale } } });
             }
-            at += opts.duration !== undefined ? secondsToTicks(opts.duration) : Math.max(0, ...importer.clips({ id, ...asset }, p.store.doc).map((s) => s.duration));
+            // From where asset.place put it, frame-snapped, so the next starts where this one ends.
+            const { fps } = p.store.doc.settings;
+            const lengths = opts.duration !== undefined ? [secondsToTicks(opts.duration)] : importer.clips({ id, ...asset }, p.store.doc).map((s) => s.duration);
+            at = snapSeconds(ticksToSeconds(at), fps) + Math.max(0, ...lengths.map((d) => snapSeconds(ticksToSeconds(d), fps)));
           }
         }),
         false,

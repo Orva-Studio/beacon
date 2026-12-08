@@ -89,5 +89,9 @@ test("images imported onto one track a moment apart: each lasts the duration ask
   await core.import(h, [png("one")], { at: 0, track, duration: 1.5 });
   await core.import(h, [png("two"), png("three")], { at: 1.5, track, duration: 1 });
   expect(on()).toEqual([[0, secondsToTicks(1.5)], [secondsToTicks(1.5), secondsToTicks(1)], [secondsToTicks(2.5), secondsToTicks(1)]]);
+  // Not a whole number of frames: each still starts where the one before ends.
+  await core.import(h, [png("four"), png("five"), png("six")], { at: 10, track, duration: 0.05 });
+  const last = core.doc(h).tracks.find((t) => t.id === track)!.clips.slice(-3);
+  expect(last.slice(1).every((c, i) => c.start === last[i]!.start + last[i]!.duration)).toBe(true);
   await core.close(h);
 });
