@@ -20,6 +20,13 @@ function standIn(part: number) {
       const url = new URL(req.url);
       seen.push(`${req.method} ${url.pathname}`);
       if (req.headers.get("authorization") !== "Bearer bc_test") return new Response("no", { status: 401 });
+      // What the cloud made for a version (a motion graphic), and that file.
+      const made = url.pathname.match(/^\/jobs\/([^/]+)\/made(?:\/(.+))?$/);
+      if (made) {
+        const [, , path] = made;
+        if (!path) return Response.json([{ path: "media/Motion graphics/Title.mov", size: 9 }]);
+        return decodeURIComponent(path) === "media/Motion graphics/Title.mov" ? new Response("moving!!!") : new Response("no", { status: 404 });
+      }
       const m = url.pathname.match(/^\/jobs(?:\/([^/]+))?(?:\/files\/(\d+))?(?:\/(\d+))?(\/start|\/project)?$/);
       if (!m) return new Response("not found", { status: 404 });
       const [, id, n, p, start] = m;
@@ -27,7 +34,10 @@ function standIn(part: number) {
         // The project as it was sent, put back together from its parts: what the cloud returns once it has edited it.
         const j = jobs.get(id!)!;
         const k = j.files.findIndex((f) => f.name === `${j.project}/project.json`);
-        return new Response(Buffer.concat(Array.from({ length: Math.ceil(j.files[k]!.size / part) }, (_, q) => j.parts.get(`${j.files[k]!.hash}/${q}`)!)), { headers: { "Content-Type": "application/json" } });
+        const doc = JSON.parse(Buffer.concat(Array.from({ length: Math.ceil(j.files[k]!.size / part) }, (_, q) => j.parts.get(`${j.files[k]!.hash}/${q}`)!)).toString()) as { assets: Record<string, unknown> };
+        // The cloud's edit added a motion graphic it made.
+        doc.assets["asset-made"] = { ...(Object.values(doc.assets)[0] as object), id: "asset-made", path: "media/Motion graphics/Title.mov" };
+        return Response.json(doc);
       }
       if (req.method === "POST" && !id) {
         const body = (await req.json()) as { title: string; instructions: string; project?: string; files: { name: string; size: number; hash: string }[] };
@@ -143,11 +153,18 @@ test.skipIf(!existsSync(TAKE))("Send to Beacon Cloud: a recording's folder goes 
     for (const want of ["Show_cloud.beproj", "Show_cloud 2.beproj"]) {
       await waitJob(core, ((await core.run(s, "cloud.download", { id: "job-1" })).results.at(-1) as { job: string }).job);
       const back = JSON.parse(readFileSync(join(dir, want, "project.json"), "utf8")) as { assets: Record<string, { path: string }> };
-      expect(Object.values(back.assets).every((a) => a.path.startsWith("../Show.beproj/"))).toBe(true);
+      // What was sent is read from Show.beproj; what the cloud made is downloaded beside the project.json.
+      const { "asset-made": cloudMade, ...sent } = back.assets;
+      expect(Object.values(sent).every((a) => a.path.startsWith("../Show.beproj/"))).toBe(true);
+      expect(cloudMade?.path).toBe("media/Motion graphics/Title.mov");
+      expect(readFileSync(join(dir, want, "media/Motion graphics/Title.mov"), "utf8")).toBe("moving!!!");
     }
     // It opens with its media read from the project it came from, which is untouched.
     const c = await core.open(join(dir, "Show_cloud.beproj"));
-    expect(Object.values((await core.query(c, "project.get", { path: "/assets" })) as Record<string, { path: string }>).every((a) => existsSync(a.path) && a.path.includes(`${sep}Show.beproj${sep}`))).toBe(true);
+    const opened = (await core.query(c, "project.get", { path: "/assets" })) as Record<string, { path: string }>;
+    expect(Object.values(opened).every((a) => existsSync(a.path))).toBe(true);
+    expect(Object.entries(opened).filter(([id]) => id !== "asset-made").every(([, a]) => a.path.includes(`${sep}Show.beproj${sep}`))).toBe(true);
+    expect(opened["asset-made"]!.path).toContain(`${sep}Show_cloud.beproj${sep}`);
     await core.close(c);
     await core.close(s);
   } finally {

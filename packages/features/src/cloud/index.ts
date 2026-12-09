@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { basename, join, relative, sep } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 import { z } from "zod";
 import { jobSignal } from "@beacon/media";
 import { assetName, defineAction, defineFeature, defineQuery } from "@beacon/model";
@@ -139,7 +139,7 @@ const submit = defineAction({
 const download = defineAction({
   id: "cloud.download",
   description:
-    "Bring a finished Beacon Cloud job's edited project back (a standalone project sent whole by cloud_submit): saved beside this project as `<name>_cloud.beproj` (then `_cloud 2`…), only its project.json, its media read from this project's folder, so nothing here is changed or copied. Open it with project_open to review the edit",
+    "Bring a finished Beacon Cloud job's edited project back (a standalone project sent whole by cloud_submit): saved beside this project as `<name>_cloud.beproj` (then `_cloud 2`…), only its project.json, its media read from this project's folder (only what the cloud made, such as motion graphics, is downloaded into it), so nothing here is changed or copied. Open it with project_open to review the edit",
   args: z.strictObject({ id: z.string().regex(/^job-[0-9a-f]+$/).describe("The job, from cloud_jobs") }),
   resolve: ({ id }, ctx) => {
     const folder = projectFolder(Object.values(ctx.project.assets).map((a) => a.path));
@@ -151,12 +151,22 @@ const download = defineAction({
         run: async (env) => {
           const token = await tokenOf(env.secret);
           const doc = await call<{ assets?: Record<string, { path?: unknown }> }>(token, `/jobs/${id}/project`);
-          // Its media paths are inside the project that was sent: point them back into this one.
-          for (const a of Object.values(doc.assets ?? {})) if (typeof a.path === "string" && !a.path.startsWith("/")) a.path = join("..", basename(folder), a.path);
+          // What the cloud made (motion graphics…) comes down into the _cloud folder; everything else is read from this project.
+          const made = await call<{ path: string }[]>(token, `/jobs/${id}/made`);
+          const here = new Set(made.map((m) => m.path));
+          for (const a of Object.values(doc.assets ?? {})) if (typeof a.path === "string" && !a.path.startsWith("/") && !here.has(a.path)) a.path = join("..", basename(folder), a.path);
           const base = folder.replace(/\.beproj$/, "");
           let to = `${base}_cloud.beproj`;
           for (let n = 2; existsSync(to); n++) to = `${base}_cloud ${n}.beproj`;
           mkdirSync(to);
+          for (const [n, m] of made.entries()) {
+            env.progress(n / Math.max(1, made.length), `Downloading ${basename(m.path)}`);
+            const signal = jobSignal();
+            const r = await fetch(`${api()}/jobs/${id}/made/${m.path.split("/").map(encodeURIComponent).join("/")}`, { headers: { Authorization: `Bearer ${token}` }, ...(signal ? { signal } : {}) });
+            if (!r.ok) throw new Error(`Beacon Cloud: ${m.path} couldn't be downloaded (${r.status})`);
+            mkdirSync(dirname(join(to, m.path)), { recursive: true });
+            await Bun.write(join(to, m.path), r);
+          }
           writeFileSync(join(to, "project.json"), `${JSON.stringify(doc, null, 2)}\n`);
           return () => ({ label: "Download from Beacon Cloud", note: `Saved ${to} beside ${basename(folder)}: open it with project_open to review the cloud's edit. ${basename(folder)} is unchanged.` });
         },

@@ -206,6 +206,8 @@ async function gemini<T>(apiKey: string, name: string, schema: object, system: s
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         model: GEMINI_MODEL,
+        // BEACON_GEMINI_TIER=flex (Beacon Cloud): Google's half-price tier, which may queue; unattended jobs don't mind.
+        ...(process.env.BEACON_GEMINI_TIER === "flex" ? { provider: { order: ["google-ai-studio/flex", "google-ai-studio"] } } : {}),
         messages,
         reasoning: { effort },
         response_format: { type: "json_schema", json_schema: { name, strict: true, schema } },
