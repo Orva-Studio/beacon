@@ -4404,6 +4404,12 @@ third): Gemini's designs richer (badges, icons, cards, a logo), OpenAI's (gpt-6.
 AI where it can (locally the user picks); the Cloud panel lives in Settings; **Settings › AI has two tabs, Beacon
 Cloud first, then Your Keys (BYOK)**, Cloud "coming soon" linking to beaconedit.com/cloud/ for now, pushed as much as
 possible; opened to add a key, AI shows Your Keys.
+**Credits (the user, 2026-12-09), first iteration built; design in `beacon-cloud/docs/credits.md`:** one currency
+priced per action from its real cost (the edit by minutes of footage; motion graphics, B-roll, music, sound effects per
+item, since their costs don't follow footage), held then settled, a server-side price list the apps estimate from.
+While testing every account is unlimited and every version is metered (credits by action and the real cost), so plan
+sizes and the B-roll and music prices come from data. Web app: a credits pill, Account, estimates in New edit and on
+the fix button, Credits in Info. Music and sound effects wait on the Epidemic Sound partner program (the user).
 **Later, its own phase: cloud projects (the user, 2026-12-08).** Watch and edit on a phone: the project's media kept in
 the cloud while the project is in use (deleted some time after its last use, a quota per account), 720p proxies made
 there for phones, the project.json edited there and synced to the Mac as `_cloud`, exports from the originals, and a
