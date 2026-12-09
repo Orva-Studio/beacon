@@ -4395,6 +4395,15 @@ resolved with what was done. The result email links the edit's page in the web a
 (the user, 2026-12-09): app.beaconedit.com**, its own Worker beside the site (beaconedit.com/cloud stays the marketing
 page), deployed together with Sign in with Google, not before: today's app has no login and reads the token from the
 Mac's Keychain.
+**Motion graphics in the cloud, built (2026-12-09):** pages drawn by headless Chromium off a Mac (html-chromium.ts),
+open stand-in fonts by name in the worker image; fix rounds make them (motion_add + motion_make). **Gemini as a motion
+graphics maker** (through OpenRouter, Settings › AI › Made by), **bake-off** on four kinds (title, number, list, lower
+third): Gemini's designs richer (badges, icons, cards, a logo), OpenAI's (gpt-6.1-sol) plainer; Gemini $0.22-0.41 and
+78-193 s a Make on the standard tier against OpenAI's $0.03-0.09 and 37-52 s. The user to judge the looks
+(scratchpad sheet); OpenAI stays the default until then. **Decided (the user, 2026-12-09):** Gemini for Beacon Cloud's
+AI where it can (locally the user picks); the Cloud panel lives in Settings; **Settings › AI has two tabs, Beacon
+Cloud first, then Your Keys (BYOK)**, Cloud "coming soon" linking to beaconedit.com/cloud/ for now, pushed as much as
+possible; opened to add a key, AI shows Your Keys.
 **Later, its own phase: cloud projects (the user, 2026-12-08).** Watch and edit on a phone: the project's media kept in
 the cloud while the project is in use (deleted some time after its last use, a quota per account), 720p proxies made
 there for phones, the project.json edited there and synced to the Mac as `_cloud`, exports from the originals, and a

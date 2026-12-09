@@ -893,6 +893,35 @@ test.skipIf(skip)("the speech model is downloaded only when the user agrees, wit
   await page.until("!document.querySelector('[data-resource]')");
 });
 
+test.skipIf(skip)("Settings › AI opens on Beacon Cloud (coming soon, Learn more opens its page on the site); Your Keys has the keys and model choices; opened to add a key, it's on Your Keys", async () => {
+  const button = (label: string) => `[...document.querySelectorAll('button')].find((b) => b.textContent === '${label}')`;
+  const sheet = async (tab: string) => ({ exportColorSpace: "bt709", autoProxy: { recording: true, video: true }, proxyMode: "quiet", resources: [], preferences: await ui.core.preferences(), secrets: await ui.core.secrets(), tab });
+  // Browsed to from General: Beacon Cloud first.
+  ui.send("settingsSheet", await sheet("general"));
+  await page.until("!!document.querySelector('[data-section=\"ai\"]')");
+  await page.evaluate("document.querySelector('[data-section=\"ai\"]').click()");
+  await page.until("!!document.querySelector('[data-ai-cloud]')");
+  expect(await page.evaluate<string>("document.querySelector('[data-ai-cloud]').textContent")).toContain("Coming soon");
+  expect(await has('[data-secret="openai-api-key"]')).toBe(false);
+  const opened: string[] = [];
+  const openUrl = ui.core.openUrl;
+  ui.core.openUrl = async (url) => void opened.push(url);
+  await page.evaluate("document.querySelector('[data-cloud-learn]').click()");
+  await arrived(() => opened.length === 1);
+  ui.core.openUrl = openUrl;
+  expect(opened).toEqual(["https://beaconedit.com/cloud/"]);
+  await expect(ui.core.openUrl("file:///etc/hosts")).rejects.toThrow("only https pages");
+  // Your Keys: the keys, and who makes motion graphics (Gemini one of them).
+  await page.evaluate("document.querySelector('[data-ai-tab] [data-option=\"keys\"]').click()");
+  await page.until(`!!document.querySelector('[data-secret="openai-api-key"] input')`);
+  expect(await page.evaluate<string[]>("[...document.querySelectorAll('[data-preference=motionPlanner] option')].map((o) => o.textContent)")).toContain("Gemini");
+  await page.evaluate(`${button("Close")}?.click()`);
+  // Opened straight to AI (an Open Settings… for a missing key): Your Keys.
+  ui.send("settingsSheet", await sheet("ai"));
+  await page.until(`!!document.querySelector('[data-secret="openai-api-key"] input')`);
+  expect(await has("[data-ai-cloud]")).toBe(false);
+});
+
 test.skipIf(skip)("Settings › Transcripts picks the transcriber; OpenAI's waits for a key, says the audio is uploaded, and removing the key goes back to Whisper", async () => {
   const model = { id: "whisper-model", title: "Whisper large-v3-turbo speech model", description: "", bytes: 574_041_195, present: false };
   const button = (label: string) => `[...document.querySelectorAll('button')].find((b) => b.textContent === '${label}')`;
@@ -929,6 +958,9 @@ test.skipIf(skip)("Settings › Transcripts picks the transcriber; OpenAI's wait
   expect(await has('[data-api-key="set"]')).toBe(true);
   // An agent can't choose an option whose key is missing; without its key, OpenAI's goes back to Whisper.
   await page.evaluate(`document.querySelector('[data-section="ai"]').click()`);
+  // Browsed to, AI opens on Beacon Cloud: the keys are on Your Keys.
+  await page.until("!!document.querySelector('[data-ai-tab]')");
+  await page.evaluate(`document.querySelector('[data-ai-tab] [data-option="keys"]').click()`);
   await page.until(`document.querySelector('[data-secret="openai-api-key"]')?.dataset.apiKey === 'set'`);
   await page.evaluate(`[...document.querySelectorAll('[data-secret="openai-api-key"] button')].find((b) => b.textContent === 'Remove').click()`);
   await arrived(() => ui.menus.includes("setSecret:openai-api-key=removed"));
@@ -967,6 +999,9 @@ test.skipIf(skip)("Settings › Best Take picks who keeps the best of a retake: 
   await pick("transcriber", "whisper");
   await arrived(() => ui.menus.includes("setPreference:transcriber=whisper"));
   await page.evaluate(`document.querySelector('[data-section="ai"]').click()`);
+  // Browsed to, AI opens on Beacon Cloud: the keys are on Your Keys.
+  await page.until("!!document.querySelector('[data-ai-tab]')");
+  await page.evaluate(`document.querySelector('[data-ai-tab] [data-option="keys"]').click()`);
   await page.until(`document.querySelector('[data-secret="openai-api-key"]')?.dataset.apiKey === 'set'`);
   await page.evaluate(`[...document.querySelectorAll('[data-secret="openai-api-key"] button')].find((b) => b.textContent === 'Remove').click()`);
   await page.until(`document.querySelector('[data-secret="openai-api-key"]')?.dataset.apiKey === 'unset'`);

@@ -1,8 +1,38 @@
 import { useRef, useState } from "react";
 import type { PreferenceInfo, SecretInfo } from "@beacon/core";
-import { Button, NumberBox, Select, SettingsRow as Row, TextArea, TextInput } from "./controls";
+import { Button, NumberBox, Select, SettingsRow as Row, TextArea, TextInput, Toggle } from "./controls";
 import { styleFromFile, type CustomStyle } from "@beacon/features/ui";
 import { SecretRow, type TranscriptsHost } from "./transcripts-settings";
+
+/** Beacon Cloud's page on the site, until it opens. */
+export const CLOUD_PAGE = "https://beaconedit.com/cloud/";
+
+/**
+ * Beacon Cloud, first in AI: what it is and that it's coming, with its page on the site. Once it opens, signing in
+ * here connects everything (no keys).
+ */
+function CloudTab({ openUrl }: { openUrl: (url: string) => void }) {
+  return (
+    <div className="flex flex-col gap-4 rounded-xl border border-divider bg-tile p-6" data-ai-cloud>
+      <div className="flex items-center gap-2">
+        <span className="text-base font-semibold text-text-strong">Beacon Cloud</span>
+        <span className="rounded-full bg-accent/15 px-2 py-0.5 text-caption font-medium tracking-wide text-accent uppercase">Coming soon</span>
+      </div>
+      <div className="text-lg font-semibold text-text-strong">Record it. We'll edit it.</div>
+      <ul className="flex flex-col gap-1.5 text-text-muted">
+        <li>Send a recording and it comes back cut: retakes, silences, motion graphics.</li>
+        <li>No API keys: sign in once and every AI feature just works.</li>
+        <li>Runs on a GPU in the cloud, so your Mac is free, or closed.</li>
+        <li>Review from any browser, leave comments, and get the next version.</li>
+      </ul>
+      <div>
+        <Button look="primary" onClick={() => openUrl(CLOUD_PAGE)} data-cloud-learn>
+          Learn more
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 /** Every API key Beacon keeps, in the order shown, with what it is used for (and when audio leaves the Mac). */
 const KEYS: { id: string; label: string; use: string; placeholder: string }[] = [
@@ -12,7 +42,7 @@ const KEYS: { id: string; label: string; use: string; placeholder: string }[] = 
   { id: "replicate-api-token", label: "Replicate", use: "For B-roll footage", placeholder: "r8_…" },
   { id: "auphonic-api-key", label: "Auphonic", use: "For Clean with Auphonic", placeholder: "Auphonic API key" },
   { id: "epidemic-sound-api-key", label: "Epidemic Sound", use: "For Music. Downloads need a paid subscription", placeholder: "Epidemic Sound key" },
-  { id: "openrouter-api-key", label: "OpenRouter", use: "For Beacon Cloud's rough cut (Gemini 4 Neon)", placeholder: "sk-or-…" },
+  { id: "openrouter-api-key", label: "OpenRouter", use: "For Gemini: motion graphics made by Gemini, and Beacon Cloud's rough cut", placeholder: "sk-or-…" },
   { id: "beacon-cloud-token", label: "Beacon Cloud", use: "For editing in Beacon Cloud (cloud_submit), beta: an access token from Orva", placeholder: "bc_…" },
 ];
 
@@ -29,16 +59,19 @@ export interface WaitingChoice {
  * Settings › AI: every API key Beacon keeps, and what B-roll is made with (the model, its resolution, a limit per
  * generation).
  */
-export function AiSettings({ prefs, secrets, host, changed, keySet, waiting }: {
+export function AiSettings({ prefs, secrets, host, changed, keySet, waiting, start = "cloud" }: {
   prefs: PreferenceInfo[];
   secrets: SecretInfo[];
-  host: TranscriptsHost;
+  host: TranscriptsHost & { openUrl(url: string): void };
+  /** The tab it opens on: Beacon Cloud, or Your Keys when it was opened to add a key. */
+  start?: "cloud" | "keys";
   changed: (prefs: PreferenceInfo[]) => void;
   /** A key saved or removed here, for Settings to show it so on its other tabs and when this one opens again. */
   keySet: (id: string, set: boolean) => void;
   waiting?: WaitingChoice;
 }) {
   const [error, setError] = useState<string>();
+  const [tab, setTab] = useState<"cloud" | "keys">(waiting ? "keys" : start);
   const set = async (id: string, value: string) => {
     const r = await host.setPreference(id, value);
     if (r.ok && r.result) changed(r.result);
@@ -71,6 +104,25 @@ export function AiSettings({ prefs, secrets, host, changed, keySet, waiting }: {
   const limit = Number(prefs.find((p) => p.id === "brollLimit")?.value ?? 0);
   return (
     <div className="flex flex-col gap-3" data-ai-settings>
+      <div className="w-72">
+        <Toggle
+          value={tab}
+          options={[
+            { value: "cloud", label: "Beacon Cloud" },
+            { value: "keys", label: "Your Keys", title: "Bring your own keys: each service bills your account" },
+          ]}
+          onChange={setTab}
+          data-ai-tab
+        />
+      </div>
+      {tab === "cloud" ? <CloudTab openUrl={host.openUrl} /> : keysTab()}
+    </div>
+  );
+
+  // Called, not rendered as a component: one made in here would be new each render, and its fields lose their focus.
+  function keysTab() {
+    return (
+    <>
       <div className="text-label font-medium text-text-muted">API Keys</div>
       <div className="-mt-2 text-caption text-text-faint">All optional. Kept in your Keychain; each service bills your account.</div>
       {KEYS.map((k) => {
@@ -103,8 +155,9 @@ export function AiSettings({ prefs, secrets, host, changed, keySet, waiting }: {
       {pick("angleModel", "Model")}
       {pick("angleResolution", "Upscaled to")}
       {error && <div className="text-danger">{error}</div>}
-    </div>
-  );
+    </>
+    );
+  }
 }
 
 /**

@@ -57,6 +57,7 @@ const core = new LocalCore({
   socket,
   name: ownerName,
   reveal: (path) => Utils.showItemInFolder(path),
+  openUrl: (url) => void Utils.openExternal(url),
   confirmAgentRecording: async (agent, what) => {
     const { response } = await Utils.showMessageBox({
       type: "question",

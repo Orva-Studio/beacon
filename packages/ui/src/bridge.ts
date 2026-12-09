@@ -156,8 +156,8 @@ export async function tileChoice(core: Pick<LocalCore, "run" | "itemUsed">, h: s
 /** The items of a tile's right-click menu, as [label, choice]. */
 export const tileMenuItems = (tile: TileMenu): [string, string][] => [[tile.add, "add"]];
 
-type Shared = "run" | "query" | "undo" | "redo" | "undoAgents" | "cancelExport" | "cancelJob" | "proxySpace" | "deleteAllProxies" | "setPreference" | "setSecret" | "itemUsed" | "analyze" | "binFrame" | "frameImage" | "previewEffect" | "reveal";
-type RequestCore = Pick<LocalCore, "run" | "query" | "undo" | "redo" | "undoAgents" | "cancelJob" | "analysisSize" | "forgetAll" | "setPreference" | "setSecret" | "preferences" | "itemUsed" | "analyze" | "assetThumbnail" | "frame" | "session" | "previewEffect" | "reveal">;
+type Shared = "run" | "query" | "undo" | "redo" | "undoAgents" | "cancelExport" | "cancelJob" | "proxySpace" | "deleteAllProxies" | "setPreference" | "setSecret" | "itemUsed" | "analyze" | "binFrame" | "frameImage" | "previewEffect" | "reveal" | "openUrl";
+type RequestCore = Pick<LocalCore, "run" | "query" | "undo" | "redo" | "undoAgents" | "cancelJob" | "analysisSize" | "forgetAll" | "setPreference" | "setSecret" | "preferences" | "itemUsed" | "analyze" | "assetThumbnail" | "frame" | "session" | "previewEffect" | "reveal" | "openUrl">;
 
 const failed = (e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : String(e) });
 const done = async (fn: () => Promise<unknown>) => {
@@ -216,6 +216,7 @@ export function coreRequests(core: RequestCore, project: () => string | undefine
     },
     previewEffect: ({ preview }) => edit((h) => core.previewEffect(h, preview)),
     reveal: ({ path }) => done(() => core.reveal(open(), path)),
+    openUrl: ({ url }) => done(() => core.openUrl(url)),
     frameImage: async () => {
       const h = project();
       return h ? png((await core.frame(h, (await core.session(h)).playhead)).png) : null;

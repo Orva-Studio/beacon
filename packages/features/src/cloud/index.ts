@@ -169,10 +169,8 @@ const download = defineAction({
 export const cloud = defineFeature({
   id: "cloud",
   version: 1,
-  secrets: [
-    { id: TOKEN, title: "Beacon Cloud access token" },
-    { id: "openrouter-api-key", title: "OpenRouter API key" },
-  ],
+  // The OpenRouter key it sends is motion graphics' (Gemini), declared there.
+  secrets: [{ id: TOKEN, title: "Beacon Cloud access token" }],
   preferences: [
     {
       id: "cloudKeys",

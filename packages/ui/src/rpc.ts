@@ -355,6 +355,8 @@ export type AppRPC = {
       binFrame: { params: { asset: string; time: number }; response: string | null };
       /** Show a file in the project's folder in Finder. */
       reveal: { params: { path: string }; response: { ok: boolean; error?: string } };
+      /** Open a web page (https) in the user's browser. */
+      openUrl: { params: { url: string }; response: { ok: boolean; error?: string } };
       /** Starts a media item's background analysis unless it is running (Remove Silences' missing transcripts). */
       analyze: { params: { key: string; asset: string }; response: void };
       /** A folder picked in the Finder dialog, starting at `start`. */

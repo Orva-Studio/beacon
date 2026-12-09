@@ -55,6 +55,7 @@ export function createHost(request: Request, extras: Partial<Host> = {}): Host {
     previewEffect: (preview) => commands.send(() => request("previewEffect", { preview }), "previewEffect"),
     binFrame: (asset, time) => request("binFrame", { asset, time }),
     reveal: async (path) => ((r) => (r.ok ? undefined : r.error))(await request("reveal", { path })),
+    openUrl: (url) => void request("openUrl", { url }),
     analyze: (key, asset) => void request("analyze", { key, asset }),
     itemUsed: (item) => void used(request("itemUsed", { item })),
     shortcutSet: (action, keys, replace) => void shortcuts(request("shortcutSet", { action, keys, ...(replace ? { replace } : {}) })),

@@ -105,6 +105,8 @@ export interface LocalCoreOptions {
   control?: string;
   /** Shows a file in Finder; the app passes its own. */
   reveal?: (path: string) => void;
+  /** Opens a web page in the user's browser; the app passes its own. */
+  openUrl?: (url: string) => void;
   /** Where app-wide preferences are kept (`preferences.json`): Beacon's Application Support folder. */
   configDir?: string;
   /** Where secrets (API keys) are kept: the login Keychain. */
@@ -140,6 +142,7 @@ export class LocalCore implements BeaconCore {
   readonly cacheDir: string;
   readonly #owner: OwnerInfo;
   readonly #reveal: (path: string) => void;
+  readonly #openUrl: (url: string) => void;
   readonly #projects = new Map<ProjectHandle, OpenProject>();
   readonly #opening = new Map<string, Promise<ProjectHandle>>();
   /** Every background job: exports, analyses, downloads. */
@@ -171,6 +174,7 @@ export class LocalCore implements BeaconCore {
     this.#pref = this.#config.pref;
     this.#owner = { ...(opts.name ? { name: opts.name } : {}), ...(opts.socket ? { socket: opts.socket } : {}), ...(opts.control ? { control: opts.control } : {}) };
     this.#reveal = opts.reveal ?? ((path) => void Bun.spawn(["/usr/bin/open", "-R", path]));
+    this.#openUrl = opts.openUrl ?? ((url) => void Bun.spawn(["/usr/bin/open", url]));
     this.#parts = {
       registry: this.registry,
       cacheDir: this.cacheDir,
@@ -367,6 +371,12 @@ export class LocalCore implements BeaconCore {
       assets: { ...doc.assets, ...Object.fromEntries([...inside, ...outside].map((a) => [a.id, a])) },
     });
     return to;
+  }
+
+  /** Opens a web page in the user's browser: https only, so nothing on this Mac is opened this way. */
+  async openUrl(url: string): Promise<void> {
+    if (!/^https:\/\/[^\s]+$/.test(url)) throw new Error("only https pages can be opened");
+    this.#openUrl(url);
   }
 
   async reveal(h: ProjectHandle, path?: string): Promise<void> {
