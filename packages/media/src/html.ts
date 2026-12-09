@@ -1,7 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ffmpegArgs, jobSignal, runTool, tool } from "./tool";
+import { chromiumFrames } from "./html-chromium";
+import { ON_MAC, ffmpegArgs, jobSignal, runTool, tool } from "./tool";
 
 export interface HtmlRender {
   /** The page: a whole HTML document, its animations seekable (CSS, Web Animations, or its own `window.__seek(t)`). */
@@ -16,9 +17,12 @@ export interface HtmlRender {
   progress?: (fraction: number) => void;
 }
 
+/** Who draws the page: WebKit (beacon-html) on a Mac, headless Chromium off one; BEACON_HTML=chromium on a Mac to compare. */
+const drawer = () => (ON_MAC && process.env.BEACON_HTML !== "chromium" ? "webkit" : "chromium");
+
 /**
- * An HTML page drawn frame by frame by WebKit (beacon-html) and made into a clip with alpha by Beacon's FFmpeg:
- * how motion graphics are rendered. The page is kept in a folder of its own while it is drawn, so it can only read
+ * An HTML page drawn frame by frame (WebKit on a Mac, Chromium off one) and made into a clip with alpha by Beacon's
+ * FFmpeg: how motion graphics are rendered. The page is kept in a folder of its own while it is drawn, so it can only read
  * files put beside it.
  */
 export async function renderHtml(r: HtmlRender): Promise<void> {
@@ -29,20 +33,26 @@ export async function renderHtml(r: HtmlRender): Promise<void> {
     mkdirSync(frames);
     writeFileSync(page, r.html);
     const count = Math.max(1, Math.round(r.seconds * r.fps));
-    const request = join(dir, "request.json");
-    writeFileSync(request, JSON.stringify({ page, out: frames, width: Math.round(r.width), height: Math.round(r.height), fps: r.fps, frames: count }));
+    const job = { page, out: frames, width: Math.round(r.width), height: Math.round(r.height), fps: r.fps, frames: count };
     try {
-      await runTool([tool("beacon-html"), request], {
-        onStderr: (chunk) => {
-          const n = [...chunk.matchAll(/frame (\d+)/g)].at(-1)?.[1];
-          if (n) r.progress?.(Number(n) / count);
-        },
-      });
+      if (drawer() === "chromium") await chromiumFrames(job, (n) => r.progress?.(n / count));
+      else {
+        const request = join(dir, "request.json");
+        writeFileSync(request, JSON.stringify(job));
+        await runTool([tool("beacon-html"), request], {
+          onStderr: (chunk) => {
+            const n = [...chunk.matchAll(/frame (\d+)/g)].at(-1)?.[1];
+            if (n) r.progress?.(Number(n) / count);
+          },
+        });
+      }
     } catch (e) {
       jobSignal()?.throwIfAborted();
-      throw new Error((e as Error).message.replace(/^.*? exited with \d+: /, "the motion graphic couldn't be drawn: "));
+      throw new Error((e as Error).message.replace(/^.*? exited with \d+: /, "").replace(/^(?!the motion graphic)/, "the motion graphic couldn't be drawn: "));
     }
-    await runTool([...ffmpegArgs(), "-y", "-framerate", String(r.fps), "-i", join(frames, "f%05d.png"), "-c:v", "prores_videotoolbox", "-profile:v", "4444", "-pix_fmt", "bgra", r.out]);
+    // ProRes 4444 with its alpha: the Mac's hardware encoder there, FFmpeg's own (prores_ks) elsewhere.
+    const prores = ON_MAC ? ["-c:v", "prores_videotoolbox", "-profile:v", "4444", "-pix_fmt", "bgra"] : ["-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le"];
+    await runTool([...ffmpegArgs(), "-y", "-framerate", String(r.fps), "-i", join(frames, "f%05d.png"), ...prores, r.out]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
