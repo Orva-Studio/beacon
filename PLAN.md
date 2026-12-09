@@ -4389,6 +4389,12 @@ keys from the Keychain where Beacon keeps them, so nothing is pasted. Next: `clo
 Beacon comments in the `_cloud` project; then hosted on Cloudflare with **Sign in with Google**, and the Beacon app
 linked to that account (sign in once in the app, through the browser, so its token and the cloud's account are one: no
 key copied anywhere).
+**Fix rounds, built (2026-12-09):** open comments sent back make the next version (v2, v3…) from the last one's edited
+project on the same files; Gemini acts on them by cutting (not yet restoring what an earlier round cut) and each is
+resolved with what was done. The result email links the edit's page in the web app, not the file. **Hosting decided
+(the user, 2026-12-09): app.beaconedit.com**, its own Worker beside the site (beaconedit.com/cloud stays the marketing
+page), deployed together with Sign in with Google, not before: today's app has no login and reads the token from the
+Mac's Keychain.
 **Later, its own phase: cloud projects (the user, 2026-12-08).** Watch and edit on a phone: the project's media kept in
 the cloud while the project is in use (deleted some time after its last use, a quota per account), 720p proxies made
 there for phones, the project.json edited there and synced to the Mac as `_cloud`, exports from the originals, and a
