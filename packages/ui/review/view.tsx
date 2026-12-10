@@ -159,6 +159,18 @@ replica.subscribe(() => {
   statusTimer = setTimeout(() => replica.get().status && replica.status(""), 3000);
 });
 
+// ⌫ removes the comment picked on the Comments lane, as in Beacon (where the editor around the timeline does it).
+addEventListener("keydown", (e: KeyboardEvent) => {
+  if (e.key !== "Backspace" && e.key !== "Delete") return;
+  const target = e.target as HTMLElement | null;
+  if (target?.closest("textarea, input, [contenteditable]")) return;
+  const picked = replica.get().comment;
+  if (!picked || !replica.get().project?.comments.some((c) => c.id === picked)) return;
+  e.preventDefault();
+  replica.comment(undefined);
+  run("comment.remove", { comment: picked });
+});
+
 addEventListener("message", (e: MessageEvent) => {
   if (e.origin !== location.origin || e.source !== parent) return;
   const m = (e.data as Record<string, ToPage> | null)?.[REVIEW];

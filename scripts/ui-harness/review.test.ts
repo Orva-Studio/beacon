@@ -3,8 +3,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { LocalCore } from "@beacon/core";
-import { TRACK_HEIGHT, type Project } from "@beacon/model";
-import { headerWidth, TRACKS_TOP } from "@beacon/ui";
+import { projectDuration, ticksToSeconds, TRACK_HEIGHT, type Project } from "@beacon/model";
+import { COMMENTS_TOP, headerWidth, LANE, TRACKS_TOP } from "@beacon/ui";
 import { openPage } from "./browser";
 
 /**
@@ -100,7 +100,7 @@ test.skipIf(skip)("Cloud's timeline: right-click a clip, Comment on Clip, and th
   await page.evaluate(inFrame(`[...d.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent === "Comment on Clip").click()`));
   await page.until(inFrame(`!!d.querySelector("textarea")`));
   await page.evaluate(
-    inFrame(`(() => { const t = d.querySelector("textarea"); const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set; set.call(t, t.value + "tighten this"); t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`),
+    inFrame(`(() => { document.querySelector("iframe").focus(); const t = d.querySelector("textarea"); t.focus(); const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set; set.call(t, t.value + "tighten this"); t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`),
   );
   await page.key("Enter", "Enter");
   await page.until(`window.got.some((m) => m.type === "comment.add")`);
@@ -115,4 +115,16 @@ test.skipIf(skip)("Cloud's timeline: right-click a clip, Comment on Clip, and th
   await page.drag([x, y], [x + 200, y]);
   await page.until(inFrame(`!!d.querySelector("[data-review-status]")`));
   expect((await got()).slice(before).filter((m) => m.type !== "seek" && m.type !== "play" && m.type !== "pause")).toEqual([]);
+});
+
+test.skipIf(skip)("Cloud's timeline: a comment picked on the Comments lane goes with ⌫", async () => {
+  const header = headerWidth(project.tracks);
+  // The timeline opens on the whole project and a little after it; Cloud's comment runs 1–2 s.
+  const end = ticksToSeconds(projectDuration(project)) * 1.05;
+  const x = header + (1.5 / end) * (1200 - header);
+  await page.click(x, COMMENTS_TOP + LANE / 2);
+  await Bun.sleep(150);
+  await page.key("Backspace", "Backspace");
+  await page.until(`window.got.some((m) => m.type === "comment.remove")`);
+  expect((await got()).find((m) => m.type === "comment.remove")?.id).toBe("c-1");
 });
