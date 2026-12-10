@@ -13,6 +13,9 @@ beacon-media.workspace = true
 serde_json.workspace = true
 beacon-render.workspace = true
 cpal = "=0.18.2"
+
+# The window's drag, focus and the preview's CAMetalLayer: AppKit's, on a Mac only (src/elsewhere.rs off one).
+[target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = "=0.10.1"
 dispatch2 = "=0.3.1"
 objc2 = "=0.6.5"

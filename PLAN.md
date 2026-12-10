@@ -4348,8 +4348,8 @@ publishing and mobile apps are out of scope for the first stage.
   ~4 min for the CUDA and whisper.cpp layer, cached; Beacon's own layer ~1.5 min when its code changes.
 - **Next speed-ups:** convert to YUV on the GPU and read back less (or hand frames to NVENC on the GPU);
   NVDEC decoding into Vulkan, as VideoToolbox feeds Metal on the Mac.
-- **Order:** ~~the GPU export test → whisper.cpp on Linux~~ (done in the spike) → captions on Linux
-  (cosmic-text) → Beacon's LGPL FFmpeg for Linux and `.trec` on Linux → `beacon-cloud`: auth, uploads, queue,
+- **Order:** ~~the GPU export test → whisper.cpp on Linux~~ (done in the spike) → ~~captions on Linux~~ (cosmic-text and tiny-skia, 2026-12-10)
+  → Beacon's LGPL FFmpeg for Linux and `.trec` on Linux → `beacon-cloud`: auth, uploads, queue,
   worker, email, limits, admin, metrics → the three-video report.
 - **Beacon changes it needs:** API usage (tokens, audio minutes, Auphonic credits) returned by the jobs that
   call OpenAI or Auphonic, so a job's cost is measured rather than guessed; presets as files.

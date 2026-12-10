@@ -2,7 +2,6 @@
 //! then fitted into a native view's `CAMetalLayer` (or an offscreen target
 //! for parity tests). Preview and export share every pixel up to the fit.
 
-#[cfg(target_os = "macos")]
 use std::ffi::c_void;
 
 use crate::gpu::{linear_sampler, pipeline, sampler_entry, shader, texture_entry, uniform_entry};
@@ -164,6 +163,15 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
 "#;
 
 impl Preview {
+    /// No `CAMetalLayer` off a Mac (Beacon there draws offscreen, with no window): refused.
+    ///
+    /// # Safety
+    /// Any pointer: it isn't read.
+    #[cfg(not(target_os = "macos"))]
+    pub unsafe fn on_layer(_: &Job, _: *mut c_void, _: u32, _: u32) -> Result<Self> {
+        Err(Error::Gpu("a preview in a window's layer needs a Mac".into()))
+    }
+
     /// # Safety
     /// `layer` must be a live `CAMetalLayer` that outlives the preview.
     #[cfg(target_os = "macos")]
