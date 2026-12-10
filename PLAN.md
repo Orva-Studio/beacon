@@ -4410,6 +4410,15 @@ item, since their costs don't follow footage), held then settled, a server-side 
 While testing every account is unlimited and every version is metered (credits by action and the real cost), so plan
 sizes and the B-roll and music prices come from data. Web app: a credits pill, Account, estimates in New edit and on
 the fix button, Credits in Info. Music and sound effects wait on the Epidemic Sound partner program (the user).
+**Hosted, accounts and payments (2026-12-10), built and live at app.beaconedit.com:** Sign in with Google in the Worker
+(an allowlist while testing); plans and top-ups on Stripe (test mode, `beacon-cloud/billing.py`), an Upgrade page, the
+menu's credits as used / left; Your account with a profile (a name you set over Google's), how you sign in, plan and
+usage (prices moved to Upgrade); a test onboarding screen (get Beacon, connect an agent to the remote MCP, connect
+Cloud in the app). **Still to do (the user, 2026-12-10):** sign-in with an emailed link (a magic link, no password)
+beside Google, the user to decide when; accounts per person on Modal (each signed-in person their own edits and
+credits, not one shared token); the remote MCP (`mcp.beaconedit.com`: v1 Cloud jobs as tools behind OAuth backed by
+Google sign-in, v2 live editing sessions); the Mac app signing in to Cloud (device link) for onboarding's step 3;
+holding credits and refusing an edit past them; new accounts opening on onboarding.
 **Later, its own phase: cloud projects (the user, 2026-12-08).** Watch and edit on a phone: the project's media kept in
 the cloud while the project is in use (deleted some time after its last use, a quota per account), 720p proxies made
 there for phones, the project.json edited there and synced to the Mac as `_cloud`, exports from the originals, and a

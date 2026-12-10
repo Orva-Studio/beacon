@@ -27,4 +27,6 @@ export type FromPage =
   | { type: "pause" }
   | { type: "comment.add"; time: number; end?: number; text: string }
   | { type: "comment.set"; id: string; text?: string; time?: number; end?: number | null }
-  | { type: "comment.remove"; id: string };
+  | { type: "comment.remove"; id: string }
+  /** A review key pressed in the timeline (Space, J/K/L, arrows, I/O, C, Esc), for the page's player. */
+  | { type: "key"; key: string; shift: boolean };

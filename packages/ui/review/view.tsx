@@ -159,11 +159,20 @@ replica.subscribe(() => {
   statusTimer = setTimeout(() => replica.get().status && replica.status(""), 3000);
 });
 
-// ⌫ removes the comment picked on the Comments lane, as in Beacon (where the editor around the timeline does it).
+// The page's player keys, which reach this frame instead of the page once the timeline has been clicked.
+const PLAYER_KEYS = new Set([" ", "k", "j", "l", "arrowleft", "arrowright", "i", "o", "c", "escape"]);
+
+// ⌫ removes the comment picked on the Comments lane, as in Beacon (where the editor around the timeline does it);
+// the player's keys go to the page.
 addEventListener("keydown", (e: KeyboardEvent) => {
-  if (e.key !== "Backspace" && e.key !== "Delete") return;
   const target = e.target as HTMLElement | null;
-  if (target?.closest("textarea, input, [contenteditable]")) return;
+  if (target?.closest("textarea, input, [contenteditable]") || e.metaKey || e.ctrlKey) return;
+  if (PLAYER_KEYS.has(e.key.toLowerCase())) {
+    e.preventDefault();
+    post({ type: "key", key: e.key, shift: e.shiftKey });
+    return;
+  }
+  if (e.key !== "Backspace" && e.key !== "Delete") return;
   const picked = replica.get().comment;
   if (!picked || !replica.get().project?.comments.some((c) => c.id === picked)) return;
   e.preventDefault();

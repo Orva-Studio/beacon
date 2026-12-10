@@ -128,3 +128,10 @@ test.skipIf(skip)("Cloud's timeline: a comment picked on the Comments lane goes 
   await page.until(`window.got.some((m) => m.type === "comment.remove")`);
   expect((await got()).find((m) => m.type === "comment.remove")?.id).toBe("c-1");
 });
+
+test.skipIf(skip)("Cloud's timeline: the player's keys pressed in the timeline go to the page", async () => {
+  await page.evaluate(inFrame(`(() => { document.querySelector("iframe").focus(); d.body.focus(); return true; })()`));
+  await page.key(" ", "Space");
+  await page.until(`window.got.some((m) => m.type === "key" && m.key === " ")`);
+  expect((await got()).filter((m) => m.type === "play" || m.type === "pause")).toEqual([]);
+});
