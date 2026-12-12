@@ -31,7 +31,7 @@ import {
 import type { AppEvent, PreferenceInfo } from "./api";
 import { JsonStore, readJson, writeAtomic } from "./json-store";
 import type { Secrets } from "./keychain";
-import { clearedKeys, dayOf, emptyLearned, firstKeys, learnedInfo, offers, pickKeys, shorten, sweep, type ItemAction, type LearnedFile } from "./learned";
+import { clearedKeys, countDay, dayOf, emptyLearned, firstKeys, leaderAsk, learnedInfo, offers, pickKeys, shorten, type ItemAction, type LearnedFile } from "./learned";
 import { defaultKeys, KeymapFileSchema, savedLeader, setShortcut, shortcutList, swapLeader, type KeymapOverrides } from "./shortcuts";
 
 /** Uses of a panel item kept, newest last; and how fast one counts for less (a use two weeks old counts half). */
@@ -235,16 +235,18 @@ export class AppConfig {
     });
   }
 
-  /** Memory's learned shortcuts: added, offered, gone for going unused; the unused ones are swept first, today counted. */
+  /** Memory's learned shortcuts (added, offered, removed) and a leader shortcut gone unused to ask about, today counted. */
   #memoryShortcuts(now: number): MemoryState["shortcuts"] {
-    const swept = sweep(this.#learned(), now);
+    const before = this.#learned();
+    const counted = countDay(before, now);
     const base = this.#shortcutList(this.#keymapOverrides(), false).filter((s) => s.id !== LEADER_ACTION);
     const current = savedLeader(this.#keymapOverrides());
-    const shortened = shorten(swept.file, [...base.flatMap((s) => s.keys), ...clearedKeys(base, defaultKeys)].map((k) => swapLeader(k, current, DEFAULT_LEADER)));
-    if (swept.removed.length || shortened || !this.#learned().days.includes(dayOf(now))) {
-      this.#saveLearned(swept.file);
-      if (swept.removed.length || shortened) this.emit({ kind: "shortcuts", shortcuts: this.shortcuts() });
+    const shortened = shorten(counted, [...base.flatMap((s) => s.keys), ...clearedKeys(base, defaultKeys)].map((k) => swapLeader(k, current, DEFAULT_LEADER)));
+    if (shortened || counted.days !== before.days || counted.since !== before.since) {
+      this.#saveLearned(counted);
+      if (shortened) this.emit({ kind: "shortcuts", shortcuts: this.shortcuts() });
     }
+    const swept = { file: counted };
     const items = this.#items();
     const leader = savedLeader(this.#keymapOverrides());
     const shown = (item: string, keys: Keys, uses: number, at?: number): LearnedShortcut[] => {
@@ -255,6 +257,10 @@ export class AppConfig {
       learned: swept.file.shortcuts.flatMap((s) => shown(s.item, s.keys, s.uses, s.added)),
       offers: this.#offers(now).flatMap((o) => shown(o.item, swapLeader(o.keys, leader, DEFAULT_LEADER), o.uses)),
       removed: swept.file.removed.filter((r) => !swept.file.shortcuts.some((s) => s.item === r.item)).flatMap((r) => shown(r.item, r.keys, 0, r.at)),
+      ...(() => {
+        const ask = leaderAsk(swept.file, this.#shortcutList(this.#keymapOverrides()), leader);
+        return ask ? { ask } : {};
+      })(),
     };
   }
 
@@ -291,6 +297,36 @@ export class AppConfig {
     }
     this.#saveLearned(file);
     this.emit({ kind: "shortcuts", shortcuts: this.shortcuts() });
+  }
+
+  /** A leader shortcut used, or one asked about kept or removed from the leader (its action stays). */
+  #leaderChange(change: Extract<MemoryChange, { leader: unknown }>["leader"], now: number) {
+    const file = this.#learned();
+    if ("used" in change) {
+      if (file.used[change.used] === dayOf(now)) return;
+      file.used = { ...file.used, [change.used]: dayOf(now) };
+      return this.#saveLearned(file);
+    }
+    if ("keep" in change) {
+      file.kept = [...new Set([...file.kept, ...change.keep])];
+      return this.#saveLearned(file);
+    }
+    let overrides = this.#keymapOverrides();
+    const list = this.#shortcutList(overrides);
+    const leader = chordId(savedLeader(overrides));
+    const onLeader = (k: Keys) => !!k.then?.length && chordId({ key: k.key, modifiers: k.modifiers }) === leader;
+    for (const id of change.remove) {
+      const s = list.find((x) => x.id === id);
+      if (!s) throw new Error(`no shortcut "${id}"`);
+      if (s.learned) {
+        const mine = file.shortcuts.find((x) => `learned:${x.item}` === id);
+        if (!mine) continue;
+        file.shortcuts = file.shortcuts.filter((x) => x !== mine);
+        file.removed = [...file.removed, { item: mine.item, keys: mine.keys, at: now }].slice(-10);
+      } else overrides = setShortcut(overrides, id, s.keys.filter((k) => !onLeader(k)), false);
+    }
+    this.#saveLearned(file);
+    this.#saveKeymap(overrides);
   }
 
   #usage(): Record<string, number[]> {
@@ -363,6 +399,12 @@ export class AppConfig {
   }
 
   memoryChange(change: MemoryChange, now = Date.now()): MemoryState {
+    if ("leader" in change) {
+      this.#leaderChange(change.leader, now);
+      const memory = this.memory(now);
+      this.emit({ kind: "memory", memory });
+      return memory;
+    }
     if ("shortcut" in change) {
       this.#shortcutChange(change.shortcut, now);
       const memory = this.memory(now);

@@ -1,12 +1,12 @@
-import { chordId, keysClash, keysLabel, type Keys, type ShortcutInfo } from "@beacon/model";
+import { chordId, keysClash, keysLabel, LEADER_ACTION, type Keys, type LeaderAsk, type ShortcutInfo } from "@beacon/model";
 
 /** Uses an item needs before Beacon offers it a shortcut, on at least this many days: a burst in one sitting isn't a habit. */
 export const OFFER_USES = 5;
 const OFFER_DAYS = 2;
 /** Learned shortcuts kept at once. */
 export const MOST_LEARNED = 10;
-/** Days Beacon is used without a learned shortcut being used before it goes (days it isn't open don't count). */
-export const UNUSED_DAYS = 7;
+/** Days Beacon is used without a leader shortcut being used before it asks whether to drop it (days it isn't open don't count). */
+export const UNUSED_DAYS = 14;
 /** Uses after which a learned shortcut stops showing "new" in the leader popup. */
 export const NEW_USES = 3;
 
@@ -17,13 +17,19 @@ export interface LearnedFile {
   declined: Record<string, number>;
   /** Removed by the user in Memory: never offered again. */
   stopped: string[];
-  /** Removed for going unused, newest last, for the toast's Undo. */
+  /** Removed, newest last, to put back from Memory. */
   removed: { item: string; keys: Keys; at: number }[];
   /** Days Beacon was used (YYYY-MM-DD), the last 60. */
   days: string[];
+  /** Each leader shortcut of Beacon's or the user's, by action: the day its keys were last used. */
+  used: Record<string, string>;
+  /** Leader shortcuts the user kept when asked: never asked about again. */
+  kept: string[];
+  /** The first day uses were counted: nothing is asked about until it has had its days. */
+  since?: string;
 }
 
-export const emptyLearned = (): LearnedFile => ({ shortcuts: [], declined: {}, stopped: [], removed: [], days: [] });
+export const emptyLearned = (): LearnedFile => ({ shortcuts: [], declined: {}, stopped: [], removed: [], days: [], used: {}, kept: [] });
 
 export const dayOf = (ms: number) => {
   const d = new Date(ms);
@@ -117,13 +123,43 @@ export function shorten(file: LearnedFile, taken: Keys[]): boolean {
   return changed;
 }
 
-/** Learned shortcuts gone unused for UNUSED_DAYS days of use, after counting today as one. */
-export function sweep(file: LearnedFile, now: number): { file: LearnedFile; removed: LearnedFile["removed"] } {
+/** Today counted as a day Beacon was used (and as the first day uses were counted, the first time). */
+export function countDay(file: LearnedFile, now: number): LearnedFile {
   const today = dayOf(now);
   const days = file.days.includes(today) ? file.days : [...file.days, today].slice(-60);
-  const stale = file.shortcuts.filter((s) => days.filter((d) => d > s.last).length >= UNUSED_DAYS);
-  const removed = stale.map((s) => ({ item: s.item, keys: s.keys, at: now }));
-  return { file: { ...file, days, shortcuts: file.shortcuts.filter((s) => !stale.includes(s)), removed: [...file.removed, ...removed].slice(-10) }, removed };
+  return { ...file, days, since: file.since ?? today };
+}
+
+/**
+ * The leader shortcut to ask about dropping, if one has gone unused for UNUSED_DAYS days of use: Beacon's, the user's
+ * or a learned one, asked as the group its first key opens (Color Label's colours as one), never one kept when asked.
+ */
+export function leaderAsk(file: LearnedFile, list: ShortcutInfo[], leader: Keys): LeaderAsk | undefined {
+  const lead = chordId(leader);
+  const groups = new Map<string, { keys: Keys; ids: string[]; names: string[]; last: string }>();
+  for (const s of list) {
+    if (s.id === LEADER_ACTION || s.fixed) continue;
+    const mine = s.learned ? file.shortcuts.find((x) => `learned:${x.item}` === s.id) : undefined;
+    const last = mine ? [mine.last, dayOf(mine.added)].sort().at(-1)! : (file.used[s.id] ?? "");
+    for (const k of s.keys) {
+      if (!k.then?.length || chordId({ key: k.key, modifiers: k.modifiers }) !== lead) continue;
+      const first: Keys = { ...k, then: [k.then[0]!] };
+      const id = chordId(first)!;
+      const g = groups.get(id) ?? { keys: first, ids: [], names: [], last: "" };
+      if (!g.ids.includes(s.id)) {
+        g.ids.push(s.id);
+        g.names.push(s.name);
+      }
+      if (last > g.last) g.last = last;
+      groups.set(id, g);
+    }
+  }
+  for (const g of groups.values()) {
+    if (g.ids.every((id) => file.kept.includes(id))) continue;
+    const from = [g.last, file.since ?? ""].sort().at(-1)!;
+    if (file.days.filter((d) => d > from).length >= UNUSED_DAYS) return { ids: g.ids, name: g.ids.length > 1 ? g.names[0]!.split(":")[0]! : g.names[0]!, keys: g.keys };
+  }
+  return undefined;
 }
 
 /** A learned shortcut as the shortcut list shows it: `learned:<item>`, run as its tile's double-click is. */
