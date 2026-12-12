@@ -4391,6 +4391,14 @@ valid project; the rules can't drift from the app's.
   Better Stack drops Sentry attachments; it can come back with Beacon's own storage (Beacon Cloud).
 - No fresh-Mac checklist for now.
 
+### B-roll's models from a list in this repo (the user, 2026-12-12; built)
+B-roll stays, on Replicate; what goes stale is the video models, not the planning. The models are
+`data/broll-models.json` (`data/README.md` says how to edit it), read from GitHub's `main` at launch and every six
+hours, cached for offline launches, the released file built in: a model added, repriced or made the default is an
+edit (or a contributor's pull request) to that file, no release. One default; the list checked each quarter or when a
+big model lands. No Higgsfield or other partner for now: an agent can use their MCP and import the clips; in Beacon
+Cloud Orva picks the model behind credits.
+
 ### Beacon's user docs bundled into the MCP server (the user, 2026-12-03; when an agent without web access needs them)
 
 The server's instructions point agents at https://beaconedit.com/llms.txt for questions about using Beacon (added

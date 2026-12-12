@@ -686,3 +686,44 @@ test.skipIf(!existsSync(AUDIO))("B-roll: a typed prompt needs no OpenAI key; pla
   await expect(withKey.core.run(withKey.h, "broll.generate", { clips: [late!.id] })).rejects.toThrow(/longer than Veo 3.1 Fast's 8 s/);
   expect(predictions.length).toBe(asked);
 }, 60_000);
+
+test("B-roll's models come from data/broll-models.json as read from GitHub: a model added there is offered and made the default, an entry that doesn't read is skipped, the list is kept for offline launches, and one that can't be read changes nothing", async () => {
+  const { readModels, refreshModels, resetModels } = await import("@beacon/features");
+  const shipped = JSON.parse(readFileSync(join(import.meta.dir, "../../../data/broll-models.json"), "utf8")) as { default: string; models: { id: string }[] };
+  // The file as it ships reads whole: every model, and its default.
+  expect(readModels(shipped)!.models.map((m) => m.id)).toEqual(shipped.models.map((m) => m.id));
+  let served: unknown = { ...shipped, default: "veo-4", models: [...shipped.models, { id: "veo-4", title: "Veo 4", slug: "google/veo-4", aspects: ["16:9"], durations: { from: 4, to: 8 }, resolutions: { "1080p": { resolution: "1080p" } }, perSecond: { "1080p": 0.3 } }, { id: "broken", title: "No slug" }] };
+  const server = Bun.serve({ port: 0, fetch: () => (served === 404 ? new Response("no", { status: 404 }) : Response.json(served)) });
+  const cache = mkdtempSync(join(tmpdir(), "beacon-broll-models-"));
+  const env = { models: process.env.BEACON_BROLL_MODELS, cache: process.env.BEACON_CACHE_DIR };
+  process.env.BEACON_BROLL_MODELS = `http://localhost:${server.port}/broll-models.json`;
+  process.env.BEACON_CACHE_DIR = cache;
+  const core = new LocalCore({ cacheDir: join(cache, "core"), configDir: join(cache, "config") });
+  const model = async () => (await core.preferences()).find((p) => p.id === "brollModel")!;
+  try {
+    resetModels();
+    await refreshModels();
+    const p = await model();
+    expect(p.options.map((o) => o.id)).toEqual([...shipped.models.map((m) => m.id), "veo-4"]);
+    expect(p.options.find((o) => o.id === "veo-4")!.description).toBe("About $0.30/s · 16:9 · 4–8 s shots");
+    expect(p.value).toBe("veo-4");
+    expect(JSON.parse(readFileSync(join(cache, "broll-models.json"), "utf8")).default).toBe("veo-4");
+    // Unreadable, or gone: the list stays as it was.
+    served = 404;
+    resetModels();
+    await refreshModels();
+    expect((await model()).options.map((o) => o.id)).toEqual(shipped.models.map((m) => m.id));
+    served = { default: "x", models: [{ id: "broken" }] };
+    resetModels();
+    await refreshModels();
+    expect((await model()).options).toHaveLength(shipped.models.length);
+  } finally {
+    if (env.models === undefined) delete process.env.BEACON_BROLL_MODELS;
+    else process.env.BEACON_BROLL_MODELS = env.models;
+    if (env.cache === undefined) delete process.env.BEACON_CACHE_DIR;
+    else process.env.BEACON_CACHE_DIR = env.cache;
+    resetModels();
+    server.stop(true);
+    rmSync(cache, { recursive: true, force: true });
+  }
+});

@@ -9,3 +9,5 @@ import { join } from "node:path";
 // `bun test <file>` is as quiet as the package scripts.
 process.env.BEACON_SILENT = "1";
 process.env.BEACON_CONFIG_DIR ??= mkdtempSync(join(tmpdir(), "beacon-test-config-"));
+// B-roll's models: the list built in, never GitHub's (a test that wants another serves it, BEACON_BROLL_MODELS).
+process.env.BEACON_BROLL_MODELS ??= "off";
