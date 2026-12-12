@@ -173,7 +173,11 @@ export function App({ host }: { host: Host }) {
           e.preventDefault();
           e.stopPropagation();
           replica.leader(next.pending);
-          if (next.binding) runAction(host, next.binding);
+          if (next.binding) {
+            // A learned one counts through its item; Beacon's and the user's by action, so the unused can be asked about.
+            if (next.binding.action && !next.binding.action.startsWith("learned:")) host.memoryChange({ leader: { used: next.binding.action } });
+            runAction(host, next.binding);
+          }
           return;
         }
       }

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { keysLabel, type LearnedShortcut, type MemoryChange } from "@beacon/model";
 import { Button, Toast, TrashButton } from "./controls";
 import { useView } from "./store";
@@ -12,20 +12,21 @@ const seen = new Set<string>();
 
 /**
  * Beacon's offers of a shortcut for a panel item used often ("You often use Drop Shadow: give it : D S?"), asked and
- * never added by itself; and shortcuts gone for going unused, with Undo.
+ * never added by itself; and a leader shortcut unused for two weeks of editing, asked whether to remove it, never
+ * removed by itself.
  */
 export function LearnedToasts({ host }: { host: LearnedHost }) {
   const shortcuts = useView((v) => v.memory?.shortcuts);
   const [, redraw] = useState(0);
-  // Removals from before this window opened were told then.
-  const opened = useRef(Date.now() - 60_000);
   if (!shortcuts) return null;
   const done = (key: string) => {
     seen.add(key);
     redraw((n) => n + 1);
   };
   const offer = shortcuts.offers.find((o) => !seen.has(`offer:${o.item}`));
-  const removed = shortcuts.removed.filter((r) => (r.at ?? 0) > opened.current && !seen.has(`removed:${r.item}:${r.at}`));
+  // One at a time, and not beside an offer.
+  const ask = !offer && shortcuts.ask && !seen.has(`ask:${shortcuts.ask.ids.join(",")}`) ? shortcuts.ask : undefined;
+  const learnedOnly = !!ask && ask.ids.every((id) => id.startsWith("learned:"));
   return (
     <>
       {offer && (
@@ -65,24 +66,37 @@ export function LearnedToasts({ host }: { host: LearnedHost }) {
           </div>
         </Toast>
       )}
-      {removed.map((r) => (
-        <Toast key={`${r.item}:${r.at}`} title="A learned shortcut went" done onDismiss={() => done(`removed:${r.item}:${r.at}`)}>
-          <div className="flex items-center gap-2" data-shortcut-removed={r.item}>
-            <span className="min-w-0 flex-1 text-label text-text">
-              <kbd className="rounded-sm bg-chip px-1.5 font-sans text-text-strong">{keysLabel(r.keys)}</kbd> {r.name}: unused for a week of editing
+      {ask && (
+        <Toast title="A shortcut you don't use" done={false} onDismiss={() => done(`ask:${ask.ids.join(",")}`)}>
+          <div className="flex flex-col gap-2" data-leader-ask={ask.ids.join(" ")}>
+            <span className="text-text">
+              You haven't used <kbd className="rounded-sm bg-chip px-1.5 font-sans text-text-strong">{keysLabel(ask.keys)}</kbd> {ask.name} in two weeks of editing. Remove it from the {keysLabel({ key: ask.keys.key, modifiers: ask.keys.modifiers })} menu?
             </span>
-            <Button
-              onClick={() => {
-                host.memoryChange({ shortcut: { restore: r.item } });
-                done(`removed:${r.item}:${r.at}`);
-              }}
-              data-shortcut-undo
-            >
-              Undo
-            </Button>
+            <span className="text-caption text-text-faint">{learnedOnly ? "You can add it back in Settings › Memory." : "It stays in the Command Palette, and Settings › Shortcuts can give it keys again."}</span>
+            <div className="flex justify-end gap-2">
+              <Button
+                onClick={() => {
+                  host.memoryChange({ leader: { keep: ask.ids } });
+                  done(`ask:${ask.ids.join(",")}`);
+                }}
+                data-leader-keep
+              >
+                Keep
+              </Button>
+              <Button
+                look="primary"
+                onClick={() => {
+                  host.memoryChange({ leader: { remove: ask.ids } });
+                  done(`ask:${ask.ids.join(",")}`);
+                }}
+                data-leader-remove
+              >
+                Remove
+              </Button>
+            </div>
           </div>
         </Toast>
-      ))}
+      )}
     </>
   );
 }
@@ -102,7 +116,7 @@ export function LearnedShortcuts({ host, shortcuts }: { host: LearnedHost; short
   return (
     <div className="flex flex-col gap-1" data-memory-shortcuts>
       <div className="text-label text-text-faint">
-        Leader shortcuts for the effects and annotations you use most, offered after about 5 uses over 2 days, never added without asking. One goes after a week of editing without it.
+        Leader shortcuts for the effects and annotations you use most, offered after about 5 uses over 2 days, never added without asking. Beacon asks before removing one you haven't used in two weeks of editing.
       </div>
       {!shortcuts.learned.length && !shortcuts.offers.length && <div className="text-text-muted">Nothing yet.</div>}
       {shortcuts.learned.map((s) => (

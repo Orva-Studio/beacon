@@ -96,8 +96,17 @@ export interface MemoryState {
   habits: { short: HabitInfo[]; long: HabitInfo[] };
   /** Decisions kept, all formats. */
   decisions: number;
-  /** Leader shortcuts learned from the panel items used most: those added, those offered, those gone for going unused. */
-  shortcuts: { learned: LearnedShortcut[]; offers: LearnedShortcut[]; removed: LearnedShortcut[] };
+  /** Leader shortcuts learned from the panel items used most: those added, those offered, those removed; and a leader shortcut gone unused, to ask about. */
+  shortcuts: { learned: LearnedShortcut[]; offers: LearnedShortcut[]; removed: LearnedShortcut[]; ask?: LeaderAsk };
+}
+
+/** A leader shortcut (or the group its first key opens) unused for two weeks of editing: asked whether to drop it from the leader. */
+export interface LeaderAsk {
+  /** The shortcuts', by action (`learned:<item>` for a learned one). */
+  ids: string[];
+  name: string;
+  /** Its keys, to the group's first key: `: C`. */
+  keys: import("./shortcuts").Keys;
 }
 
 /** A learned shortcut, or one offered: the panel item it runs, its name and keys (with the leader as it is now). */
@@ -129,5 +138,10 @@ export const MemoryChangeSchema = z.union([
    * going unused put back (the toast's Undo). By the panel item it runs.
    */
   z.strictObject({ shortcut: z.union([z.strictObject({ add: z.string() }), z.strictObject({ decline: z.string() }), z.strictObject({ remove: z.string() }), z.strictObject({ restore: z.string() })]) }),
+  /**
+   * A leader shortcut's keys used (by action), or, asked about one gone unused, kept (never asked again) or removed
+   * from the leader: Beacon's and the user's keep their action, in the palette and Settings › Shortcuts.
+   */
+  z.strictObject({ leader: z.union([z.strictObject({ used: z.string() }), z.strictObject({ keep: z.array(z.string()).min(1) }), z.strictObject({ remove: z.array(z.string()).min(1) })]) }),
 ]);
 export type MemoryChange = z.infer<typeof MemoryChangeSchema>;

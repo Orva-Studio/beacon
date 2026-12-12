@@ -15,8 +15,8 @@ const DAY = 24 * 3600 * 1000;
 /** Noon on the nth day from a fixed start, so days don't depend on when the test runs. */
 const day = (n: number, minute = 0) => new Date(2026, 10, 2 + n, 12, minute).getTime();
 
-// Asked, never added by itself (the user, 2026-10-31); panel items only, gone after 7 days of use unused (2026-11-03).
-test("learned shortcuts: offered after 5 uses over 2 days, keys from the name where free, added only when the user says so; not now waits for 5 more uses; new until used 3 times; they follow the leader, yield to the user's own keys, go after 7 days of use unused (with Undo), and a removed one is never offered again", () => {
+// Asked, never added by itself (the user, 2026-10-31); panel items only; asked about, not removed, when unused (2026-12-12).
+test("learned shortcuts: offered after 5 uses over 2 days, keys from the name where free, added only when the user says so; not now waits for 5 more uses; new until used 3 times; they follow the leader, yield to the user's own keys, are never removed by themselves (removed when asked, put back from Memory), and one removed in Memory is never offered again", () => {
   const events: AppEvent[] = [];
   const config = new AppConfig(join(dir, "config"), createRegistry(), { get: async () => undefined, set: async () => {} }, (e) => events.push(e));
   const offers = (now: number) => config.memory(now).shortcuts.offers.map((o) => [o.item, keysLabel(o.keys)]);
@@ -58,12 +58,12 @@ test("learned shortcuts: offered after 5 uses over 2 days, keys from the name wh
   config.shortcutReset("edit.split");
   expect(learned()).toHaveLength(1);
 
-  // Unused for 7 days Beacon was used (days it wasn't open don't count): gone, and said with Undo.
-  for (const n of [5, 6, 9, 10, 12, 13]) config.memory(day(n));
+  // Unused for weeks of editing: never removed by itself (Beacon asks); removed when asked, it can be put back from Memory.
+  for (const n of [5, 6, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19]) config.memory(day(n));
   expect(learned()).toHaveLength(1);
-  const swept = config.memory(day(20));
+  const asked = config.memoryChange({ leader: { remove: [`learned:${SHADOW}`] } }, day(20));
   expect(learned()).toEqual([]);
-  expect(swept.shortcuts.removed).toMatchObject([{ item: SHADOW, name: "Drop Shadow", at: day(20) }]);
+  expect(asked.shortcuts.removed).toMatchObject([{ item: SHADOW, name: "Drop Shadow", at: day(20) }]);
   config.memoryChange({ shortcut: { restore: SHADOW } }, day(20, 1));
   expect(learned()).toHaveLength(1);
 
@@ -112,7 +112,7 @@ test("learned shortcuts from before one key was offered become their first key w
   expect([k["learned:visual:clip-speed"], k["learned:annotation:text"]]).toEqual([": I C", ": I T"]);
 });
 
-test("a learned pair swept for going unused, whose partner was cut to their shared first key meanwhile, comes back on Undo with other keys", () => {
+test("a learned pair removed when asked, whose partner was cut to their shared first key meanwhile, comes back from Memory with other keys", () => {
   const config = new AppConfig(join(dir, "restore"), createRegistry(), { get: async () => undefined, set: async () => {} }, () => {});
   const seq = (...k: string[]) => ({ key: ":", modifiers: [], then: k.map((key) => ({ key, modifiers: [] })) });
   const days = Array.from({ length: 8 }, (_, n) => dayOf(day(n)));
@@ -131,12 +131,44 @@ test("a learned pair swept for going unused, whose partner was cut to their shar
     }),
   );
   const keys = () => Object.fromEntries(config.shortcuts().filter((s) => s.learned).map((s) => [s.id, s.keys.map(keysLabel)[0]]));
-  const swept = config.memory(day(8));
-  expect(swept.shortcuts.removed.map((r) => r.item)).toEqual(["effect:drop-shadow"]);
+  const removed = config.memoryChange({ leader: { remove: ["learned:effect:drop-shadow"] } }, day(8));
+  expect(removed.shortcuts.removed.map((r) => r.item)).toEqual(["effect:drop-shadow"]);
+  config.memory(day(8, 1));
   expect(keys()).toEqual({ "learned:visual:clip-speed": ": O" });
-  config.memoryChange({ shortcut: { restore: "effect:drop-shadow" } }, day(8, 1));
+  config.memoryChange({ shortcut: { restore: "effect:drop-shadow" } }, day(8, 2));
   const back = keys()["learned:effect:drop-shadow"]!;
   expect(back).toBeDefined();
   expect(back.startsWith(": O")).toBe(false);
   expect(keys()["learned:visual:clip-speed"]).toBe(": O");
+});
+
+// Asked, never removed by itself; Beacon's own and the user's too (the user, 2026-12-12).
+test("a leader shortcut of Beacon's or the user's unused for 14 days of editing is asked about from when uses were first counted, as the group its first key opens (Color Label's colours as one); Remove takes its leader keys and leaves its action; Keep never asks again", () => {
+  const config = new AppConfig(join(dir, "ask"), createRegistry(), { get: async () => undefined, set: async () => {} }, () => {});
+  const onLeader = () => config.shortcuts().filter((s) => s.keys.some((k) => k.key === ":" && k.then?.length));
+  const colours = onLeader().filter((s) => s.name.startsWith("Color Label")).map((s) => s.id);
+  expect(colours.length).toBeGreaterThan(1);
+  // Counting starts on the first day: nothing is asked about before it has had its 14 days.
+  config.memory(day(0));
+  for (const s of onLeader()) if (!colours.includes(s.id)) config.memoryChange({ leader: { used: s.id } }, day(1));
+  for (let n = 2; n <= 13; n++) config.memory(day(n));
+  expect(config.memory(day(13, 1)).shortcuts.ask).toBeUndefined();
+  // Days 1–14 without a colour: asked, as one.
+  const ask = config.memory(day(14)).shortcuts.ask!;
+  expect(ask).toMatchObject({ name: "Color Label", keys: { key: ":", then: [{ key: "c" }] } });
+  expect(ask.ids.toSorted()).toEqual(colours.toSorted());
+  // Removed: off the leader, the actions still there (the palette, Settings › Shortcuts).
+  config.memoryChange({ leader: { remove: ask.ids } }, day(14, 1));
+  const after = config.shortcuts().filter((s) => colours.includes(s.id));
+  expect(after).toHaveLength(colours.length);
+  expect(after.every((s) => !s.keys.some((k) => k.key === ":" && k.then?.length))).toBe(true);
+  // Next day, the rest have gone 14 days unused too: one at a time, never the colours again; Keep, and it's not asked again.
+  const next = config.memory(day(15)).shortcuts.ask!;
+  expect(next.ids.some((id) => colours.includes(id))).toBe(false);
+  config.memoryChange({ leader: { keep: next.ids } }, day(15, 1));
+  const third = config.memory(day(15, 2)).shortcuts.ask!;
+  expect(third.ids).not.toEqual(next.ids);
+  // Used again: not asked about.
+  for (const id of third.ids) config.memoryChange({ leader: { used: id } }, day(15, 3));
+  expect(config.memory(day(15, 4)).shortcuts.ask?.ids).not.toEqual(third.ids);
 });

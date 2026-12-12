@@ -6025,6 +6025,39 @@ test.skipIf(skip)("learned shortcuts: an effect used 5 times over 2 days is offe
   }
 }, 30_000);
 
+test.skipIf(skip)("a leader shortcut's keys count its use; one of Beacon's unused for two weeks of editing is asked about in a toast, and Remove takes it off the leader, its action staying", async () => {
+  const saved = ui.core.readConfig("learned.json");
+  const onLeader = (keys: { key: string; then?: unknown[] }[]) => keys.some((k) => k.key === ":" && k.then?.length);
+  const prev = (await ui.core.shortcuts()).find((s) => s.keys.some((k) => keysLabel(k) === ": ["))!;
+  let removed: string[] = [];
+  try {
+    // : [ used: counted by its action, today.
+    await page.key(":", "Semicolon", ["shift"]);
+    await page.until("!!document.querySelector('[data-leader]')");
+    await page.key("[", "BracketLeft");
+    await arrived(() => !!((ui.core.readConfig("learned.json") as { used?: Record<string, string> }).used ?? {})[prev.id]);
+    expect(Object.keys((ui.core.readConfig("learned.json") as { used: Record<string, string> }).used)).toContain(prev.id);
+    // Twenty days of editing since uses were first counted, and nothing else used: asked about, one at a time.
+    const day = (n: number) => { const d = new Date(Date.now() - n * 24 * 3600 * 1000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+    const file = ui.core.readConfig("learned.json") as Record<string, unknown>;
+    ui.core.writeConfig("learned.json", { ...file, since: day(20), days: Array.from({ length: 20 }, (_, n) => day(20 - n)) });
+    await ui.core.memoryChange({ leader: { used: prev.id } });
+    await page.until("!!document.querySelector('[data-leader-ask]')");
+    expect(await page.evaluate<string>("document.querySelector('[data-leader-ask]').textContent")).toMatch(/^You haven't used : .+ in two weeks of editing\. Remove it from the : menu\?It stays in the Command Palette/);
+    removed = (await page.evaluate<string>("document.querySelector('[data-leader-ask]').dataset.leaderAsk")).split(" ");
+    expect(removed).not.toContain(prev.id);
+    await page.evaluate("document.querySelector('[data-leader-remove]').click()");
+    for (let i = 0; i < 100 && (await ui.core.shortcuts()).some((s) => removed.includes(s.id) && onLeader(s.keys)); i++) await Bun.sleep(20);
+    const after = (await ui.core.shortcuts()).filter((s) => removed.includes(s.id));
+    expect(after).toHaveLength(removed.length);
+    expect(after.some((s) => onLeader(s.keys))).toBe(false);
+  } finally {
+    await page.key("Escape", "Escape");
+    for (const id of removed) await ui.core.shortcutReset(id).catch(() => {});
+    ui.core.writeConfig("learned.json", saved ?? {});
+  }
+});
+
 test.skipIf(skip)("an effect folded on a clip stays folded after selecting something else and coming back", async () => {
   const steps = (await ui.core.history(ui.handle)).undo.length;
   try {
