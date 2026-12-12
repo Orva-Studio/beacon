@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { roundSeconds } from "@beacon/model";
-import { decodeAudio, jobSignal, runTool, tool } from "./tool";
+import { decodeAudio, jobSignal, ON_MAC, runTool, tool } from "./tool";
 
 export interface Word {
   text: string;
@@ -308,7 +308,7 @@ async function whisperSpans(dir: string, name: string, pcm: Int16Array, spans: [
   let done = 0;
   if (files.length) {
     const dtw = opts.dtw ?? process.env.BEACON_WHISPER_DTW ?? "large.v3.turbo";
-    await runTool([...(opts.quiet ? ["/usr/sbin/taskpolicy", "-b"] : []), tool("whisper-cli"), "-m", model, "-l", language, "-mc", "0", "-nfa", "--dtw", dtw, "-ojf", "-np", ...files.flatMap((f) => ["-f", f])], { onStderr: (chunk) => {
+    await runTool([...(opts.quiet && ON_MAC ? ["/usr/sbin/taskpolicy", "-b"] : []), tool("whisper-cli"), "-m", model, "-l", language, "-mc", "0", "-nfa", "--dtw", dtw, "-ojf", "-np", ...files.flatMap((f) => ["-f", f])], { onStderr: (chunk) => {
       done += chunk.match(/saving output/g)?.length ?? 0;
       progress?.(done / files.length);
     } });

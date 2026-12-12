@@ -11,7 +11,11 @@ use std::ptr;
 use beacon_media::Trec;
 
 mod audio;
+#[cfg(target_os = "macos")]
 mod drag;
+#[cfg(not(target_os = "macos"))]
+mod elsewhere;
+#[cfg(target_os = "macos")]
 mod focus;
 mod preview;
 mod render;

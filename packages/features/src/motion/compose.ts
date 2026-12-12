@@ -186,10 +186,71 @@ async function claude<T>(apiKey: string, schema: object, system: string, text: s
   }
 }
 
-/** Who writes motion graphics, by the user's choice: OpenAI or Claude, with the user's key. */
+/** Gemini 4 Neon through OpenRouter (Beacon Cloud's model, picked by bake-off). */
+export const GEMINI_MODEL = "google/gemini-4-neon";
+const openrouter = () => process.env.BEACON_OPENROUTER_URL ?? "https://openrouter.ai/api/v1";
+
+/**
+ * Gemini through OpenRouter's chat API, answering JSON to `schema`; with `web`, it may call its tools first. OpenRouter
+ * reports each call's cost, so the meter adds that rather than a price table.
+ */
+async function gemini<T>(apiKey: string, name: string, schema: object, system: string, text: string, images: string[], effort: string, meter?: Meter, web?: Web): Promise<T> {
+  const user = images.length ? [{ type: "text", text }, ...images.map((p) => ({ type: "image_url", image_url: { url: `data:${imageData(p).mime};base64,${imageData(p).data}` } }))] : text;
+  const messages: object[] = [
+    { role: "system", content: system },
+    { role: "user", content: user },
+  ];
+  for (let round = 0; ; round++) {
+    const res = await fetch(`${openrouter()}/chat/completions`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: GEMINI_MODEL,
+        // BEACON_GEMINI_TIER=flex (Beacon Cloud): Google's half-price tier, which may queue; unattended jobs don't mind.
+        ...(process.env.BEACON_GEMINI_TIER === "flex" ? { provider: { order: ["google-ai-studio/flex", "google-ai-studio"] } } : {}),
+        messages,
+        reasoning: { effort },
+        response_format: { type: "json_schema", json_schema: { name, strict: true, schema } },
+        usage: { include: true },
+        ...(web ? { tools: TOOLS.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } })), tool_choice: web.more(round) ? "auto" : "none" } : {}),
+      }),
+      ...(jobSignal() ? { signal: jobSignal()! } : {}),
+    });
+    if (res.status === 401) throw new Error("OpenRouter refused the API key: check it in Settings › AI");
+    if (!res.ok) {
+      const body = (await res.text().catch(() => "")).slice(0, 300);
+      throw new Error(`Gemini couldn't write the motion graphic (${res.status}${body ? `: ${body}` : ""})`);
+    }
+    const reply = (await res.json()) as {
+      choices?: { message?: { content?: string | null; tool_calls?: { id: string; function: { name: string; arguments?: string } }[] } }[];
+      usage?: { cost?: number };
+    };
+    if (meter && reply.usage?.cost) meter.cost += reply.usage.cost;
+    const message = reply.choices?.[0]?.message;
+    const calls = message?.tool_calls ?? [];
+    if (web && calls.length) {
+      messages.push({ role: "assistant", content: message?.content ?? null, tool_calls: calls.map((c) => ({ id: c.id, type: "function", function: c.function })) });
+      for (const c of calls) messages.push({ role: "tool", tool_call_id: c.id, content: await web.run(c.function.name, parseArgs(c.function.arguments)) });
+      continue;
+    }
+    const answer = message?.content ?? "";
+    try {
+      // Some answers come wrapped in a code fence: the JSON is from the first brace to the last.
+      return JSON.parse(answer.slice(answer.indexOf("{"), answer.lastIndexOf("}") + 1)) as T;
+    } catch {
+      throw new Error("Gemini's answer wasn't JSON");
+    }
+  }
+}
+
+/** Who writes motion graphics, by the user's choice: OpenAI, Claude or Gemini, with the user's key. */
 export function author(planner: string, apiKey: string, meter?: Meter): Ask {
   return (name, schema, system, text, images = [], effort = "medium", web) =>
-    planner === "claude" ? claude(apiKey, schema, system, text, images, effort, meter, web) : openai(apiKey, name, schema, system, text, images, effort, meter, web);
+    planner === "claude"
+      ? claude(apiKey, schema, system, text, images, effort, meter, web)
+      : planner === "gemini"
+        ? gemini(apiKey, name, schema, system, text, images, effort, meter, web)
+        : openai(apiKey, name, schema, system, text, images, effort, meter, web);
 }
 
 const IDEA_SCHEMA = { type: "object", additionalProperties: false, required: ["prompt", "why"], properties: { prompt: { type: "string" }, why: { type: "string" } } };
@@ -308,10 +369,10 @@ export async function authorBrief(r: ComposeRequest, ask: Ask): Promise<{ system
  * A made graphic changed as `note` asks, the rest kept: OpenAI or Claude is given its composition (images it holds
  * swapped for asset ids, so they aren't sent) with the same standing instructions, and answers the whole of it again.
  */
-export async function revise(r: ComposeRequest, html: string, note: string, planner: string, key: () => Promise<string>, meter?: Meter, web?: { key?: string; progress?: (stage: string) => void }): Promise<string> {
+export async function revise(r: ComposeRequest, html: string, note: string, planner: string, key: () => Promise<string>, meter?: Meter, web?: { progress?: (stage: string) => void }): Promise<string> {
   if (planner === "apple") throw new Error("Revise needs OpenAI or Claude: choose one in Settings › AI (Apple's model only fills templates)");
   const ask = author(planner, await key(), meter);
-  const tools = new Web(web?.key, web?.progress);
+  const tools = new Web(web?.progress);
   const system = [
     standing(r, false),
     "You are revising a graphic already made: make the change asked, and keep everything else exactly as it is (its design, layout, timing, colours and code) unless the change needs it to move. Answer the whole revised composition.",
@@ -328,7 +389,7 @@ export async function revise(r: ComposeRequest, html: string, note: string, plan
  * design and the prompt overriding it, timed to the words; Apple's smaller model picks the one kind it is and its words, which a template lays out
  * over the whole clip and box.
  */
-export async function compose(r: ComposeRequest, planner: string, key: () => Promise<string>, meter?: Meter, web?: { key?: string; progress?: (stage: string) => void }): Promise<string> {
+export async function compose(r: ComposeRequest, planner: string, key: () => Promise<string>, meter?: Meter, web?: { progress?: (stage: string) => void }): Promise<string> {
   if (planner === "apple") {
     const piece = await onDevice<Omit<Piece, "start" | "end" | "area">>(
       "piece",
@@ -343,7 +404,7 @@ export async function compose(r: ComposeRequest, planner: string, key: () => Pro
   }
   const ask = author(planner, await key(), meter);
   const { system, user } = await authorBrief(r, ask);
-  const tools = new Web(web?.key, web?.progress);
+  const tools = new Web(web?.progress);
   const out = await ask<{ html: string }>("motion_graphic", HTML_SCHEMA, system, user, r.reference ? [r.reference] : [], "medium", tools);
   const html = tools.resolve(String(out.html ?? "").trim());
   if (!html) throw new Error(`${planner === "claude" ? "Claude" : "OpenAI"} wrote no motion graphic: try again, or reword the prompt`);

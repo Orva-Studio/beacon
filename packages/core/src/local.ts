@@ -82,7 +82,7 @@ import { AppConfig } from "./config";
 import { Exporter } from "./exporter";
 import { Importer } from "./importer";
 import { Jobs } from "./jobs";
-import { keychain, type Secrets } from "./keychain";
+import { envSecrets, keychain, type Secrets } from "./keychain";
 import { copyFollowingLinks, isInside, realPath } from "./media-copy";
 import { lock, projectName, readEditor, readProject, unlock, writeEditor, writeProject, type OwnerInfo } from "./persist";
 import { pngImage, probeAsset, shortId, type CoreParts, type OpenProject, type Preview } from "./project";
@@ -105,6 +105,8 @@ export interface LocalCoreOptions {
   control?: string;
   /** Shows a file in Finder; the app passes its own. */
   reveal?: (path: string) => void;
+  /** Opens a web page in the user's browser; the app passes its own. */
+  openUrl?: (url: string) => void;
   /** Where app-wide preferences are kept (`preferences.json`): Beacon's Application Support folder. */
   configDir?: string;
   /** Where secrets (API keys) are kept: the login Keychain. */
@@ -140,6 +142,7 @@ export class LocalCore implements BeaconCore {
   readonly cacheDir: string;
   readonly #owner: OwnerInfo;
   readonly #reveal: (path: string) => void;
+  readonly #openUrl: (url: string) => void;
   readonly #projects = new Map<ProjectHandle, OpenProject>();
   readonly #opening = new Map<string, Promise<ProjectHandle>>();
   /** Every background job: exports, analyses, downloads. */
@@ -165,12 +168,13 @@ export class LocalCore implements BeaconCore {
     this.#confirmAgentRecording = opts.confirmAgentRecording;
     this.cacheDir = opts.cacheDir ?? process.env.BEACON_CACHE_DIR ?? DEFAULT_CACHE_DIR;
     // BEACON_CONFIG_DIR: tests keep the user's preferences, settings and keys out of their runs (bunfig's preload).
-    this.#config = new AppConfig(opts.configDir ?? process.env.BEACON_CONFIG_DIR ?? DEFAULT_CONFIG_DIR, this.registry, opts.secrets ?? keychain, (e) => {
+    this.#config = new AppConfig(opts.configDir ?? process.env.BEACON_CONFIG_DIR ?? DEFAULT_CONFIG_DIR, this.registry, opts.secrets ?? (process.platform === "darwin" ? keychain : envSecrets), (e) => {
       for (const l of this.#appListeners) l(e);
     });
     this.#pref = this.#config.pref;
     this.#owner = { ...(opts.name ? { name: opts.name } : {}), ...(opts.socket ? { socket: opts.socket } : {}), ...(opts.control ? { control: opts.control } : {}) };
     this.#reveal = opts.reveal ?? ((path) => void Bun.spawn(["/usr/bin/open", "-R", path]));
+    this.#openUrl = opts.openUrl ?? ((url) => void Bun.spawn(["/usr/bin/open", url]));
     this.#parts = {
       registry: this.registry,
       cacheDir: this.cacheDir,
@@ -376,6 +380,12 @@ export class LocalCore implements BeaconCore {
       assets: { ...doc.assets, ...Object.fromEntries([...inside, ...outside].map((a) => [a.id, a])) },
     });
     return to;
+  }
+
+  /** Opens a web page in the user's browser: https only, so nothing on this Mac is opened this way. */
+  async openUrl(url: string): Promise<void> {
+    if (!/^https:\/\/[^\s]+$/.test(url)) throw new Error("only https pages can be opened");
+    this.#openUrl(url);
   }
 
   async reveal(h: ProjectHandle, path?: string): Promise<void> {
@@ -921,7 +931,7 @@ export class LocalCore implements BeaconCore {
   }
 
   #queryContext(p: OpenProject) {
-    return { project: p.store.doc, registry: this.registry, data: p.data.get, pref: p.data.pref, memory: p.memory, session: p.session.state, secret: (id: string) => this.#config.secrets.get(id) };
+    return { project: p.store.doc, registry: this.registry, data: p.data.get, pref: p.data.pref, memory: p.memory, session: p.session.state, secret: (id: string) => this.#config.secrets.get(id), saveSecret: async (id: string, value: string | null) => void (await this.#config.setSecret(id, value)) };
   }
 
   async frame(h: ProjectHandle, time: number, opts: FrameOptions = {}): Promise<Image> {

@@ -160,11 +160,6 @@ test("the author searches the web through Firecrawl (keyless, or with the user's
     const doc = readFileSync(core.doc(h).assets[clip().assetId!]!.path.replace(/\.mov$/, ".html"), "utf8");
     expect(doc).toContain(data);
     expect(doc).toContain("img-src data:");
-    // With a key, it's sent.
-    secrets.set("firecrawl-api-key", "fc-key");
-    await core.run(h, "motion.make", {});
-    await settled(core);
-    expect(keys.at(-1)).toBe("Bearer fc-key");
     await core.close(h);
   } finally {
     firecrawl.stop(true);

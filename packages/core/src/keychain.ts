@@ -37,3 +37,19 @@ export const keychain: Secrets = {
     if (r.code !== 0 || /error/i.test(r.err)) throw new Error(`couldn't save the ${id} in the Keychain: ${r.err.trim()}`);
   },
 };
+
+/** A key's environment variable away from a Mac: `epidemic-sound-api-key` is `BEACON_SECRET_EPIDEMIC_SOUND_API_KEY`. */
+export const secretEnv = (id: string) => `BEACON_SECRET_${id.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`;
+
+/**
+ * Keys away from a Mac (a Beacon Cloud job), which has no Keychain: given to the process by whoever starts it, for
+ * that run alone, and never written anywhere.
+ */
+export const envSecrets: Secrets = {
+  async get(id) {
+    return process.env[secretEnv(id)] || undefined;
+  },
+  async set(id) {
+    throw new Error(`keys can't be saved here (no Keychain): set ${secretEnv(id)} for the process instead`);
+  },
+};

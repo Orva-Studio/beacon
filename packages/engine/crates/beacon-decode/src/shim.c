@@ -4,8 +4,10 @@
 // VTDecompressionSession, so a seek's frames are decoded in parallel on the
 // media engine instead of one at a time. Either way the frames are converted
 // to RGBA at the size asked for with swscale, so they are identical.
+#ifdef __APPLE__
 #include <CoreVideo/CoreVideo.h>
 #include <VideoToolbox/VideoToolbox.h>
+#endif
 #include <pthread.h>
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
@@ -28,6 +30,7 @@ typedef struct {
   int sws_key[6];
   int draining;
   double time_base;
+#ifdef __APPLE__
   // The native VideoToolbox path (OTD_NATIVE).
   VTDecompressionSessionRef vt;
   CMVideoFormatDescriptionRef vt_format;
@@ -48,6 +51,10 @@ typedef struct {
   // pictures that reference frames before the seek, which VideoToolbox fails on where FFmpeg drops them.
   int need_key;
   int64_t key_pts;
+#else
+  // Never set away from macOS: frames always come from libavcodec.
+  void *vt;
+#endif
 } otd;
 
 // How otd_open decodes (lib.rs's `Mode`).
@@ -71,6 +78,7 @@ static enum AVPixelFormat pick_hw(AVCodecContext *ctx, const enum AVPixelFormat 
   return fmts[0];
 }
 
+#ifdef __APPLE__
 static void vt_clear(otd *d) {
   if (d->vt) VTDecompressionSessionWaitForAsynchronousFrames(d->vt);
   pthread_mutex_lock(&d->lock);
@@ -83,9 +91,11 @@ static void vt_clear(otd *d) {
   d->key_pts = INT64_MIN;
   pthread_mutex_unlock(&d->lock);
 }
+#endif
 
 void otd_close(otd *d) {
   if (!d) return;
+#ifdef __APPLE__
   if (d->vt) {
     vt_clear(d);
     VTDecompressionSessionInvalidate(d->vt);
@@ -94,6 +104,7 @@ void otd_close(otd *d) {
     pthread_mutex_destroy(&d->lock);
     pthread_cond_destroy(&d->arrived);
   }
+#endif
 
   sws_freeContext(d->sws);
   av_frame_free(&d->sw);
@@ -105,6 +116,7 @@ void otd_close(otd *d) {
   av_free(d);
 }
 
+#ifdef __APPLE__
 static void vt_output(void *ref, void *frame_ref, OSStatus status, VTDecodeInfoFlags flags, CVImageBufferRef image, CMTime pts, CMTime duration) {
   otd *d = ref;
   pthread_mutex_lock(&d->lock);
@@ -272,6 +284,7 @@ static int vt_view(CVPixelBufferRef buf, AVFrame *f) {
   }
   return 1;
 }
+#endif
 
 // `nth`: the nth video stream of the file. `hw`: an otd_mode; OTD_HARDWARE decodes H.264/HEVC/ProRes with VideoToolbox as FFmpeg does, OTD_NATIVE natively (H.264/HEVC; others as OTD_HARDWARE).
 otd *otd_open(const char *path, int nth, int hw, int threads, char *err, int errlen) {
@@ -312,11 +325,13 @@ otd *otd_open(const char *path, int nth, int hw, int threads, char *err, int err
     if ((int)i != d->stream) d->fmt->streams[i]->discard = AVDISCARD_ALL;
   AVStream *st = d->fmt->streams[d->stream];
   d->time_base = av_q2d(st->time_base);
+#ifdef __APPLE__
   if (hw == OTD_NATIVE && vt_open(d, st->codecpar)) {
     d->pkt = av_packet_alloc();
     d->frame = av_frame_alloc();
     return d;
   }
+#endif
   const AVCodec *codec = avcodec_find_decoder(st->codecpar->codec_id);
   if (!codec) {
     say(err, errlen, "no decoder", 0);
@@ -346,10 +361,12 @@ otd *otd_open(const char *path, int nth, int hw, int threads, char *err, int err
 int otd_seek(otd *d, double seconds) {
   int64_t ts = (int64_t)(seconds / d->time_base);
   int r = av_seek_frame(d->fmt, d->stream, ts, AVSEEK_FLAG_BACKWARD);
+#ifdef __APPLE__
   if (d->vt) {
     vt_clear(d);
     return r < 0 ? r : 0;
   }
+#endif
   avcodec_flush_buffers(d->ctx);
   d->draining = 0;
   return r < 0 ? r : 0;
@@ -357,7 +374,9 @@ int otd_seek(otd *d, double seconds) {
 
 // Decodes the next frame; its time in `*pts`. 0: a frame, 1: the end, < 0: an error.
 int otd_next(otd *d, double *pts) {
+#ifdef __APPLE__
   if (d->vt) return vt_next(d, pts);
+#endif
   for (;;) {
     int r = avcodec_receive_frame(d->ctx, d->frame);
     if (r == 0) {
@@ -403,6 +422,7 @@ int otd_rgba_of(otd *d, AVFrame *f, uint8_t *out, int width, int height, int str
   int full = f->color_range == AVCOL_RANGE_JPEG;
   // A native frame is converted as FFmpeg's VideoToolbox path converts its own (the same decoder made the
   // pixels), so the preview stays identical to export; its matrix is the stream's, as FFmpeg reads it.
+#ifdef __APPLE__
   CVPixelBufferRef native = f->format == AV_PIX_FMT_VIDEOTOOLBOX && !f->hw_frames_ctx ? (CVPixelBufferRef)f->data[3] : NULL;
   AVFrame view = {0};
   if (native) {
@@ -419,6 +439,9 @@ int otd_rgba_of(otd *d, AVFrame *f, uint8_t *out, int width, int height, int str
   int r = otd_convert(d, f, space, full, out, width, height, stride);
   if (native) CVPixelBufferUnlockBaseAddress(native, kCVPixelBufferLock_ReadOnly);
   return r;
+#else
+  return otd_convert(d, f, space, full, out, width, height, stride);
+#endif
 }
 
 static int otd_convert(otd *d, AVFrame *f, enum AVColorSpace space, int full, uint8_t *out, int width, int height, int stride) {
@@ -475,6 +498,7 @@ AVFrame *otd_keep(otd *d, size_t *bytes) {
 
 // `f`'s (or, NULL, the last frame's) pixel buffer, retained, when VideoToolbox decoded it natively as 8-bit
 // NV12; NULL otherwise (those frames go through otd_rgba_of).
+#ifdef __APPLE__
 CVPixelBufferRef otd_surface(otd *d, AVFrame *f) {
   if (!f) f = d->frame;
   if (f->format != AV_PIX_FMT_VIDEOTOOLBOX || f->hw_frames_ctx || !f->data[3]) return NULL;
@@ -484,6 +508,11 @@ CVPixelBufferRef otd_surface(otd *d, AVFrame *f) {
   if (!CVPixelBufferGetIOSurface(buf)) return NULL;
   return CVPixelBufferRetain(buf);
 }
+#else
+void *otd_surface(otd *d, AVFrame *f) {
+  return NULL;
+}
+#endif
 
 // The matrix a frame's YCbCr is converted with, as swscale reads the stream (otd_rgba_of): AVColorSpace.
 int otd_color_space(otd *d) {

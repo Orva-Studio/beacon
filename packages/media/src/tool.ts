@@ -52,17 +52,21 @@ export const ON_MAC = process.platform === "darwin";
 export const needsMac = (what: string) => new Error(`${what} needs Beacon's engine, which runs only in the Beacon app on a Mac: open the project there to do this`);
 
 /**
- * The path of one of Beacon's own tools, for `runTool` and `spawn`. Away from a Mac, ffmpeg and ffprobe are the
- * machine's own (PATH) unless `BEACON_TOOLS_DIR` says where: Beacon's builds of them are for the Mac.
+ * The path of one of Beacon's own tools, for `runTool` and `spawn`. Away from a Mac, ffmpeg, ffprobe and
+ * whisper-cli are the machine's own (PATH) unless `BEACON_TOOLS_DIR` says where: Beacon's builds of them are for the Mac.
  */
 export function tool(name: ToolName): string {
   if (!ON_MAC) {
-    if (name !== "ffmpeg" && name !== "ffprobe") throw needsMac(name === "whisper-cli" || name === "beacon-speech" ? "Transcribing" : name);
+    if (name !== "ffmpeg" && name !== "ffprobe" && name !== "whisper-cli") throw needsMac(name === "beacon-speech" ? "Apple's transcriber" : name);
     // Never Beacon's own builds here (beside a checkout or binary): they are the Mac's.
     const dir = process.env.BEACON_TOOLS_DIR;
     const found = dir ? (existsSync(join(dir, name)) ? join(dir, name) : undefined) : Bun.which(name);
     if (found) return found;
-    throw new Error(`${name} isn't installed: install FFmpeg (apt-get install ffmpeg), or set BEACON_TOOLS_DIR to the folder with ffmpeg and ffprobe`);
+    throw new Error(
+      name === "whisper-cli"
+        ? "whisper-cli isn't installed: build whisper.cpp's whisper-cli, or set BEACON_TOOLS_DIR to the folder with it"
+        : `${name} isn't installed: install FFmpeg (apt-get install ffmpeg), or set BEACON_TOOLS_DIR to the folder with ffmpeg and ffprobe`,
+    );
   }
   const path = join(toolsDir(), name);
   if (existsSync(path)) return path;

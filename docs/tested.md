@@ -6,6 +6,14 @@ window. A change to something after its check moves it back to *Not checked yet*
 feature lands and when it is checked.
 
 ## Overlay transitions (`feat/transition-overlays`, Phase 16d)
+## Beacon Cloud, beta slice 1 (`feat/beacon-cloud`; service in `Orva-Studio/beacon-cloud`)
+
+### Checked by hand
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **The result email** ("Your edit is ready", a download link for 14 days) arrives, sent through Resend to the token's address | 2026-12-08 | beacon-cloud 0314c31 | the user, in their inbox |
+| **The music in the 90 s live result** sounds right under the voice (the lip-sync was off in that test only: the clip was muxed by hand without the take's 0.312 s camera offset, which a `.brec` sent by `cloud_submit` carries) | 2026-12-08 | this branch | the user, by ear |
 
 ### Checked headless only
 
@@ -22,6 +30,28 @@ feature lands and when it is checked.
 - In the app: Stylised › Warm Leak (or any of Beacon's five) on a cut: the first use downloads it, then it plays in the preview and exports
 - In the app: Stylised › Your overlays › Add Overlay… with one of your own videos: its tile, placing it, playing and exporting
 - Over MCP: an agent adds an overlay (`transition_addOverlay`) and designs a transition on it (`overlay: {library}` in `transition_define`)
+| **cloud_submit** sends the timeline's media (a `.brec` folder's files named inside it) to Beacon Cloud in parts, skipping parts already there, then starts the job; **cloud_jobs** lists jobs; with no token it says to add one in Settings › AI | 2026-12-08 | this branch | core test (`cloud.test.ts`, a stand-in service: bytes rejoined equal the fixture's, a second send uploads nothing) |
+| **The deployed service edits a recording**: `take.brec` uploaded (14.5 s), the job on a Modal L4 (transcribe, silences, Film Look, 1080p export) done 36 s after sending; the download link serves the MP4 and refuses a tampered signature (403); its frame matches the Mac's render of the same import, Film Look's grade apart | 2026-12-08 | this branch | live run through `LocalCore` with the user's token; frames compared by eye |
+| **Your keys in Beacon Cloud**: with Use My Keys in Beacon Cloud on (the default), the Epidemic Sound key goes with a job's start; off, none leaves the Mac; music with no key refused on the Mac before uploading. Live: a 90 s cut of a take with `music` came back 41.6 s with "Restorative Imagination" under the voice, the job record naming the key, never its value | 2026-12-08 | this branch | core test (`cloud.test.ts`); live run with the user's keys |
+
+| **The cloud rough cut**: with the user's OpenRouter key and the script as instructions, Gemini 4 Neon (Flex) cut the 90 s live clip to 11.5 s (128.97-130.5 s and 140-150 s of the take; the user's own cut kept 129.0-130.2 s and 140-150 s), $0.05; the email links the video and a project zip (`project.json`) that opens in Beacon with the cut, media placed in its `media/` folder. Without the key, Remove Retakes (OpenAI judge) | 2026-12-08 | this branch | live run on the deployed service; the project opened with `LocalCore` |
+| **A standalone project sent whole, edited in place, brought back as `_cloud`**: `cloud_submit` on a standalone project sends its folder (not its lock), each file by SHA-256 so a second send uploaded nothing (3.4 s against 12.6 s); the cloud opened it, transcribed (opening starts no transcript: the recipe asks), Gemini cut it as before; `cloud_download` saved `<name>_cloud.beproj` (project.json only, media paths into the original), which opened with the cut. Daily cleanup deletes job files and unused uploads after 14 days (ran: nothing old yet) | 2026-12-08 | this branch | core test (`cloud.test.ts`: whole-project names and hashes, no lock, music refused, `_cloud` then `_cloud 2`, the copy opens on the original's media); live run on the deployed service |
+| **Motion graphics off a Mac**: drawn by headless Chromium over its DevTools (html-chromium.ts, BEACON_HTML=chromium to try on a Mac) to beacon-html's contract (`__seek`, else every animation paused there; transparent; the page held to its folder), ProRes 4444 by prores_ks off a Mac. Three of the user's motion graphics, Mac WebKit against the cloud's Chromium with open stand-in fonts: SSIM 0.997 (tier list), 0.988 (spinner), 0.95 (3D intro: perspective and fonts). Live: a fix-round comment made a title card in the cloud (v8) | 2026-12-09 | this branch | core test (`html-chromium.test.ts`: WebKit and Chromium side by side); `beacon-cloud/scripts/mg_check.py`; live fix round |
+| **Settings › AI: Beacon Cloud and Your Keys tabs**: browsed to, AI opens on Beacon Cloud (coming soon, Learn more opens beaconedit.com/cloud/ in the browser through `openUrl`, https only); opened to add a key (Open Settings…, Add Key in AI…, an agent) it opens on Your Keys. **Gemini as a motion graphics maker** (Made by › Gemini, through OpenRouter on the user's key); bake-off against OpenAI on four kinds made with Beacon's Make | 2026-12-09 | this branch | UI flow (`Settings › AI opens on Beacon Cloud`); the bake-off by hand (scratchpad sheet), the looks for the user to judge |
+| **Beacon Cloud's timeline**: Beacon's own timeline, read-only, under a version's video in Cloud's review page (`packages/ui/review`, built by `scripts/build-review.ts`): its layers and Cloud's open comments; Comment on Clip, a drag on the Comments lane, a section's menu comment; the playhead and the video follow each other; any other edit refused | 2026-12-09 | this branch | headless (`review.test.ts`); in the browser on a real Cloud edit (Comment on Clip reached Cloud, ruler and video kept in step) |
+| **Sign in to Beacon Cloud from Settings › AI**: Sign In opens Beacon Cloud's sign-in (Google, then Sign In, scope `app`) in the browser, which answers on a port of this Mac (PKCE); the tokens are kept in the Keychain and refreshed, a refused refresh signs out; signed in, the tab shows who, the plan and credits left, and each edit's latest version, opened on app.beaconedit.com (Open Account too); Sign Out. Needs the Worker's `/desktop/*` (beacon-cloud `feat/desktop-sign-in`) deployed. **Firecrawl key removed** (web lookups keyless) | 2026-12-12 | this branch | core test (`cloud.test.ts`, a stand-in sign-in and API), UI flow (`Settings › AI opens on Beacon Cloud`); not yet against the deployed service |
+| **Text on Linux** (`beacon-render/src/linux/text.rs`): cosmic-text lays text out and tiny-skia draws its glyphs' outlines, filled and outlined, as Core Text does on a Mac; fonts by name, else fontconfig's stand-in; `beacon-ffi` builds off a Mac (window parts stubbed), so Beacon Cloud draws captions | 2026-12-10 | this branch | tests on a Mac (`linux_text`, 7, beside Core Text by eye); a Beacon Cloud fix round made word-pop captions on a real video, frames looked at |
+### Not checked yet
+
+- `cloud_submit` from Claude in the real app, with the token added in Settings › AI.
+- The cloud rough cut on a whole video, watched; `cloud_download` on one of the user's own standalone projects, opened in the app.
+- The cleanup actually deleting a job's files after 14 days (first due 2026-12-22).
+- A motion graphic made in the cloud, watched by the user; how the stand-in fonts read against the Mac's.
+- Captions made in the cloud, watched by the user in every caption style, against the same captions on a Mac.
+- Settings › AI's two tabs in the app, and Learn more opening the browser (Electrobun's openExternal).
+- Gemini against OpenAI motion graphics, judged by the user.
+- A `.brec` with a camera offset through the service, lip-sync checked by eye.
+- Email to anyone but the Resend account's own address (needs a sending domain), a long take through the service, an upload interrupted and resumed for real.
 
 ## v0.24.1 fixes: New Project without ~/Movies/Beacon, see-through text outlines (`fix/v0.24.1`)
 

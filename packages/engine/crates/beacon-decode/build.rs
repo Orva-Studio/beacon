@@ -24,7 +24,9 @@ fn main() {
     for l in ["avformat", "avcodec", "avutil", "swscale"] {
         println!("cargo:rustc-link-lib=dylib={l}");
     }
-    for f in ["VideoToolbox", "CoreMedia", "CoreVideo", "CoreFoundation"] {
-        println!("cargo:rustc-link-lib=framework={f}");
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        for f in ["VideoToolbox", "CoreMedia", "CoreVideo", "CoreFoundation"] {
+            println!("cargo:rustc-link-lib=framework={f}");
+        }
     }
 }

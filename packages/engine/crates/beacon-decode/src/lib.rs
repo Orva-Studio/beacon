@@ -32,11 +32,34 @@ unsafe extern "C" {
     fn otd_drop(f: *mut c_void);
     fn otd_surface(d: *mut c_void, f: *mut c_void) -> *mut c_void;
     fn otd_color_space(d: *mut c_void) -> c_int;
+}
+
+#[cfg(target_os = "macos")]
+unsafe extern "C" {
     fn CVPixelBufferRelease(buf: *mut c_void);
     fn CVPixelBufferRetain(buf: *mut c_void) -> *mut c_void;
     fn CVPixelBufferIsPlanar(buf: *mut c_void) -> u8;
     fn CVPixelBufferGetPixelFormatType(buf: *mut c_void) -> u32;
 }
+
+// Away from macOS `otd_surface` is always null, so no `Surface` is ever made and these are never reached.
+#[cfg(not(target_os = "macos"))]
+#[allow(non_snake_case)]
+mod no_core_video {
+    use std::ffi::c_void;
+    pub unsafe fn CVPixelBufferRelease(_: *mut c_void) {}
+    pub unsafe fn CVPixelBufferRetain(buf: *mut c_void) -> *mut c_void {
+        buf
+    }
+    pub unsafe fn CVPixelBufferIsPlanar(_: *mut c_void) -> u8 {
+        1
+    }
+    pub unsafe fn CVPixelBufferGetPixelFormatType(_: *mut c_void) -> u32 {
+        0
+    }
+}
+#[cfg(not(target_os = "macos"))]
+use no_core_video::*;
 
 /// A frame VideoToolbox decoded, still in its IOSurface: 8-bit NV12, sampled by the GPU where it is.
 pub struct Surface {

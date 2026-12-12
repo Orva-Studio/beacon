@@ -80,7 +80,7 @@ export async function runWorker<T>(args: string[]): Promise<T> {
 
 /** `BEACON_FFI_PATH` overrides the dylib location (e.g. inside the app bundle). */
 function libraryPath(): string {
-  const path = process.env.BEACON_FFI_PATH ?? enginePath("libbeacon_ffi.dylib");
+  const path = process.env.BEACON_FFI_PATH ?? enginePath(ON_MAC ? "libbeacon_ffi.dylib" : "libbeacon_ffi.so");
   if (!existsSync(path)) {
     throw ON_MAC ? new Error(`beacon-ffi library not found at ${path}; run \`bun run build:engine\``) : needsMac("Drawing frames, text and effects");
   }
