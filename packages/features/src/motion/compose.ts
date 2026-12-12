@@ -369,10 +369,10 @@ export async function authorBrief(r: ComposeRequest, ask: Ask): Promise<{ system
  * A made graphic changed as `note` asks, the rest kept: OpenAI or Claude is given its composition (images it holds
  * swapped for asset ids, so they aren't sent) with the same standing instructions, and answers the whole of it again.
  */
-export async function revise(r: ComposeRequest, html: string, note: string, planner: string, key: () => Promise<string>, meter?: Meter, web?: { key?: string; progress?: (stage: string) => void }): Promise<string> {
+export async function revise(r: ComposeRequest, html: string, note: string, planner: string, key: () => Promise<string>, meter?: Meter, web?: { progress?: (stage: string) => void }): Promise<string> {
   if (planner === "apple") throw new Error("Revise needs OpenAI or Claude: choose one in Settings › AI (Apple's model only fills templates)");
   const ask = author(planner, await key(), meter);
-  const tools = new Web(web?.key, web?.progress);
+  const tools = new Web(web?.progress);
   const system = [
     standing(r, false),
     "You are revising a graphic already made: make the change asked, and keep everything else exactly as it is (its design, layout, timing, colours and code) unless the change needs it to move. Answer the whole revised composition.",
@@ -389,7 +389,7 @@ export async function revise(r: ComposeRequest, html: string, note: string, plan
  * design and the prompt overriding it, timed to the words; Apple's smaller model picks the one kind it is and its words, which a template lays out
  * over the whole clip and box.
  */
-export async function compose(r: ComposeRequest, planner: string, key: () => Promise<string>, meter?: Meter, web?: { key?: string; progress?: (stage: string) => void }): Promise<string> {
+export async function compose(r: ComposeRequest, planner: string, key: () => Promise<string>, meter?: Meter, web?: { progress?: (stage: string) => void }): Promise<string> {
   if (planner === "apple") {
     const piece = await onDevice<Omit<Piece, "start" | "end" | "area">>(
       "piece",
@@ -404,7 +404,7 @@ export async function compose(r: ComposeRequest, planner: string, key: () => Pro
   }
   const ask = author(planner, await key(), meter);
   const { system, user } = await authorBrief(r, ask);
-  const tools = new Web(web?.key, web?.progress);
+  const tools = new Web(web?.progress);
   const out = await ask<{ html: string }>("motion_graphic", HTML_SCHEMA, system, user, r.reference ? [r.reference] : [], "medium", tools);
   const html = tools.resolve(String(out.html ?? "").trim());
   if (!html) throw new Error(`${planner === "claude" ? "Claude" : "OpenAI"} wrote no motion graphic: try again, or reword the prompt`);

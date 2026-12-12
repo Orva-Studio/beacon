@@ -7,6 +7,8 @@ import { DerivedData } from "@beacon/render";
 import { assetName, EASINGS, ease, evaluate, keysLabel, mediaBounds, projectDuration, secondsToTicks, ticksToSeconds, trimBounds, type Clip, type SourceDef } from "@beacon/model";
 import { openPage } from "./browser";
 import { serveUi } from "./serve";
+import { setOpenPage } from "../../packages/features/src/cloud/auth";
+import { signInStandIn } from "../../packages/core/__tests__/helpers/cloud-sign-in";
 import { tool } from "@beacon/media";
 import { regionOfClip } from "@beacon/features";
 import { BAND, clipBox, COMMENTS_TOP, cornerButtons, DEFAULT_EXPORT, exportFileChoices, exportOptions, headerIcons, headerWidth, LANE, recordingTitle, RULER, TRACKS_TOP } from "@beacon/ui";
@@ -893,23 +895,45 @@ test.skipIf(skip)("the speech model is downloaded only when the user agrees, wit
   await page.until("!document.querySelector('[data-resource]')");
 });
 
-test.skipIf(skip)("Settings › AI opens on Beacon Cloud (coming soon, Learn more opens its page on the site); Your Keys has the keys and model choices; opened to add a key, it's on Your Keys", async () => {
+test.skipIf(skip)("Settings › AI opens on Beacon Cloud: Sign In goes through the browser, then it shows who, the credits left and each edit, opened on the web; Sign Out; Your Keys has the keys and model choices; opened to add a key, it's on Your Keys", async () => {
   const button = (label: string) => `[...document.querySelectorAll('button')].find((b) => b.textContent === '${label}')`;
   const sheet = async (tab: string) => ({ exportColorSpace: "bt709", autoProxy: { recording: true, video: true }, proxyMode: "quiet", resources: [], preferences: await ui.core.preferences(), secrets: await ui.core.secrets(), tab });
-  // Browsed to from General: Beacon Cloud first.
-  ui.send("settingsSheet", await sheet("general"));
-  await page.until("!!document.querySelector('[data-section=\"ai\"]')");
-  await page.evaluate("document.querySelector('[data-section=\"ai\"]').click()");
-  await page.until("!!document.querySelector('[data-ai-cloud]')");
-  expect(await page.evaluate<string>("document.querySelector('[data-ai-cloud]').textContent")).toContain("Coming soon");
-  expect(await has('[data-secret="openai-api-key"]')).toBe(false);
+  const { server, browse } = signInStandIn();
+  process.env.BEACON_CLOUD_AUTH = `http://localhost:${server.port}`;
+  setOpenPage((url) => void browse(url));
   const opened: string[] = [];
   const openUrl = ui.core.openUrl;
   ui.core.openUrl = async (url) => void opened.push(url);
-  await page.evaluate("document.querySelector('[data-cloud-learn]').click()");
-  await arrived(() => opened.length === 1);
-  ui.core.openUrl = openUrl;
-  expect(opened).toEqual(["https://beaconedit.com/cloud/"]);
+  try {
+    // Browsed to from General: Beacon Cloud first, signed out.
+    ui.send("settingsSheet", await sheet("general"));
+    await page.until("!!document.querySelector('[data-section=\"ai\"]')");
+    await page.evaluate("document.querySelector('[data-section=\"ai\"]').click()");
+    await page.until("!!document.querySelector('[data-cloud-sign-in]')");
+    expect(await has('[data-secret="openai-api-key"]')).toBe(false);
+    expect(await has('[data-secret="firecrawl-api-key"]')).toBe(false);
+    await page.evaluate("document.querySelector('[data-cloud-open]').click()");
+    await arrived(() => opened.length === 1);
+    expect(opened).toEqual(["https://app.beaconedit.com"]);
+    // Sign In: the browser answers, and the tab shows the account.
+    await page.evaluate("document.querySelector('[data-cloud-sign-in]').click()");
+    await page.until("document.querySelector('[data-cloud-email]')?.textContent === 'ada@example.com'", 10000);
+    expect(await page.evaluate<string>("document.querySelector('[data-cloud-credits]').textContent")).toContain("412 left");
+    expect(await page.evaluate<string[]>("[...document.querySelectorAll('[data-cloud-edit]')].map((e) => e.textContent)")).toEqual([expect.stringContaining("Launch video"), expect.stringContaining("Short")]);
+    await page.evaluate("document.querySelector('[data-cloud-edit=\"job-c\"]').click()");
+    await arrived(() => opened.length === 2);
+    expect(opened[1]).toBe("https://app.beaconedit.com/?edit=job-a");
+    await page.evaluate("document.querySelector('[data-cloud-account]').click()");
+    await arrived(() => opened.length === 3);
+    expect(opened[2]).toBe("https://app.beaconedit.com/?page=account");
+    // Sign Out: signed out again.
+    await page.evaluate("document.querySelector('[data-cloud-sign-out]').click()");
+    await page.until("!!document.querySelector('[data-cloud-sign-in]')");
+  } finally {
+    ui.core.openUrl = openUrl;
+    delete process.env.BEACON_CLOUD_AUTH;
+    server.stop(true);
+  }
   await expect(ui.core.openUrl("file:///etc/hosts")).rejects.toThrow("only https pages");
   // Your Keys: the keys, and who makes motion graphics (Gemini one of them).
   await page.evaluate("document.querySelector('[data-ai-tab] [data-option=\"keys\"]').click()");

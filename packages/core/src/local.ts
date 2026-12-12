@@ -922,7 +922,7 @@ export class LocalCore implements BeaconCore {
   }
 
   #queryContext(p: OpenProject) {
-    return { project: p.store.doc, registry: this.registry, data: p.data.get, pref: p.data.pref, memory: p.memory, session: p.session.state, secret: (id: string) => this.#config.secrets.get(id) };
+    return { project: p.store.doc, registry: this.registry, data: p.data.get, pref: p.data.pref, memory: p.memory, session: p.session.state, secret: (id: string) => this.#config.secrets.get(id), saveSecret: async (id: string, value: string | null) => void (await this.#config.setSecret(id, value)) };
   }
 
   async frame(h: ProjectHandle, time: number, opts: FrameOptions = {}): Promise<Image> {

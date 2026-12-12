@@ -92,25 +92,21 @@ export const WEB_GUIDE = [
   'The page itself is offline: never point at a URL. A downloaded image is an asset: use it as src="asset:ID" on an <img>, href="asset:ID" on an SVG <image>, or url(asset:ID) in CSS, with the ID the tool gave. An SVG asset shown to you can also be pasted into the page as inline SVG, to colour or animate its parts.',
 ].join("\n\n");
 
-/** The web for one composition: Firecrawl (keyless, or with the user's key) and the images downloaded for the page. */
+/** The web for one composition: Firecrawl (keyless) and the images downloaded for the page. */
 export class Web {
   readonly assets = new Map<string, string>();
   /** Calls made, for the progress line. */
   calls = 0;
-  constructor(
-    private key: string | undefined,
-    private progress?: (stage: string) => void,
-  ) {}
+  constructor(private progress?: (stage: string) => void) {}
 
   async #firecrawl(path: string, body: object): Promise<Record<string, unknown>> {
     const res = await fetch(`${api()}/v2/${path}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...(this.key ? { Authorization: `Bearer ${this.key}` } : {}) },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
       signal: AbortSignal.any([AbortSignal.timeout(90_000), ...(jobSignal() ? [jobSignal()!] : [])]),
     });
-    if (res.status === 401) throw new Error("Firecrawl refused the API key: check it in Settings › AI, or remove it to search keyless");
-    if (res.status === 402 || res.status === 429) throw new Error(`Firecrawl's ${this.key ? "credits or rate limit" : "keyless allowance"} ran out (${res.status})${this.key ? "" : ": add a free Firecrawl key in Settings › AI for more"}`);
+    if (res.status === 402 || res.status === 429) throw new Error(`Firecrawl's keyless allowance ran out (${res.status})`);
     if (!res.ok) throw new Error(`Firecrawl couldn't answer (${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)})`);
     return ((await res.json()) as { data?: Record<string, unknown> }).data ?? {};
   }

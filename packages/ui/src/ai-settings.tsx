@@ -1,35 +1,111 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { CloudAccount } from "@beacon/features";
 import type { PreferenceInfo, SecretInfo } from "@beacon/core";
 import { Button, NumberBox, Select, SettingsRow as Row, TextArea, TextInput, Toggle } from "./controls";
 import { styleFromFile, type CustomStyle } from "@beacon/features/ui";
 import { SecretRow, type TranscriptsHost } from "./transcripts-settings";
+import { whenOpened } from "./start-screen";
 
-/** Beacon Cloud's page on the site, until it opens. */
-export const CLOUD_PAGE = "https://beaconedit.com/cloud/";
+/** Beacon Cloud's web app, opened for the account when nobody's signed in. */
+export const CLOUD_APP = "https://app.beaconedit.com";
+
+/** What Settings › AI's Beacon Cloud tab needs: the account (a query), Sign In and Out (actions), a page in the browser. */
+export interface CloudHost {
+  query(name: string, args?: unknown): Promise<unknown>;
+  run(command: string, args?: unknown, label?: string): void;
+  openUrl(url: string): void;
+}
+
+const STATES: Record<CloudAccount["edits"][number]["state"], string> = { uploading: "Uploading", queued: "Waiting", running: "Editing", done: "Ready", failed: "Failed" };
 
 /**
- * Beacon Cloud, first in AI: what it is and that it's coming, with its page on the site. Once it opens, signing in
- * here connects everything (no keys).
+ * Beacon Cloud, first in AI: signed out, what it is and Sign In (Google, in the browser); signed in, who, the plan
+ * and credits left, and the edits there, each opening its page on app.beaconedit.com.
  */
-function CloudTab({ openUrl }: { openUrl: (url: string) => void }) {
+function CloudTab({ host }: { host: CloudHost }) {
+  const [account, setAccount] = useState<CloudAccount>();
+  const [signingIn, setSigningIn] = useState(false);
+  const read = async () => {
+    const a = (await host.query("cloud.account").catch((e: Error) => ({ signedIn: false, accountUrl: CLOUD_APP, edits: [], error: e.message }))) as CloudAccount;
+    setAccount(a);
+    return a;
+  };
+  useEffect(() => void read(), []);
+  // Signing in happens in the browser: read again until it lands, for as long as the sign-in waits (five minutes).
+  useEffect(() => {
+    if (!signingIn) return;
+    const started = Date.now();
+    const t = setInterval(async () => {
+      const a = await read();
+      if ((a.signedIn && !a.token) || Date.now() - started > 5 * 60_000) setSigningIn(false);
+    }, 1500);
+    return () => clearInterval(t);
+  }, [signingIn]);
+  const signIn = () => {
+    setSigningIn(true);
+    host.run("cloud.signIn", {});
+  };
+  const signOut = () => {
+    host.run("cloud.signOut", {});
+    setTimeout(() => void read(), 500);
+  };
+  if (!account) return <div className="text-caption text-text-faint" data-ai-cloud>Loading…</div>;
+  const signedIn = account.signedIn && !account.token;
   return (
-    <div className="flex flex-col gap-4 rounded-xl border border-divider bg-tile p-6" data-ai-cloud>
-      <div className="flex items-center gap-2">
-        <span className="text-base font-semibold text-text-strong">Beacon Cloud</span>
-        <span className="rounded-full bg-accent/15 px-2 py-0.5 text-caption font-medium tracking-wide text-accent uppercase">Coming soon</span>
-      </div>
-      <div className="text-lg font-semibold text-text-strong">Record it. We'll edit it.</div>
-      <ul className="flex flex-col gap-1.5 text-text-muted">
-        <li>Send a recording and it comes back cut: retakes, silences, motion graphics.</li>
-        <li>No API keys: sign in once and every AI feature just works.</li>
-        <li>Runs on a GPU in the cloud, so your Mac is free, or closed.</li>
-        <li>Review from any browser, leave comments, and get the next version.</li>
-      </ul>
-      <div>
-        <Button look="primary" onClick={() => openUrl(CLOUD_PAGE)} data-cloud-learn>
-          Learn more
-        </Button>
-      </div>
+    <div className="flex flex-col gap-4" data-ai-cloud>
+      {signedIn ? (
+        <div className="flex items-center gap-3 rounded-xl border border-divider bg-tile p-4">
+          <div className="flex min-w-0 flex-1 flex-col">
+            <span className="text-caption text-text-faint">Signed in to Beacon Cloud</span>
+            <span className="truncate font-medium text-text-strong" data-cloud-email>{account.email ?? "Your account"}</span>
+          </div>
+          <Button onClick={() => host.openUrl(account.accountUrl)} data-cloud-account>Open Account</Button>
+          <Button onClick={signOut} data-cloud-sign-out>Sign Out</Button>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3 rounded-xl border border-divider bg-tile p-6">
+          <span className="text-base font-semibold text-text-strong">Beacon Cloud</span>
+          <div className="text-lg font-semibold text-text-strong">Record it. We'll edit it.</div>
+          <ul className="flex flex-col gap-1.5 text-text-muted">
+            <li>Send a recording and it comes back cut: retakes, silences, motion graphics.</li>
+            <li>No API keys: sign in once and every AI feature just works.</li>
+            <li>Runs on a GPU in the cloud, so your Mac is free, or closed.</li>
+            <li>Review from any browser, leave comments, and get the next version.</li>
+          </ul>
+          {account.token && <div className="text-caption text-text-faint">Using the access token in Your Keys. Sign in to use your Beacon Cloud account instead.</div>}
+          <div className="flex items-center gap-2">
+            <Button look="primary" onClick={signIn} disabled={signingIn} data-cloud-sign-in>
+              {signingIn ? "Waiting for your browser…" : "Sign In"}
+            </Button>
+            <Button onClick={() => host.openUrl(CLOUD_APP)} data-cloud-open>Open Beacon Cloud</Button>
+          </div>
+          {signingIn && <div className="text-caption text-text-faint">Finish signing in with Google in your browser, then come back here.</div>}
+        </div>
+      )}
+      {account.error && <div className="text-caption text-danger" data-cloud-error>{account.error}</div>}
+      {account.signedIn && (
+        <>
+          <div className="flex items-baseline gap-2" data-cloud-credits>
+            <span className="text-label font-medium text-text-muted">Credits</span>
+            <span className="text-text-strong">{account.unlimited ? "Unlimited" : account.left !== undefined ? `${account.left} left` : "…"}</span>
+            {account.plan && <span className="text-caption text-text-faint">{account.plan} plan{account.used !== undefined ? ` · ${account.used} used this month` : ""}</span>}
+          </div>
+          <div className="text-label font-medium text-text-muted">Your Edits</div>
+          {account.edits.length ? (
+            <div className="flex flex-col" data-cloud-edits>
+              {account.edits.map((e) => (
+                <button key={e.id} className="flex items-center gap-3 rounded-md px-2 py-1.5 text-left hover:bg-control" onClick={() => host.openUrl(e.url)} title="Open it on Beacon Cloud" data-cloud-edit={e.id}>
+                  <span className={`size-2 shrink-0 rounded-full ${e.state === "done" ? "bg-accent" : e.state === "failed" ? "bg-danger" : "bg-text-faint"}`} />
+                  <span className="min-w-0 flex-1 truncate text-text-strong">{e.title}</span>
+                  <span className="shrink-0 text-caption text-text-faint">{STATES[e.state]} · {whenOpened(e.created * 1000)}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="text-caption text-text-faint">No edits yet: send one with Send to Beacon Cloud, or from the web app.</div>
+          )}
+        </>
+      )}
     </div>
   );
 }
@@ -38,7 +114,6 @@ function CloudTab({ openUrl }: { openUrl: (url: string) => void }) {
 const KEYS: { id: string; label: string; use: string; placeholder: string }[] = [
   { id: "openai-api-key", label: "OpenAI", use: "For B-roll plans, motion graphics, and OpenAI transcripts or Best Take", placeholder: "sk-…" },
   { id: "anthropic-api-key", label: "Anthropic", use: "For motion graphics made by Claude", placeholder: "sk-ant-…" },
-  { id: "firecrawl-api-key", label: "Firecrawl", use: "Optional: more web lookups for motion graphics (free key)", placeholder: "fc-…" },
   { id: "replicate-api-token", label: "Replicate", use: "For B-roll footage", placeholder: "r8_…" },
   { id: "auphonic-api-key", label: "Auphonic", use: "For Clean with Auphonic", placeholder: "Auphonic API key" },
   { id: "epidemic-sound-api-key", label: "Epidemic Sound", use: "For Music. Downloads need a paid subscription", placeholder: "Epidemic Sound key" },
@@ -62,7 +137,7 @@ export interface WaitingChoice {
 export function AiSettings({ prefs, secrets, host, changed, keySet, waiting, start = "cloud" }: {
   prefs: PreferenceInfo[];
   secrets: SecretInfo[];
-  host: TranscriptsHost & { openUrl(url: string): void };
+  host: TranscriptsHost & CloudHost;
   /** The tab it opens on: Beacon Cloud, or Your Keys when it was opened to add a key. */
   start?: "cloud" | "keys";
   changed: (prefs: PreferenceInfo[]) => void;
@@ -115,7 +190,7 @@ export function AiSettings({ prefs, secrets, host, changed, keySet, waiting, sta
           data-ai-tab
         />
       </div>
-      {tab === "cloud" ? <CloudTab openUrl={host.openUrl} /> : keysTab()}
+      {tab === "cloud" ? <CloudTab host={host} /> : keysTab()}
     </div>
   );
 

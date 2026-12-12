@@ -2313,7 +2313,7 @@ font, drop shadow with colour, motion blur) but the pieces used none of them.
   needs a backdrop blur the renderer doesn't have: later, as are gradients.
 - **Icons from icons.computer** (the user, 2026-10-26): app icons (3,062, PNG),
   searched through Firecrawl's Alexandria (`icons-computer/icons/search`, 5
-  credits a search, on the user's Firecrawl key in Settings › AI). A piece can
+  credits a search: needs a Firecrawl key, removed 2026-12-12). A piece can
   carry an app's icon (beside a lower third's name, a list item, a title); the
   PNG is kept in the project's media. Its rights notice: icons belong to their
   owners, no licence granted; Beacon says so where an icon is picked.
@@ -2490,8 +2490,8 @@ AI backgrounds (an OpenAI image or a B-roll loop), Exit (Fade, Cut).
 - **The web, through Firecrawl (the user, 2026-10-26, built):** the user
   asked for the real Firecrawl logo and got a lookalike. The author (OpenAI
   or Claude) now has three tools, run by Beacon through Firecrawl's REST API
-  (keyless, about 1,000 credits a month per IP; an optional Firecrawl key in
-  Settings › AI): `web_search` (pages, and images when asked), `brand` (the
+  (keyless, about 1,000 credits a month per IP; the optional key was removed
+  2026-12-12, unused): `web_search` (pages, and images when asked), `brand` (the
   branding format: name, logo, colours, fonts; the logo downloaded) and
   `image` (a download, up to 1.5 MB). A downloaded image is an asset the
   page uses as `asset:ID`, put in as `data:` when the answer comes back, so
@@ -4328,6 +4328,12 @@ publishing and mobile apps are out of scope for the first stage.
   `packages/ui` over a remote core first, as `scripts/ui-harness` already serves it). The web app, storage and
   queue can live on Cloudflare (Workers, R2 for free downloads, Queues); the service's code goes in its own
   private repo (`beacon-cloud`), pinning a Beacon release, and the port stays here.
+- **Signing in from the app (the user, 2026-12-12; built):** Settings › AI has Beacon Cloud and Your Keys (BYOK)
+  tabs. Beacon Cloud signs in through the browser with the remote MCP's OAuth (Google, then a Sign In page for scope
+  `app`, answered on a port of this Mac, PKCE), keeps the tokens in the Keychain (`beacon-cloud-sign-in`, refreshed),
+  then shows who, the plan and credits left, and each edit's latest version, a click opening it on
+  app.beaconedit.com. The Worker serves the app's calls under `/desktop/*` to tokens of scope `app` only, as `/api/*`
+  serves the web app's session. The beta's access token in Your Keys still works when nobody is signed in.
 - **Hosting (decided 2026-12-07): Modal**, one GPU container per job, billed by the second, nothing when idle,
   parallel jobs as parallel calls. Compared from the providers' pages that day, all near $1 an hour for an L4 with
   4 CPUs and 16 GB: Modal ($1.06, starts in seconds, $30 a month free), Cloud Run jobs ($1.05, ~5 s starts, but
@@ -4446,6 +4452,14 @@ rather than the Modal Volume, revisiting "Modal only" for storage alone.
   optional screenshot of the window (off: it can show their footage). The screenshot was removed 2026-12-03 (the user):
   Better Stack drops Sentry attachments; it can come back with Beacon's own storage (Beacon Cloud).
 - No fresh-Mac checklist for now.
+
+### B-roll's models from a list Orva hosts (the user, 2026-12-12; next for B-roll)
+B-roll stays, on Replicate; what goes stale is the video models, not the planning (the transcript read, the moments
+picked, the prompts written, the clips placed). The models come from a list on beaconedit.com (`models.json`: each
+model's Replicate name, price a second, the inputs Beacon sends), read at launch and cached, so a better model is
+an edit to that file, not a release. One default, the rest under More; the list checked each quarter or when a big
+model lands. No Higgsfield or other partner for now: an agent can already use their MCP and import the clips; in
+Beacon Cloud Orva picks the model behind credits.
 
 ### Beacon's user docs bundled into the MCP server (the user, 2026-12-03; when an agent without web access needs them)
 

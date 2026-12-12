@@ -453,6 +453,8 @@ export interface QueryContext {
   session?: Session;
   /** A secret's value (an API key), undefined when it isn't set; only for queries about an open project. */
   secret?: (id: string) => Promise<string | undefined>;
+  /** Saves or removes (null) a secret the feature keeps itself, not one the user types (a sign-in's tokens, refreshed). */
+  saveSecret?: (id: string, value: string | null) => Promise<void>;
 }
 
 /** A read of the document or derived data (PLAN §7), exposed to agents like commands. */
@@ -519,6 +521,8 @@ export interface TaskEnv {
   /** 0–1, with what it is doing ("Uploading"). */
   progress: (fraction: number, stage?: string) => void;
   secret: (id: string) => Promise<string | undefined>;
+  /** As `QueryContext.saveSecret`. */
+  saveSecret: (id: string, value: string | null) => Promise<void>;
   pref: Preferences;
   /** The project's media folder: files the task makes are kept there, with the project. */
   mediaDir: string;

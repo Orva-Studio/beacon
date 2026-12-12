@@ -41,7 +41,6 @@ const TRACK = "Motion graphics";
 const OPENAI = "openai-api-key";
 const ANTHROPIC = "anthropic-api-key";
 const OPENROUTER = "openrouter-api-key";
-const FIRECRAWL = "firecrawl-api-key";
 /** Who writes it, as the user reads it. */
 const WHO: Record<string, string> = { openai: "OpenAI", claude: "Claude", gemini: "Gemini", apple: "Apple's on-device model" };
 /** Who writes motion graphics: its own choice, in Settings › AI, apart from B-roll's planner. */
@@ -514,7 +513,7 @@ const make = defineAction({
         run: async (env) => {
           env.progress(0.05, planner === "apple" ? "Apple's on-device model is picking the graphic" : `${WHO[planner] ?? planner} is designing the graphic`);
           const meter = { cost: 0 };
-          const web = { key: await env.secret(FIRECRAWL), progress: (stage: string) => env.progress(0.15, stage) };
+          const web = { progress: (stage: string) => env.progress(0.15, stage) };
           const html = await compose({ prompt, said, width: d.width, height: d.height, length: d.length, look: d.look, ...(reference ? { reference } : {}), ...(skill ? { skill } : {}) }, planner, key(env, planner), meter, web);
           env.progress(0.3, "Drawing it");
           const asset = await draw(env, html, d, prompt, (f) => env.progress(0.3 + f * 0.65, "Drawing it"));
@@ -563,7 +562,7 @@ const reviseAction = defineAction({
         run: async (env) => {
           env.progress(0.05, `${WHO[planner] ?? planner} is revising the graphic`);
           const meter = { cost: 0 };
-          const web = { key: await env.secret(FIRECRAWL), progress: (stage: string) => env.progress(0.15, stage) };
+          const web = { progress: (stage: string) => env.progress(0.15, stage) };
           const html = await revise({ prompt: brief, said, width: d.width, height: d.height, length: d.length, look: d.look, ...(skill ? { skill } : {}) }, take.html, note, planner, key(env, planner), meter, web);
           env.progress(0.3, "Drawing it");
           const name = `Revised: ${note}`;
@@ -746,7 +745,6 @@ export const motion = defineFeature({
   secrets: [
     { id: ANTHROPIC, title: "Anthropic API key" },
     { id: OPENROUTER, title: "OpenRouter API key" },
-    { id: FIRECRAWL, title: "Firecrawl API key" },
   ],
   preferences: [
     {

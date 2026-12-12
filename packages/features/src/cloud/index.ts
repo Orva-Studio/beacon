@@ -4,11 +4,10 @@ import { z } from "zod";
 import { jobSignal } from "@beacon/media";
 import { assetName, defineAction, defineFeature, defineQuery } from "@beacon/model";
 
-const TOKEN = "beacon-cloud-token";
+import { call, CLOUD_WEB, credential, needCredential, SESSION, signIn, TOKEN } from "./auth";
+
 /** The user's keys a cloud job can use, sent with it when they say so (`cloudKeys`): music on their own Epidemic Sound account. */
 const KEYS = ["epidemic-sound-api-key", "openai-api-key", "openrouter-api-key"];
-/** Beacon Cloud's API; `BEACON_CLOUD_URL` points it elsewhere (a test, another deployment). */
-const api = () => (process.env.BEACON_CLOUD_URL ?? "https://richardbray89--beacon-cloud-api.us-east.modal.run").replace(/\/$/, "");
 
 /** A job as Beacon Cloud reports it. */
 export interface CloudJob {
@@ -20,20 +19,24 @@ export interface CloudJob {
   error?: string;
   result?: { bytes: number; url: string; expires: number; project?: string };
   created: number;
+  /** The first version's id, on a fix round's version. */
+  root?: string;
 }
 
-async function tokenOf(secret: ((id: string) => Promise<string | undefined>) | undefined): Promise<string> {
-  const token = await secret?.(TOKEN);
-  if (!token) throw new Error("no Beacon Cloud access token: add it in Settings › AI (Beacon Cloud)");
-  return token;
-}
-
-async function call<T>(token: string, path: string, init: RequestInit = {}): Promise<T> {
-  const signal = jobSignal();
-  const r = await fetch(`${api()}${path}`, { ...init, ...(signal ? { signal } : {}), headers: { Authorization: `Bearer ${token}`, ...init.headers } });
-  if (r.status === 401) throw new Error("Beacon Cloud refused the access token: check it in Settings › AI");
-  if (!r.ok) throw new Error(`Beacon Cloud: ${init.method ?? "GET"} ${path} failed (${r.status}) ${(await r.text()).slice(0, 300)}`);
-  return (await r.json()) as T;
+/** The account as Settings › AI's Beacon Cloud tab shows it. */
+export interface CloudAccount {
+  signedIn: boolean;
+  /** Through an access token typed in Your Keys, not a sign-in. */
+  token?: boolean;
+  email?: string;
+  plan?: string;
+  left?: number;
+  used?: number;
+  unlimited?: boolean;
+  accountUrl: string;
+  /** The latest version of each edit, newest first; `created` in seconds since the epoch. */
+  edits: { id: string; title: string; state: CloudJob["state"]; step?: string | null; created: number; url: string }[];
+  error?: string;
 }
 
 /** A file's SHA-256, which Beacon Cloud keeps uploads by: a file sent before isn't sent again. Remembered while Beacon runs. */
@@ -73,7 +76,7 @@ function filesOf(path: string): { name: string; path: string; size: number }[] {
 const submit = defineAction({
   id: "cloud.submit",
   description:
-    "Send this project's media to Beacon Cloud to be edited there (transcribed; rough-cut by Gemini 4 Neon on the user's OpenRouter key, following `instructions`, else retakes removed; silences removed with the user's learned settings; Film Look, with `music` a calm instrumental Epidemic Sound track ducked under the voice on the user's own key, a 1080p export), then emailed to the user with the video and the Beacon project to review it: the media on the timeline is uploaded as a job (job_status; resumes if interrupted), then the cloud job starts and runs without this Mac or agent. When it says the upload is done, the user can close their agent. cloud_jobs follows it. Needs the user's Beacon Cloud access token (Settings › AI). Only when the user asks",
+    "Send this project's media to Beacon Cloud to be edited there (transcribed; rough-cut by Gemini 4 Neon on the user's OpenRouter key, following `instructions`, else retakes removed; silences removed with the user's learned settings; Film Look, with `music` a calm instrumental Epidemic Sound track ducked under the voice on the user's own key, a 1080p export), then emailed to the user with the video and the Beacon project to review it: the media on the timeline is uploaded as a job (job_status; resumes if interrupted), then the cloud job starts and runs without this Mac or agent. When it says the upload is done, the user can close their agent. cloud_jobs follows it. Needs the user signed in to Beacon Cloud (Settings › AI), or their access token. Only when the user asks",
   args: z.strictObject({
     title: z.string().min(1).max(200).optional().describe("What the job and its email are called; the project's name by default"),
     instructions: z.string().max(60000).optional().describe("What the user asked for, in their words, and the video's script if there is one (e.g. its script.md): the cloud's rough cut follows them"),
@@ -93,7 +96,7 @@ const submit = defineAction({
       task: {
         label: `Send ${name} to Beacon Cloud`,
         run: async (env) => {
-          const token = await tokenOf(env.secret);
+          const token = await needCredential(env);
           // Read before anything goes up, so a missing key stops the job here rather than in the cloud.
           const keys: Record<string, string> = {};
           if (env.pref("cloudKeys") === "on") for (const id of KEYS) {
@@ -149,7 +152,7 @@ const download = defineAction({
       task: {
         label: `Download ${id} from Beacon Cloud`,
         run: async (env) => {
-          const token = await tokenOf(env.secret);
+          const token = await needCredential(env);
           const doc = await call<{ assets?: Record<string, { path?: unknown }> }>(token, `/jobs/${id}/project`);
           // What the cloud made (motion graphics…) comes down into the _cloud folder; everything else is read from this project.
           const made = await call<{ path: string }[]>(token, `/jobs/${id}/made`);
@@ -162,7 +165,7 @@ const download = defineAction({
           for (const [n, m] of made.entries()) {
             env.progress(n / Math.max(1, made.length), `Downloading ${basename(m.path)}`);
             const signal = jobSignal();
-            const r = await fetch(`${api()}/jobs/${id}/made/${m.path.split("/").map(encodeURIComponent).join("/")}`, { headers: { Authorization: `Bearer ${token}` }, ...(signal ? { signal } : {}) });
+            const r = await fetch(`${token.base}/jobs/${id}/made/${m.path.split("/").map(encodeURIComponent).join("/")}`, { headers: { Authorization: `Bearer ${token.token}` }, ...(signal ? { signal } : {}) });
             if (!r.ok) throw new Error(`Beacon Cloud: ${m.path} couldn't be downloaded (${r.status})`);
             mkdirSync(dirname(join(to, m.path)), { recursive: true });
             await Bun.write(join(to, m.path), r);
@@ -175,12 +178,60 @@ const download = defineAction({
   },
 });
 
+const signInAction = defineAction({
+  id: "cloud.signIn",
+  description: "Sign in to Beacon Cloud in the user's browser (Settings › AI › Beacon Cloud's Sign In): only the user does this, never an agent",
+  args: z.strictObject({}),
+  resolve: () => ({
+    label: "Sign In to Beacon Cloud",
+    task: {
+      label: "Sign in to Beacon Cloud",
+      run: async (env) => {
+        const { email } = await signIn(env, (stage) => env.progress(0.1, stage));
+        return () => ({ label: "Sign In to Beacon Cloud", note: `Signed in to Beacon Cloud${email ? ` as ${email}` : ""}.` });
+      },
+    },
+  }),
+});
+
+const signOutAction = defineAction({
+  id: "cloud.signOut",
+  description: "Sign out of Beacon Cloud on this Mac (Settings › AI): only when the user asks",
+  args: z.strictObject({}),
+  resolve: () => ({
+    label: "Sign Out of Beacon Cloud",
+    task: {
+      label: "Sign out of Beacon Cloud",
+      run: async (env) => {
+        await env.saveSecret(SESSION, null);
+        return () => ({ label: "Sign Out of Beacon Cloud", note: "Signed out of Beacon Cloud on this Mac." });
+      },
+    },
+  }),
+});
+
+/** The latest version of each edit (a fix round's versions share their first's `root`), newest first. */
+export function latestEdits(jobs: CloudJob[]): CloudAccount["edits"] {
+  const latest = new Map<string, CloudJob>();
+  for (const j of jobs) {
+    const root = j.root ?? j.id;
+    const had = latest.get(root);
+    if (!had || j.created > had.created) latest.set(root, j);
+  }
+  return [...latest.entries()]
+    .sort(([, a], [, b]) => b.created - a.created)
+    .map(([root, j]) => ({ id: j.id, title: j.title, state: j.state, ...(j.step !== undefined ? { step: j.step } : {}), created: j.created, url: `${CLOUD_WEB}/?edit=${encodeURIComponent(root)}` }));
+}
+
 /** Editing in Beacon Cloud: a project's media sent up, edited on a GPU there, the result emailed. */
 export const cloud = defineFeature({
   id: "cloud",
   version: 1,
   // The OpenRouter key it sends is motion graphics' (Gemini), declared there.
-  secrets: [{ id: TOKEN, title: "Beacon Cloud access token" }],
+  secrets: [
+    { id: TOKEN, title: "Beacon Cloud access token" },
+    { id: SESSION, title: "Beacon Cloud sign-in" },
+  ],
   preferences: [
     {
       id: "cloudKeys",
@@ -193,14 +244,34 @@ export const cloud = defineFeature({
       default: "on",
     },
   ],
-  actions: [submit, download],
+  actions: [submit, download, signInAction, signOutAction],
   queries: [
+    defineQuery({
+      id: "cloud.account",
+      description: "Who is signed in to Beacon Cloud on this Mac, their plan and credits left, and their edits (the latest version of each, with its page on app.beaconedit.com)",
+      args: z.strictObject({}),
+      run: async (_, ctx): Promise<CloudAccount> => {
+        const accountUrl = `${CLOUD_WEB}/?page=account`;
+        const c = await credential(ctx).catch((e: Error) => e);
+        if (c instanceof Error) return { signedIn: false, accountUrl, edits: [], error: c.message };
+        if (!c) return { signedIn: false, accountUrl, edits: [] };
+        const who = { signedIn: true, ...(c.signedIn ? {} : { token: true }), ...(c.email ? { email: c.email } : {}), accountUrl };
+        try {
+          const [account, jobs] = await Promise.all([call<{ plan?: string; left?: number | null; used?: number; unlimited?: boolean }>(c, "/account"), call<CloudJob[]>(c, "/jobs")]);
+          const n = (v: unknown) => (typeof v === "number" ? v : undefined);
+          const [left, used] = [n(account.left), n(account.used)];
+          return { ...who, ...(account.plan ? { plan: account.plan } : {}), ...(left !== undefined ? { left } : {}), ...(used !== undefined ? { used } : {}), ...(account.unlimited ? { unlimited: true } : {}), edits: latestEdits(jobs) };
+        } catch (e) {
+          return { ...who, edits: [], error: (e as Error).message };
+        }
+      },
+    }),
     defineQuery({
       id: "cloud.jobs",
       description: "The user's Beacon Cloud jobs, newest first: state (uploading, queued, running, done, failed), the step running, each finished step's seconds, and when done the download link (`result.url`, valid 14 days)",
       args: z.strictObject({ id: z.string().optional().describe("One job") }),
       run: async ({ id }, ctx) => {
-        const token = await tokenOf(ctx.secret);
+        const token = await needCredential(ctx);
         return id ? call<CloudJob>(token, `/jobs/${id}`) : call<CloudJob[]>(token, "/jobs");
       },
     }),
