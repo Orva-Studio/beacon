@@ -1,6 +1,6 @@
 import { produce } from "immer";
 import { z } from "zod";
-import { defineCommand, type CommandDef } from "./feature";
+import { defineCommand, type CommandContext, type CommandDef } from "./feature";
 import { assetIds, clipEnd, isFree } from "./edit";
 import type { FeatureRegistry } from "./registry";
 import { AssetSchema, changedSettings, IdSchema as Id, RationalSchema, SecondsSchema as Seconds, SettingsSchema, trackName, type Clip, type Project, type Track } from "./schema";
@@ -38,9 +38,18 @@ function freeAbove(doc: Project, ctx: { newId: (prefix: string) => string }, sta
   return t;
 }
 
+function withDefaults(ctx: CommandContext, type: string, props: Clip["props"]): Clip["props"] {
+  let out = props;
+  for (const [group, values] of Object.entries(ctx.clipDefaults?.() ?? {})) {
+    const def = ctx.registry.group(type, group);
+    if (def) out = { ...out, [group]: { ...def.defaults(), ...values, ...(props[group] as object | undefined) } };
+  }
+  return out;
+}
+
 function placeClips(
   doc: Project,
-  ctx: { newId: (prefix: string) => string },
+  ctx: CommandContext,
   specs: { type: string; duration: Ticks; mediaStart?: Ticks; props: Clip["props"]; assetId?: string; link?: string }[],
   time: number,
   track?: string,
@@ -70,7 +79,7 @@ function placeClips(
     }
     const t = at && takes(at, i) ? at : add(from + i);
     const id = ctx.newId("clip");
-    t.clips.push({ id, type: spec.type, start, duration: durations[i]!, mediaStart: spec.mediaStart ?? 0, ...(spec.assetId ? { assetId: spec.assetId } : {}), ...(links.has(keys[i]) ? { linkId: links.get(keys[i]) } : {}), props: spec.props, effects: [], animations: [] });
+    t.clips.push({ id, type: spec.type, start, duration: durations[i]!, mediaStart: spec.mediaStart ?? 0, ...(spec.assetId ? { assetId: spec.assetId } : {}), ...(links.has(keys[i]) ? { linkId: links.get(keys[i]) } : {}), props: withDefaults(ctx, spec.type, spec.props), effects: [], animations: [] });
     return id;
   });
 }
@@ -372,7 +381,7 @@ export const CORE_COMMANDS: CommandDef[] = [
     }),
     apply(doc, { track, start, duration, mediaStart, ...rest }, ctx) {
       const id = ctx.newId("clip");
-      const clip: Clip = { id, start: snapSeconds(start, doc.settings.fps), duration: snapSeconds(duration, doc.settings.fps), ...rest, effects: [], animations: [] };
+      const clip: Clip = { id, start: snapSeconds(start, doc.settings.fps), duration: snapSeconds(duration, doc.settings.fps), ...rest, props: withDefaults(ctx, rest.type, rest.props), effects: [], animations: [] };
       if (mediaStart !== undefined) clip.mediaStart = secondsToTicks(mediaStart);
       if (clip.duration <= 0) throw new Error("duration is under one frame");
       (track === undefined ? freeAbove(doc, ctx, clip.start, clip.start + clip.duration) : findTrack(doc, track)).clips.push(clip);

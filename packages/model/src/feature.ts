@@ -398,6 +398,8 @@ export interface CommandContext {
   data<T>(assetId: string, key: string): T | undefined;
   /** The user's decisions, for a command's settings not given to default to their habit as its query's do. */
   memory?: Memory;
+  /** The user's values for prop groups (Settings › Recording's cursor size, `{ cursor: { scale } }`), under what a command is given, on each clip it makes. */
+  clipDefaults?: () => Record<string, Record<string, unknown>>;
 }
 
 export interface CommandDef<A = any, R = unknown> {

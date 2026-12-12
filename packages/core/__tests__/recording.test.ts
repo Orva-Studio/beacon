@@ -47,7 +47,7 @@ test.skipIf(!existsSync(TAKE))("a take whose microphone stopped saving at once s
   await core.close(h);
 }, 60_000);
 
-test.skipIf(!existsSync(TAKE))("a take goes where Settings › Recording says (the playhead, or the Media Bin only) with its cursor at the Cursor Size, which any recording imported gets too", async () => {
+test.skipIf(!existsSync(TAKE))("a take goes where Settings › Recording says (the playhead, or the Media Bin only) with its cursor at the Cursor Size, which any recording imported, placed from the Media Bin or added gets too", async () => {
   const take = join(dir, "place.brec");
   cpSync(TAKE, take, { recursive: true });
   const recorder = join(dir, "beacon-recorder-place");
@@ -67,6 +67,16 @@ test.skipIf(!existsSync(TAKE))("a take goes where Settings › Recording says (t
   const cursorOf = (ids: string[]) => ids.map(clip).filter((c) => c.props.cursor).map((c) => (c.props.cursor as { scale: number }).scale);
   // An imported recording takes the Cursor Size too.
   expect(cursorOf(imported.clips)).toEqual([3]);
+  // Placed again from the Media Bin, or added as a clip: the same; a size given wins.
+  const end = Math.max(...core.doc(h).tracks.flatMap((t) => t.clips).map((c) => (c.start + c.duration) / 705_600_000));
+  const made = async (command: string, args: unknown) => (await core.run(h, command, args)).results[0];
+  const placed = (await made("asset.place", { asset: imported.assets[0]!, time: end + 1 })) as string[];
+  expect(cursorOf(placed)).toEqual([3]);
+  const screen = clip(imported.clips.find((id) => clip(id).props.cursor)!);
+  const added = (await made("clip.add", { type: screen.type, assetId: screen.assetId, start: end + 60, duration: 1 })) as string;
+  const given = (await made("clip.add", { type: screen.type, assetId: screen.assetId, start: end + 62, duration: 1, props: { cursor: { scale: 2 } } })) as string;
+  expect(cursorOf([added, given])).toEqual([3, 2]);
+  await core.run(h, "clip.remove", { clips: [...placed, added, given] });
   await core.run(h, "playhead.set", { time: 1 });
   await core.recordStart(h);
   const r = await core.recordStop();

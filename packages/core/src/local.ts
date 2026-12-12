@@ -198,6 +198,12 @@ export class LocalCore implements BeaconCore {
     return p;
   }
 
+  /** Recordings made, imported, placed or added start with the cursor size Settings › Recording gives (100% unset). */
+  #clipDefaults(): Record<string, Record<string, unknown>> {
+    const scale = this.#config.settings().cursorScale;
+    return scale === undefined || scale === 1 ? {} : { cursor: { scale } };
+  }
+
   #attach(path: string, doc: Project): ProjectHandle {
     let current = doc;
     const data = new DerivedData(this.registry, this.cacheDir, () => current, this.#pref);
@@ -212,7 +218,7 @@ export class LocalCore implements BeaconCore {
       },
     };
     // Commands only read the decisions: what they cut is recorded by the plan that runs them.
-    const store = new ProjectStore(this.registry, doc, { newId: shortId, data: data.get, memory: { ...memory, record: () => {} }, author: currentAuthor, authorName: (a) => (a === undefined ? "you" : agentName(a)) });
+    const store = new ProjectStore(this.registry, doc, { newId: shortId, data: data.get, memory: { ...memory, record: () => {} }, clipDefaults: () => this.#clipDefaults(), author: currentAuthor, authorName: (a) => (a === undefined ? "you" : agentName(a)) });
     lock(path, this.#owner);
     store.subscribe((e) => void (current = e.doc));
     const p: OpenProject = {
