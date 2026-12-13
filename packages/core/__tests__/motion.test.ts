@@ -6,6 +6,8 @@ import { regionOfClip, type MotionProps, type MotionState } from "@beacon/featur
 import { Web } from "@beacon/features/src/motion/web";
 import { secondsToTicks } from "@beacon/model";
 import { LocalCore } from "../src";
+import { version as GSAP } from "../../features/node_modules/gsap/package.json";
+import { version as THREE } from "../../features/node_modules/three/package.json";
 
 const dir = mkdtempSync(join(tmpdir(), "beacon-motion-"));
 
@@ -86,10 +88,10 @@ test("motion graphics designed by OpenAI as HTML, with examples from the catalog
   expect(doc).toContain("Content-Security-Policy");
   // Nothing fades in or out unless the composition does it.
   expect(doc).not.toMatch(/#beacon-stage \{[^}]*animation/);
-  expect(doc).toContain("GSAP 3.15.0");
+  expect(doc).toContain(`GSAP ${GSAP}`);
   // Libraries only where used: the map, not three.js.
   expect(doc).toContain("BEACON_COUNTRIES");
-  expect(doc).not.toContain("three.js 0.186");
+  expect(doc).not.toContain(`three.js ${THREE}`);
   // Another Look draws it again from the same composition: no AI asked.
   const calls = asked.length;
   await core.run(h, "motion.style", { clips: [id], look: "tech" });
