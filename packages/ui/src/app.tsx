@@ -45,6 +45,8 @@ export interface Host extends ActionHost, ExportHost, RecordHost, SettingsHost, 
   run(command: string, args?: unknown, label?: string, coalesce?: string): void;
   /** A read-only query of the open project (`callout.textLayout`, `callout.fonts`…), as agents run them. */
   query(name: string, args?: unknown): Promise<unknown>;
+  /** A query about the app (Beacon Cloud's account), with or without a project open. */
+  appQuery(name: string, args?: unknown): Promise<unknown>;
   undo(): void;
   redo(): void;
   undoAgents(): void;

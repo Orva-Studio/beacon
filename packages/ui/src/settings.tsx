@@ -12,7 +12,7 @@ import { MemorySettings, type MemoryHost } from "./memory-settings";
 
 export interface SettingsHost extends SyncCheckHost, TranscriptsHost, ShortcutsHost, MemoryHost {
   run(command: string, args?: unknown, label?: string): void;
-  query(name: string, args?: unknown): Promise<unknown>;
+  appQuery(name: string, args?: unknown): Promise<unknown>;
   setAppSettings(patch: SettingsPatch): void;
   proxySpace(): Promise<number>;
   deleteAllProxies(): Promise<number>;

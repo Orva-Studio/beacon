@@ -9,10 +9,9 @@ import { whenOpened } from "./start-screen";
 /** Beacon Cloud's web app, opened for the account when nobody's signed in. */
 export const CLOUD_APP = "https://app.beaconedit.com";
 
-/** What Settings › AI's Beacon Cloud tab needs: the account (a query), Sign In and Out (actions), a page in the browser. */
+/** What Settings › AI's Beacon Cloud tab needs: the account, Sign In and Out (queries about the app, so they work with no project open), a page in the browser. */
 export interface CloudHost {
-  query(name: string, args?: unknown): Promise<unknown>;
-  run(command: string, args?: unknown, label?: string): void;
+  appQuery(name: string, args?: unknown): Promise<unknown>;
   openUrl(url: string): void;
 }
 
@@ -26,7 +25,7 @@ function CloudTab({ host }: { host: CloudHost }) {
   const [account, setAccount] = useState<CloudAccount>();
   const [signingIn, setSigningIn] = useState(false);
   const read = async () => {
-    const a = (await host.query("cloud.account").catch((e: Error) => ({ signedIn: false, accountUrl: CLOUD_APP, edits: [], error: e.message }))) as CloudAccount;
+    const a = (await host.appQuery("cloud.account").catch((e: Error) => ({ signedIn: false, accountUrl: CLOUD_APP, edits: [], error: e.message }))) as CloudAccount;
     setAccount(a);
     return a;
   };
@@ -37,17 +36,20 @@ function CloudTab({ host }: { host: CloudHost }) {
     const started = Date.now();
     const t = setInterval(async () => {
       const a = await read();
-      if ((a.signedIn && !a.token) || Date.now() - started > 5 * 60_000) setSigningIn(false);
+      if ((a.signedIn && !a.token) || !a.signingIn || Date.now() - started > 5 * 60_000) setSigningIn(false);
     }, 1500);
     return () => clearInterval(t);
   }, [signingIn]);
-  const signIn = () => {
-    setSigningIn(true);
-    host.run("cloud.signIn", {});
+  const signIn = async () => {
+    const started = await host.appQuery("cloud.signIn").then(
+      () => true,
+      (e: Error) => (setAccount((a) => ({ ...(a ?? { signedIn: false, accountUrl: CLOUD_APP, edits: [] }), error: e.message })), false),
+    );
+    setSigningIn(started);
   };
-  const signOut = () => {
-    host.run("cloud.signOut", {});
-    setTimeout(() => void read(), 500);
+  const signOut = async () => {
+    await host.appQuery("cloud.signOut").catch(() => {});
+    await read();
   };
   if (!account) return <div className="text-caption text-text-faint" data-ai-cloud>Loading…</div>;
   const signedIn = account.signedIn && !account.token;
@@ -204,6 +206,7 @@ export function AiSettings({ prefs, secrets, host, changed, keySet, waiting, sta
         const secret = secrets.find((s) => s.id === k.id);
         return secret && <SecretRow key={k.id} secret={secret} label={k.label} use={k.use} placeholder={k.placeholder} host={host} saved={saved(k.id)} />;
       })}
+      {pick("cloudKeys", "Use in Beacon Cloud")}
       <div className="mt-2 text-label font-medium text-text-muted">Motion Graphics</div>
       {pick("motionPlanner", "Made by")}
       <StylesList

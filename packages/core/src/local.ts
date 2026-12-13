@@ -930,6 +930,19 @@ export class LocalCore implements BeaconCore {
     return await this.registry.runQuery(name, args, this.#queryContext(p));
   }
 
+  /** A query about the app (`app`), answered with or without a project open. */
+  async appQuery(name: string, args: unknown = {}): Promise<unknown> {
+    if (!this.registry.queries.get(name)?.app) throw new Error(`"${name}" isn't a query about the app`);
+    return await this.registry.runQuery(name, args, {
+      project: createProject(this.registry),
+      registry: this.registry,
+      data: () => undefined,
+      pref: this.#pref,
+      secret: (id: string) => this.#config.secrets.get(id),
+      saveSecret: async (id: string, value: string | null) => void (await this.#config.setSecret(id, value)),
+    });
+  }
+
   #queryContext(p: OpenProject) {
     return { project: p.store.doc, registry: this.registry, data: p.data.get, pref: p.data.pref, memory: p.memory, session: p.session.state, secret: (id: string) => this.#config.secrets.get(id), saveSecret: async (id: string, value: string | null) => void (await this.#config.setSecret(id, value)) };
   }

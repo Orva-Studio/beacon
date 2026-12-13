@@ -1,6 +1,6 @@
 import { expect } from "bun:test";
 
-/** Beacon Cloud's sign-in (the Worker's OAuth) and its API for the Beacon app (`/desktop/*`), as deployed. */
+/** Beacon Cloud's sign-in (the Worker's OAuth) and its API for the Beacon app (`/mcp/app/*`), as deployed. */
 export function signInStandIn() {
   const seen: string[] = [];
   let issued = 0;
@@ -27,12 +27,12 @@ export function signInStandIn() {
         // The first token is already as good as expired, so the next call refreshes it.
         return Response.json({ access_token: access, refresh_token: `rt-${issued}`, expires_in: issued === 1 ? 30 : 3600 });
       }
-      if (!url.pathname.startsWith("/desktop/")) return new Response("not found", { status: 404 });
+      if (!url.pathname.startsWith("/mcp/app/")) return new Response("not found", { status: 404 });
       if (!live.has((req.headers.get("authorization") ?? "").replace("Bearer ", ""))) return new Response("no", { status: 401 });
-      if (url.pathname === "/desktop/me") return Response.json({ email: "ada@example.com" });
-      if (url.pathname === "/desktop/account") return Response.json({ plan: "Creator", left: 412, used: 88, unlimited: false });
+      if (url.pathname === "/mcp/app/me") return Response.json({ email: "ada@example.com" });
+      if (url.pathname === "/mcp/app/account") return Response.json({ plan: "Creator", left: 412, used: 88, unlimited: false });
       const ago = (hours: number) => Math.round(Date.now() / 1000 - hours * 3600);
-      if (url.pathname === "/desktop/jobs")
+      if (url.pathname === "/mcp/app/jobs")
         return Response.json([
           { id: "job-c", title: "Launch video", state: "running", step: "Rough cut", created: ago(1), root: "job-a" },
           { id: "job-b", title: "Short", state: "done", created: ago(26) },

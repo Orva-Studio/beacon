@@ -17,8 +17,8 @@
   },
   "devDependencies": {
     "@beacon/camtasia": "workspace:*",
-    "gsap": "3.15.0",
-    "three": "0.186.1",
+    "gsap": "3.15.1",
+    "three": "0.187.0",
     "topojson-client": "3.1.0",
     "world-atlas": "2.0.2"
   }

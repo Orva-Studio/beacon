@@ -579,7 +579,7 @@ const reviseAction = defineAction({
 const code = defineAction({
   id: "motion.code",
   description:
-    "Draw a motion graphic (`clip`, else the selected one) from `html` written by hand (the inside of its page's <body>, as the take it shows has it: motion.page gives the whole page) as a new take made by \"you\", no AI and no cost, one undo step; a clip not made yet gets it as its first take, named from its prompt. Runs as a job",
+    "Draw a motion graphic (`clip`, else the selected one) from `html` written by hand (the inside of its page's <body>, as the take it shows has it: motion.page gives the whole page; beacon://docs/motion-graphics says how to write one: seekable animation, GSAP and three.js by naming them) as a new take made by \"you\", no AI and no cost, one undo step; a clip not made yet gets it as its first take, named from its prompt. Runs as a job",
   args: z.strictObject({ clip: z.string().min(1).optional(), html: z.string().trim().min(1) }),
   resolve: ({ clip: id, html }, ctx) => {
     const clip = targets(ctx, id ? [id] : undefined)[0]!;

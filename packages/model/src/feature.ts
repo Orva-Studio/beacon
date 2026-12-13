@@ -470,6 +470,11 @@ export interface QueryDef<A = any> {
   resource?: { uri: string; name: string; mimeType: "text/plain" | "application/json" };
   /** The plain-text overview shown when a project is opened. */
   summary?: boolean;
+  /**
+   * About the app, not a project (an account): read with or without a project open (`LocalCore.appQuery`), its
+   * context's project an empty one. May change only what its feature keeps itself (a sign-in, through saveSecret).
+   */
+  app?: boolean;
 }
 
 /** A file written beside an export (captions as `.srt`), from what the exported range shows. */

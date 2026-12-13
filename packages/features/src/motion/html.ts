@@ -47,17 +47,20 @@ const EASE: Record<Look["easing"], string> = {
  * What a composition may use, and what Beacon draws around it: told to the AI that writes one, and kept in step with
  * `page`'s style and runtime.
  */
+/** A vendored library's version, from its header, so the contract never names a stale one. */
+const version = (source: string, header: RegExp) => header.exec(source.slice(0, 300))?.[1] ?? "";
+
 export const CONTRACT = `The page is exactly the box, its background transparent: the video shows wherever nothing is drawn.
 Write only the inside of <body>: HTML, <style> and <script> blocks, inline SVG. Nothing loads from outside the page (no network, no external files, fonts or images): draw with CSS and SVG.
 Design freely with any CSS: gradients, filters and blur, blend modes, masks, clip-path, SVG shapes and strokes. (backdrop-filter does nothing: the video isn't behind the page.)
 The Look is the default design, as variables: var(--heading) and var(--body) fonts with var(--heading-weight) and var(--body-weight), var(--text), var(--accent) and var(--card) colours, var(--shadow) for a text-shadow or box-shadow. When the brief asks for other colours, fonts or styles, the brief wins: use your own.
 Animate, every way seekable (Beacon seeks the page to each frame's time; there is no real time):
 - CSS @keyframes animations, their animation-delay in seconds from the clip's start.
-- GSAP 3 (the global gsap, core only, no plugins): tweens and timelines built when the page loads, positioned in seconds from the clip's start. Optionally register a paused timeline as window.__timelines = { main: tl }.
+- GSAP ${version(gsap, /GSAP (\d+\.\d+\.\d+)/)} (the global gsap, core only, no plugins): tweens and timelines built when the page loads, positioned in seconds from the clip's start. Optionally register a paused timeline as window.__timelines = { main: tl }.
 - window.__frame = (t) => { ... }: called with each frame's time in seconds, for anything drawn from the time: a <canvas> (2D or WebGL), particles, a shader.
 No requestAnimationFrame, timers, transitions, Date.now() or Math.random(): they don't follow the seek. Randomness comes from a seeded generator (e.g. mulberry32), and a particle's position is a function of t, not of the frame before.
 Libraries, used by naming them (each is there when the page uses it):
-- THREE: three.js 0.186 (core, no addons) for 3D: new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }), its canvas appended to the page, and renderer.render(scene, camera) inside window.__frame(t) after setting the scene for t. Shadows, lights, materials, CanvasTexture for text on meshes.
+- THREE: three.js ${version(three, /three\.js (\d+\.\d+\.\d+)/)} (core, no addons) for 3D: new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }), its canvas appended to the page, and renderer.render(scene, camera) inside window.__frame(t) after setting the scene for t. Shadows, lights, materials, CanvasTexture for text on meshes.
 - BeaconMap: real world geography (Natural Earth countries). const m = BeaconMap.create({ width, height, center: [lon, lat], zoom: 1, projection: "mercator" | "equirectangular" }) gives m.land, m.borders, m.country("Japan"), m.graticule(15) as SVG path data in page pixels, m.project([lon, lat]) → [x, y], and m.arc(from, to, bend) a curved route between two [lon, lat] as path data. zoom 1 fits 360° of longitude to the width; centre on the region the story is in (the Pacific for San Francisco → Tokyo: center [-170, 35]). To zoom in during the clip, scale a wrapper around the <svg> with transform-origin at the projected point and vector-effect: non-scaling-stroke on strokes. A non-scaling stroke measures stroke-dasharray and stroke-dashoffset in screen pixels, so a line drawn on with dashes inside a scaled group must multiply them by the scale (or skip non-scaling-stroke on it and divide its stroke-width instead).
 Optional helpers Beacon animates in the Look's entrance:
 - span.w: one word that comes in when it is said, data-t="<seconds from the clip's start>" (from the word times given). Keep a space between words; in a flex or grid row, give the row a gap.

@@ -9,7 +9,7 @@ export const CLOUD_WEB = "https://app.beaconedit.com";
 
 /** Beacon Cloud's API, for an access token; `BEACON_CLOUD_URL` points it elsewhere (a test, another deployment). */
 export const api = () => (process.env.BEACON_CLOUD_URL ?? "https://richardbray89--beacon-cloud-api.us-east.modal.run").replace(/\/$/, "");
-/** Where Beacon signs in (the remote MCP's OAuth) and its API as the person signed in (`/desktop`); `BEACON_CLOUD_AUTH` for a test. */
+/** Where Beacon signs in (the remote MCP's OAuth) and its API as the person signed in (`/mcp/app`); `BEACON_CLOUD_AUTH` for a test. */
 const auth = () => (process.env.BEACON_CLOUD_AUTH ?? "https://mcp.beaconedit.com").replace(/\/$/, "");
 
 interface Session {
@@ -32,6 +32,10 @@ export interface Credential {
   token: string;
   email?: string;
   signedIn: boolean;
+  /** A signed-in token's expiry (ms); `call` renews it before then, so a long upload outlives its first token. */
+  expires?: number;
+  /** A fresh one (refreshed when `force`, as after a 401). */
+  renew?: (force?: boolean) => Promise<Credential | undefined>;
 }
 
 /** Opens a page in the browser; a test swaps it. */
@@ -80,12 +84,12 @@ async function refreshed(s: Session, secrets: Secrets): Promise<Session> {
 }
 
 /** How to call Beacon Cloud now, or undefined when nobody is signed in and no access token is set. */
-export async function credential(secrets: Secrets): Promise<Credential | undefined> {
+export async function credential(secrets: Secrets, force = false): Promise<Credential | undefined> {
   const raw = await secrets.secret?.(SESSION);
   if (raw) {
     let s = JSON.parse(raw) as Session;
-    if (s.expires - 60_000 < Date.now()) s = await refreshed(s, secrets);
-    return { base: `${auth()}/desktop`, token: s.access, signedIn: true, ...(s.email ? { email: s.email } : {}) };
+    if (force || s.expires - 60_000 < Date.now()) s = await refreshed(s, secrets);
+    return { base: `${auth()}/mcp/app`, token: s.access, signedIn: true, expires: s.expires, renew: (f) => credential(secrets, f), ...(s.email ? { email: s.email } : {}) };
   }
   const token = await secrets.secret?.(TOKEN);
   return token ? { base: api(), token, signedIn: false } : undefined;
@@ -97,9 +101,23 @@ export async function needCredential(secrets: Secrets): Promise<Credential> {
   return c;
 }
 
+/** Updates `c` in place with a renewed token, so every later call with it uses the new one. */
+async function renew(c: Credential, force: boolean) {
+  const next = await c.renew?.(force);
+  if (!next) throw new Error("not signed in to Beacon Cloud: sign in in Settings › AI (Beacon Cloud)");
+  Object.assign(c, next);
+}
+
 export async function call<T>(c: Credential, path: string, init: RequestInit = {}): Promise<T> {
   const signal = jobSignal();
-  const r = await fetch(`${c.base}${path}`, { ...init, ...(signal ? { signal } : {}), headers: { Authorization: `Bearer ${c.token}`, ...init.headers } });
+  if (c.renew && c.expires !== undefined && c.expires - 60_000 < Date.now()) await renew(c, false);
+  const send = () => fetch(`${c.base}${path}`, { ...init, ...(signal ? { signal } : {}), headers: { Authorization: `Bearer ${c.token}`, ...init.headers } });
+  let r = await send();
+  // Revoked or expired early: one refresh, then the same request again (a PUT's body is a file slice, readable twice).
+  if (r.status === 401 && c.renew) {
+    await renew(c, true);
+    r = await send();
+  }
   if (r.status === 401 || r.status === 403) throw new Error(c.signedIn ? "Beacon Cloud refused the sign-in: sign out and in again in Settings › AI" : "Beacon Cloud refused the access token: check it in Settings › AI");
   if (!r.ok) throw new Error(`Beacon Cloud: ${init.method ?? "GET"} ${path} failed (${r.status}) ${(await r.text()).slice(0, 300)}`);
   return (await r.json()) as T;
@@ -154,7 +172,7 @@ export async function signIn(secrets: Secrets, progress?: (stage: string) => voi
     ]);
     if ("error" in got) throw new Error(got.error === "access_denied" ? "sign-in cancelled" : `sign-in failed: ${got.error}`);
     const t = await tokens({ grant_type: "authorization_code", code: got.code, redirect_uri: redirect, client_id: client, code_verifier: verifier });
-    const me = await fetch(`${auth()}/desktop/me`, { headers: { Authorization: `Bearer ${t.access_token}` } });
+    const me = await fetch(`${auth()}/mcp/app/me`, { headers: { Authorization: `Bearer ${t.access_token}` } });
     const email = me.ok ? ((await me.json()) as { email?: string }).email : undefined;
     await secrets.saveSecret?.(SESSION, JSON.stringify(sessionOf(client, t, email)));
     return email ? { email } : {};

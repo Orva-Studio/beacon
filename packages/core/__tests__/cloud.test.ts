@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { LocalCore } from "../src";
-import { setOpenPage } from "../../features/src/cloud/auth";
+import { call, credential, setOpenPage } from "../../features/src/cloud/auth";
 import { signInStandIn } from "./helpers/cloud-sign-in";
 
 const FIXTURES = process.env.BEACON_FIXTURES ?? join(homedir(), "beacon-fixtures");
@@ -175,7 +175,28 @@ test.skipIf(!existsSync(TAKE))("Send to Beacon Cloud: a recording's folder goes 
   }
 }, 60_000);
 
-test("Sign In to Beacon Cloud: the browser's answer comes back to Beacon, which keeps the tokens, shows the account and each edit's latest version, refreshes an expired token, and is signed out when a refresh is refused or on Sign Out", async () => {
+test.skipIf(!existsSync(TAKE))("Send to Beacon Cloud finds the footage inside a group", async () => {
+  const { server, jobs } = standIn(1024 * 1024);
+  process.env.BEACON_CLOUD_URL = `http://localhost:${server.port}`;
+  const core = new LocalCore({ cacheDir: join(dir, "cache-group"), configDir: join(dir, "config-group"), secrets: { get: async (id) => (id === "beacon-cloud-token" ? "bc_test" : undefined), set: async () => {} } });
+  try {
+    const h = await core.create({ path: join(dir, "group.beproj") });
+    const r = await core.import(h, [TAKE]);
+    for (const j of r.jobs) await core.cancelJob(j).catch(() => {});
+    const clips = core.doc(h).tracks.flatMap((t) => t.clips.map((c) => c.id));
+    await core.run(h, "clip.group", { clips });
+    expect(core.doc(h).tracks.flatMap((t) => t.clips).every((c) => !c.assetId)).toBe(true);
+    const sent = (await core.run(h, "cloud.submit", {})).results.at(-1) as { job: string };
+    await waitJob(core, sent.job);
+    expect(jobs.get("job-1")!.files.map((f) => f.name)).toContain("take.brec/screen.mp4");
+    await core.close(h);
+  } finally {
+    delete process.env.BEACON_CLOUD_URL;
+    server.stop(true);
+  }
+}, 60_000);
+
+test("Sign In to Beacon Cloud, with no project open: the browser's answer comes back to Beacon, which keeps the tokens, shows the account and each edit's latest version, refreshes an expired token, and is signed out when a refresh is refused or on Sign Out", async () => {
   const { server, seen, browse, live, refuse } = signInStandIn();
   process.env.BEACON_CLOUD_AUTH = `http://localhost:${server.port}`;
   setOpenPage((url) => void browse(url));
@@ -183,13 +204,12 @@ test("Sign In to Beacon Cloud: the browser's answer comes back to Beacon, which 
   const core = new LocalCore({ cacheDir: join(dir, "cache-sign-in"), configDir: join(dir, "config-sign-in"), secrets: { get: async (id) => secrets.get(id), set: async (id, v) => void (v === null ? secrets.delete(id) : secrets.set(id, v)) } });
   type Account = { signedIn: boolean; email?: string; plan?: string; left?: number; edits: { id: string; title: string; state: string; url: string }[]; error?: string };
   try {
-    const h = await core.create({ path: join(dir, "sign-in.beproj") });
-    expect(((await core.query(h, "cloud.account")) as Account).signedIn).toBe(false);
-    const started = (await core.run(h, "cloud.signIn", {})).results.at(-1) as { job: string };
-    await waitJob(core, started.job);
+    expect(((await core.appQuery("cloud.account")) as Account).signedIn).toBe(false);
+    expect(await core.appQuery("cloud.signIn")).toEqual({ signingIn: true });
+    for (let i = 0; i < 200 && !secrets.has("beacon-cloud-sign-in"); i++) await Bun.sleep(25);
     expect(JSON.parse(secrets.get("beacon-cloud-sign-in")!)).toMatchObject({ client: "client-1", access: "at-1", refresh: "rt-1", email: "ada@example.com" });
     // The first token expires within the minute: refreshed before the account is read.
-    const a = (await core.query(h, "cloud.account")) as Account;
+    const a = (await core.appQuery("cloud.account")) as Account;
     expect(a).toMatchObject({ signedIn: true, email: "ada@example.com", plan: "Creator", left: 412 });
     expect(a.edits.map((e) => [e.id, e.state, e.url])).toEqual([
       ["job-c", "running", "https://app.beaconedit.com/?edit=job-a"],
@@ -197,19 +217,31 @@ test("Sign In to Beacon Cloud: the browser's answer comes back to Beacon, which 
     ]);
     expect(JSON.parse(secrets.get("beacon-cloud-sign-in")!).access).toBe("at-2");
     expect(seen.filter((s) => s === "POST /oauth/token")).toHaveLength(2);
+    // A token held across a long upload: renewed before it expires, and again when Beacon Cloud refuses it, the same
+    // credential carrying on with the new one.
+    const kept = { secret: async (id: string) => secrets.get(id), saveSecret: async (id: string, v: string | null) => void (v === null ? secrets.delete(id) : secrets.set(id, v)) };
+    const held = (await credential(kept))!;
+    // An hour on: the token's time is up.
+    held.expires = Date.now();
+    secrets.set("beacon-cloud-sign-in", JSON.stringify({ ...JSON.parse(secrets.get("beacon-cloud-sign-in")!), expires: Date.now() }));
+    await call(held, "/account");
+    expect(held.token).toBe("at-3");
+    live.delete("at-3");
+    expect(await call(held, "/account")).toMatchObject({ plan: "Creator" });
+    expect(held.token).toBe("at-4");
     // Revoked: the refresh is refused and Beacon is signed out, saying so.
     live.clear();
     const s = JSON.parse(secrets.get("beacon-cloud-sign-in")!);
     secrets.set("beacon-cloud-sign-in", JSON.stringify({ ...s, expires: 0 }));
     refuse();
-    expect(((await core.query(h, "cloud.account")) as Account).error).toMatch(/signed you out: sign in again/);
+    expect(((await core.appQuery("cloud.account")) as Account).error).toMatch(/signed you out: sign in again/);
     expect(secrets.has("beacon-cloud-sign-in")).toBe(false);
     // Sign Out removes the sign-in.
     secrets.set("beacon-cloud-sign-in", JSON.stringify(s));
-    const out = (await core.run(h, "cloud.signOut", {})).results.at(-1) as { job: string };
-    await waitJob(core, out.job);
+    await core.appQuery("cloud.signOut");
     expect(secrets.has("beacon-cloud-sign-in")).toBe(false);
-    await core.close(h);
+    // Only queries about the app run without a project.
+    await expect(core.appQuery("cloud.jobs")).rejects.toThrow(/isn't a query about the app/);
   } finally {
     delete process.env.BEACON_CLOUD_AUTH;
     server.stop(true);

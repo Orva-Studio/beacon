@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "nod
 import { basename, dirname, join, relative, sep } from "node:path";
 import { z } from "zod";
 import { jobSignal } from "@beacon/media";
-import { assetName, defineAction, defineFeature, defineQuery } from "@beacon/model";
+import { assetName, defineAction, defineFeature, defineQuery, walkClips, type QueryContext } from "@beacon/model";
 
 import { call, CLOUD_WEB, credential, needCredential, SESSION, signIn, TOKEN } from "./auth";
 
@@ -37,6 +37,8 @@ export interface CloudAccount {
   /** The latest version of each edit, newest first; `created` in seconds since the epoch. */
   edits: { id: string; title: string; state: CloudJob["state"]; step?: string | null; created: number; url: string }[];
   error?: string;
+  /** A sign-in is waiting in the browser. */
+  signingIn?: boolean;
 }
 
 /** A file's SHA-256, which Beacon Cloud keeps uploads by: a file sent before isn't sent again. Remembered while Beacon runs. */
@@ -83,7 +85,7 @@ const submit = defineAction({
     music: z.boolean().default(false).describe("Add music: needs the user's Epidemic Sound key and Use My Keys in Beacon Cloud on; downloads count against their subscription"),
   }),
   resolve: ({ title, instructions, music }, ctx) => {
-    const used = new Set(ctx.project.tracks.flatMap((t) => t.clips.map((c) => c.assetId)).filter(Boolean));
+    const used = new Set([...walkClips(ctx.project.tracks, ctx.registry)].map(({ clip }) => clip.assetId).filter(Boolean));
     const assets = Object.values(ctx.project.assets).filter((a) => used.has(a.id) && (a.kind === "video" || a.kind === "audio" || a.kind === "recording"));
     if (!assets.length) throw new Error("nothing to send: put a recording, video or audio on the timeline first");
     // A standalone project goes up whole and is edited as it is; otherwise its media, into a new project there.
@@ -178,36 +180,52 @@ const download = defineAction({
   },
 });
 
-const signInAction = defineAction({
+async function account(ctx: QueryContext): Promise<CloudAccount> {
+  const accountUrl = `${CLOUD_WEB}/?page=account`;
+  const c = await credential(ctx).catch((e: Error) => e);
+  if (c instanceof Error) return { signedIn: false, accountUrl, edits: [], error: c.message };
+  if (!c) return { signedIn: false, accountUrl, edits: [] };
+  const who = { signedIn: true, ...(c.signedIn ? {} : { token: true }), ...(c.email ? { email: c.email } : {}), accountUrl };
+  try {
+    const [account, jobs] = await Promise.all([call<{ plan?: string; left?: number | null; used?: number; unlimited?: boolean }>(c, "/account"), call<CloudJob[]>(c, "/jobs")]);
+    const n = (v: unknown) => (typeof v === "number" ? v : undefined);
+    const [left, used] = [n(account.left), n(account.used)];
+    return { ...who, ...(account.plan ? { plan: account.plan } : {}), ...(left !== undefined ? { left } : {}), ...(used !== undefined ? { used } : {}), ...(account.unlimited ? { unlimited: true } : {}), edits: latestEdits(jobs) };
+  } catch (e) {
+    return { ...who, edits: [], error: (e as Error).message };
+  }
+}
+
+/** The sign-in waiting in the browser, if any, and why the last one failed (shown by cloud.account). */
+let signing: Promise<void> | undefined;
+let signInError: string | undefined;
+
+const signInQuery = defineQuery({
   id: "cloud.signIn",
-  description: "Sign in to Beacon Cloud in the user's browser (Settings › AI › Beacon Cloud's Sign In): only the user does this, never an agent",
+  description: "Sign in to Beacon Cloud in the user's browser (Settings › AI › Beacon Cloud's Sign In): only the user does this, never an agent. Returns at once; cloud.account says when it lands",
   args: z.strictObject({}),
-  resolve: () => ({
-    label: "Sign In to Beacon Cloud",
-    task: {
-      label: "Sign in to Beacon Cloud",
-      run: async (env) => {
-        const { email } = await signIn(env, (stage) => env.progress(0.1, stage));
-        return () => ({ label: "Sign In to Beacon Cloud", note: `Signed in to Beacon Cloud${email ? ` as ${email}` : ""}.` });
-      },
-    },
-  }),
+  app: true,
+  run: (_, ctx) => {
+    signing ??= signIn(ctx)
+      .then(
+        () => void (signInError = undefined),
+        (e: Error) => void (signInError = e.message),
+      )
+      .finally(() => (signing = undefined));
+    signInError = undefined;
+    return { signingIn: true };
+  },
 });
 
-const signOutAction = defineAction({
+const signOutQuery = defineQuery({
   id: "cloud.signOut",
   description: "Sign out of Beacon Cloud on this Mac (Settings › AI): only when the user asks",
   args: z.strictObject({}),
-  resolve: () => ({
-    label: "Sign Out of Beacon Cloud",
-    task: {
-      label: "Sign out of Beacon Cloud",
-      run: async (env) => {
-        await env.saveSecret(SESSION, null);
-        return () => ({ label: "Sign Out of Beacon Cloud", note: "Signed out of Beacon Cloud on this Mac." });
-      },
-    },
-  }),
+  app: true,
+  run: async (_, ctx) => {
+    await ctx.saveSecret?.(SESSION, null);
+    return { signedIn: false };
+  },
 });
 
 /** The latest version of each edit (a fix round's versions share their first's `root`), newest first. */
@@ -244,28 +262,17 @@ export const cloud = defineFeature({
       default: "on",
     },
   ],
-  actions: [submit, download, signInAction, signOutAction],
+  actions: [submit, download],
   queries: [
     defineQuery({
       id: "cloud.account",
       description: "Who is signed in to Beacon Cloud on this Mac, their plan and credits left, and their edits (the latest version of each, with its page on app.beaconedit.com)",
       args: z.strictObject({}),
-      run: async (_, ctx): Promise<CloudAccount> => {
-        const accountUrl = `${CLOUD_WEB}/?page=account`;
-        const c = await credential(ctx).catch((e: Error) => e);
-        if (c instanceof Error) return { signedIn: false, accountUrl, edits: [], error: c.message };
-        if (!c) return { signedIn: false, accountUrl, edits: [] };
-        const who = { signedIn: true, ...(c.signedIn ? {} : { token: true }), ...(c.email ? { email: c.email } : {}), accountUrl };
-        try {
-          const [account, jobs] = await Promise.all([call<{ plan?: string; left?: number | null; used?: number; unlimited?: boolean }>(c, "/account"), call<CloudJob[]>(c, "/jobs")]);
-          const n = (v: unknown) => (typeof v === "number" ? v : undefined);
-          const [left, used] = [n(account.left), n(account.used)];
-          return { ...who, ...(account.plan ? { plan: account.plan } : {}), ...(left !== undefined ? { left } : {}), ...(used !== undefined ? { used } : {}), ...(account.unlimited ? { unlimited: true } : {}), edits: latestEdits(jobs) };
-        } catch (e) {
-          return { ...who, edits: [], error: (e as Error).message };
-        }
-      },
+      app: true,
+      run: async (_, ctx): Promise<CloudAccount> => ({ ...(await account(ctx)), ...(signing ? { signingIn: true } : {}), ...(signInError && !signing ? { error: signInError } : {}) }),
     }),
+    signInQuery,
+    signOutQuery,
     defineQuery({
       id: "cloud.jobs",
       description: "The user's Beacon Cloud jobs, newest first: state (uploading, queued, running, done, failed), the step running, each finished step's seconds, and when done the download link (`result.url`, valid 14 days)",

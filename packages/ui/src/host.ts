@@ -33,6 +33,11 @@ export function createHost(request: Request, extras: Partial<Host> = {}): Host {
       if (!r.ok) throw new Error(r.error);
       return r.result;
     },
+    appQuery: async (name, args) => {
+      const r = await request("appQuery", { name, args });
+      if (!r.ok) throw new Error(r.error);
+      return r.result;
+    },
     undo: () => commands.send(() => request("undo", {})),
     redo: () => commands.send(() => request("redo", {})),
     undoAgents: () => commands.send(() => request("undoAgents", {})),

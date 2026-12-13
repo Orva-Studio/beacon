@@ -895,7 +895,7 @@ test.skipIf(skip)("the speech model is downloaded only when the user agrees, wit
   await page.until("!document.querySelector('[data-resource]')");
 });
 
-test.skipIf(skip)("Settings › AI opens on Beacon Cloud: Sign In goes through the browser, then it shows who, the credits left and each edit, opened on the web; Sign Out; Your Keys has the keys and model choices; opened to add a key, it's on Your Keys", async () => {
+test.skipIf(skip)("Settings › AI opens on Beacon Cloud: Sign In goes through the browser, then it shows who, the credits left and each edit, opened on the web; Sign Out; Your Keys has the keys, Use in Beacon Cloud and model choices; opened to add a key, it's on Your Keys", async () => {
   const button = (label: string) => `[...document.querySelectorAll('button')].find((b) => b.textContent === '${label}')`;
   const sheet = async (tab: string) => ({ exportColorSpace: "bt709", autoProxy: { recording: true, video: true }, proxyMode: "quiet", resources: [], preferences: await ui.core.preferences(), secrets: await ui.core.secrets(), tab });
   const { server, browse } = signInStandIn();
@@ -939,6 +939,8 @@ test.skipIf(skip)("Settings › AI opens on Beacon Cloud: Sign In goes through t
   await page.evaluate("document.querySelector('[data-ai-tab] [data-option=\"keys\"]').click()");
   await page.until(`!!document.querySelector('[data-secret="openai-api-key"] input')`);
   expect(await page.evaluate<string[]>("[...document.querySelectorAll('[data-preference=motionPlanner] option')].map((o) => o.textContent)")).toContain("Gemini");
+  // Whether the keys go with a cloud job: shown, and on unless turned off.
+  expect(await page.evaluate<string>("document.querySelector('[data-preference=cloudKeys]').value")).toBe("on");
   await page.evaluate(`${button("Close")}?.click()`);
   // Opened straight to AI (an Open Settings… for a missing key): Your Keys.
   ui.send("settingsSheet", await sheet("ai"));
