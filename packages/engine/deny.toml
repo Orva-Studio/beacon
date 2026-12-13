@@ -3,6 +3,11 @@ targets = ["aarch64-apple-darwin"]
 
 [advisories]
 yanked = "deny"
+ignore = [
+  # Unmaintained, not a vulnerability; no release replaces it. It reads font files for cosmic-text (text off a Mac,
+  # Beacon Cloud's renderer; a test on a Mac), only the fonts Beacon ships. Drop when cosmic-text moves off it.
+  { id = "RUSTSEC-2026-0192", reason = "ttf-parser unmaintained, through cosmic-text 0.19 (latest); reads only Beacon's own fonts" },
+]
 
 [licenses]
 allow = ["MIT", "Apache-2.0", "Unicode-3.0", "ISC", "Zlib", "BSD-3-Clause", "BSD-2-Clause"]
