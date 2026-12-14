@@ -10,7 +10,7 @@ import { Icon } from "./icons";
  * scrolls if it is taller than the window. The native canvas draws over the page, so only the panel is
  * masked out of it: masking the whole backdrop hid the canvas (it stays lit, not dimmed).
  */
-const BACKDROP = "fixed inset-0 z-50 flex overflow-y-auto bg-backdrop p-6";
+const BACKDROP = "fixed inset-0 z-50 flex scroll-y bg-backdrop p-6";
 /** A dialog's panel, cut out of the native canvas (with its rounded corners: `RoundedMask`). */
 const SHEET = `relative m-auto max-w-full rounded-xl border border-divider bg-panel p-6 pt-4 text-body text-text shadow-2xl outline-none`;
 
@@ -62,7 +62,7 @@ function ModalHeader({ title, onClose, children }: { title: ReactNode; onClose: 
     <div className="mb-4 flex items-center gap-2">
       <div className="flex-1 truncate text-title font-semibold text-text-strong">{title}</div>
       {children}
-      <button title="Close (Esc)" aria-label="Close" className="-my-1.5 -mr-1.5 flex size-8 items-center justify-center rounded-lg text-text-muted hover:bg-control hover:text-text-strong" onClick={onClose}>
+      <button type="button" title="Close (Esc)" aria-label="Close" className="-my-1.5 -mr-1.5 flex size-8 items-center justify-center rounded-lg text-text-muted hover:bg-control hover:text-text-strong" onClick={onClose}>
         <Icon name="x" size={18} />
       </button>
     </div>
@@ -104,7 +104,10 @@ export function Modal({
   const picking = useView((v) => !!v.picking);
   return (
     <div className={`${BACKDROP} ${picking ? "pointer-events-none bg-transparent" : ""}`} data-picking={picking || undefined} onPointerDown={(e) => !picking && e.target === e.currentTarget && onClose()}>
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- it keeps Tab and the keys of the controls inside */}
       <div
+        role="dialog"
+        aria-modal="true"
         data-modal
         className={`${SHEET} ${picking ? "pointer-events-auto" : ""}`}
         style={{ width }}

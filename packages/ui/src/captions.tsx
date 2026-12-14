@@ -16,7 +16,7 @@ export function useCaptionsPending(host: Host) {
     replica.pendCaptions(false);
     host.run("captions.add", {});
     host.run("panel.show", { properties: true });
-  }, [pending, found]);
+  }, [pending, found, host]);
 }
 
 /** Under the AI panel's tiles while captions wait for the transcript. */

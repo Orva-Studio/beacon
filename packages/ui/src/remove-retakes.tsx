@@ -67,12 +67,12 @@ function Takes({ group, host, session }: { group: RetakeGroup; host: Host; sessi
       host.run("playback.pause");
       setUntil(undefined);
     } else if (!until.started) setUntil({ ...until, started: true });
-  }, [session.playhead, session.playing, until]);
+  }, [session.playhead, session.playing, until, host]);
   return (
     <div className="mb-3 flex flex-col gap-1" data-retake-takes>
       {group.takes.map((t, k) => (
-        <div key={k} className={`flex items-start gap-2 rounded-md px-2 py-1.5 ${k === group.best ? "bg-accent-wash" : "bg-groove"}`} data-take={k} data-kept={k === group.best || undefined}>
-          <button
+        <div key={t.start} className={`flex items-start gap-2 rounded-md px-2 py-1.5 ${k === group.best ? "bg-accent-wash" : "bg-groove"}`} data-take={k} data-kept={k === group.best || undefined}>
+          <button type="button"
             className="flex-1 cursor-pointer text-left"
             title={k === group.best ? "The take kept" : "Keep this take instead"}
             onClick={() => host.run("retakes.keep", { at: (t.start + t.end) / 2 })}

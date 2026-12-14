@@ -101,8 +101,8 @@ export function SafeAreaPicker({ host, project, session, layouts }: { host: Quer
   return (
     <div className="flex items-center gap-2" data-safe-areas>
       {!!issues.length && first && (
-        <button
-          className="cursor-pointer rounded-md bg-chip px-2 py-0.5 text-xs text-warning hover:bg-control"
+        <button type="button"
+          className="cursor-pointer rounded-md bg-chip px-2 py-0.5 text-label text-warning hover:bg-control"
           title={issues.map((i) => `${clock(i.from)} “${i.text}”: ${i.label}`).join("\n")}
           onClick={() => {
             host.run("playhead.set", { time: first.from });
@@ -131,16 +131,16 @@ function SafeAreaKey({ host, hidden }: { host: QueryHost; hidden: SafePart[] }) 
   const item = (part: SafePart, swatch: string, label: string, title: string) => {
     const off = hidden.includes(part);
     return (
-      <button className={`flex cursor-pointer items-center gap-1 rounded-sm px-1 hover:bg-chip hover:text-text-strong ${off ? "opacity-40" : ""}`} title={`${title} (click to ${off ? "show" : "hide"} it)`} onClick={() => host.run("safeAreas.toggle", { part })} aria-pressed={!off} data-safe-key-part={part}>
+      <button type="button" className={`flex cursor-pointer items-center gap-1 rounded-sm px-1 hover:bg-chip hover:text-text-strong ${off ? "opacity-40" : ""}`} title={`${title} (click to ${off ? "show" : "hide"} it)`} onClick={() => host.run("safeAreas.toggle", { part })} aria-pressed={!off} data-safe-key-part={part}>
         <span className={swatch} />
         {label}
       </button>
     );
   };
   return (
-    <span className="flex items-center gap-1.5 text-xs text-text-faint" data-safe-key>
-      {item("zones", "size-2.5 rounded-[2px] border border-safe-edge bg-safe-zone", "Platform UI", "Keep text and faces out of the app's buttons")}
-      {item("headroom", "size-2.5 rounded-[2px] border border-safe-headroom-edge bg-safe-headroom", "Headroom", "Where the top of a head sits in a well-framed shot")}
+    <span className="flex items-center gap-1.5 text-label text-text-faint" data-safe-key>
+      {item("zones", "size-2.5 rounded-2xs border border-safe-edge bg-safe-zone", "Platform UI", "Keep text and faces out of the app's buttons")}
+      {item("headroom", "size-2.5 rounded-2xs border border-safe-headroom-edge bg-safe-headroom", "Headroom", "Where the top of a head sits in a well-framed shot")}
       {item("eyeLine", "w-3 border-t-2 border-dashed border-safe-guide", "Eye line", "Where the eyes sit in a well-framed shot")}
     </span>
   );

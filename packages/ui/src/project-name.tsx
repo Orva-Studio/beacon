@@ -135,7 +135,7 @@ export function ProjectName({ name, host }: { name?: string; host: ProjectHost }
   if (!editing) {
     return (
       // A button: the top bar drags the window, and buttons in it still take clicks.
-      <button className="cursor-text rounded-sm px-1 font-medium hover:bg-control" title="Rename the project" onClick={() => setEditing(true)}>
+      <button type="button" className="cursor-text rounded-sm px-1 font-medium hover:bg-control" title="Rename the project" onClick={() => setEditing(true)}>
         {name}
       </button>
     );

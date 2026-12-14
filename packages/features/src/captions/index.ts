@@ -19,8 +19,6 @@ import {
   type ClipEval,
   type EvalContext,
   type Project,
-  type Session,
-  type SessionCommandDef,
   type TextSpec,
   type Track,
   type VisualLayer,
@@ -395,10 +393,6 @@ export function srt(project: Project, from = 0, to = Infinity, speed = 1): strin
     .map((c, i) => `${i + 1}\n${srtTime(c.start / speed)} --> ${srtTime(c.end / speed)}\n${srtLines(c.text)}\n`)
     .join("\n");
 }
-
-const fail = (message: string): never => {
-  throw new Error(message);
-};
 
 const StyleArgs = styleSchema.partial().extend({ emphasis: emphasisSchema.partial().optional() });
 

@@ -206,6 +206,7 @@ function YoursPreview({ entry, forget }: { entry: YoursEntry; forget: () => void
   return (
     <span className="group/yours relative block">
       <span className="tr-sprite relative block aspect-[3/2] w-full overflow-hidden rounded-md bg-black" style={style} data-transition-preview={entry.kind} />
+      {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- inside the tile, a button, which can't hold another */}
       <span
         role="button"
         title="Delete from Yours (transitions already placed keep it)"
@@ -243,7 +244,7 @@ function NarrationPanel({ host }: { host: Host }) {
       setMicrophone(d.microphones.some((m) => m.id === d.sources.microphone?.id) ? d.sources.microphone!.id : d.microphones[0]?.id);
       setHear(!!d.hear);
     });
-  }, []);
+  }, [host]);
   // Asked for as soon as one is chosen, not at Narrate: the answer brings its level.
   const unasked = !!microphone && devices?.permissions.microphone === "not asked";
   useEffect(() => {
@@ -252,6 +253,7 @@ function NarrationPanel({ host }: { host: Host }) {
         setDevices((d) => d && { ...d, permissions: r.permissions });
         if (r.error) setError(r.error);
       });
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- on [unasked, dialog] alone
   }, [unasked, dialog]);
   // Its level: previewed while idle; while it records, the take sends it. The Record dialog has the microphone while open.
   const granted = devices?.permissions.microphone === "granted";
@@ -349,8 +351,8 @@ function AiPanel({ host }: { host: Host }) {
 
 function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="panel-card flex w-[290px] shrink-0 flex-col overflow-y-auto">
-      <div className="py-3 text-center text-[17px] font-semibold text-text-strong">{title}</div>
+    <div className="panel-card flex w-[290px] shrink-0 flex-col scroll-y">
+      <div className="py-3 text-center text-heading font-semibold text-text-strong">{title}</div>
       <div className="px-3">{children}</div>
     </div>
   );

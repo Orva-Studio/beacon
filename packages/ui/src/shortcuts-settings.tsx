@@ -83,20 +83,20 @@ export function ShortcutsSettings({ host }: { host: ShortcutsHost }) {
           <Button onClick={() => setClash(undefined)}>Cancel</Button>
         </div>
       )}
-      <div className="-mx-1 min-h-0 flex-1 overflow-y-auto">
+      <div className="-mx-1 min-h-0 flex-1 scroll-y">
         {shown.map((s) => (
           <div key={s.id} className="flex items-center gap-2 rounded-md px-1 py-1 hover:bg-item-hover" title={s.description} data-shortcut={s.id}>
             <span className="min-w-0 flex-1 truncate text-text">{s.name}</span>
             {!s.standard && (
-              <button className="text-caption text-text-faint hover:text-text-strong" title="Back to the default keys" onClick={() => host.shortcutReset(s.id)} data-shortcut-reset>
+              <button type="button" className="text-caption text-text-faint hover:text-text-strong" title="Back to the default keys" onClick={() => host.shortcutReset(s.id)} data-shortcut-reset>
                 Reset
               </button>
             )}
             {recording === s.id ? (
-              <span tabIndex={0} ref={(el) => el?.focus()} onKeyDown={(e) => pressed(s, e)} onBlur={() => (setRecording(undefined), setSteps([]))} className="flex w-36 items-center rounded-sm bg-accent-wash py-0.5 pr-1 pl-2 text-label text-accent outline-none" data-recording>
+              <span role="textbox" aria-label="Press the new shortcut" tabIndex={0} ref={(el) => el?.focus()} onKeyDown={(e) => pressed(s, e)} onBlur={() => (setRecording(undefined), setSteps([]))} className="flex w-36 items-center rounded-sm bg-accent-wash py-0.5 pr-1 pl-2 text-label text-accent outline-none" data-recording>
                 <span className="flex-1 text-center" data-recording-steps>{steps.length ? `${steps.map(keysLabel).join(" ")} …` : "Press keys…"}</span>
                 {s.keys.length > 0 && s.id !== LEADER_ACTION && (
-                  <button
+                  <button type="button"
                     title="No shortcut"
                     aria-label="No shortcut"
                     className="text-text-muted hover:text-text-strong"
@@ -110,7 +110,7 @@ export function ShortcutsSettings({ host }: { host: ShortcutsHost }) {
                 )}
               </span>
             ) : (
-              <button
+              <button type="button"
                 disabled={!!s.fixed}
                 title={s.fixed ? `Can't change: ${s.fixed}` : "Click, then press the new keys"}
                 className="flex w-36 flex-wrap justify-end gap-1 rounded-sm px-1 py-0.5 hover:bg-chip disabled:hover:bg-transparent"

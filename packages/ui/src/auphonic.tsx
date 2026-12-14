@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { clipEnd, heardAudio, ticksToSeconds, type Project, type Session } from "@beacon/model";
 import type { AuphonicPreset, AuphonicReview } from "@beacon/features";
-import { Button, Check, Progress, Select, Slider, Toast } from "./controls";
+import { Button, Check, Progress, Select, Slider, Toast, Heading } from "./controls";
 import { useShortcutTip } from "./keymap";
 import { replica, useView } from "./store";
 import type { Host } from "./app";
@@ -46,13 +46,14 @@ export function AuphonicPanel({ project: full, session, host, init }: { project:
       (e: Error) => live && setPresets({ error: e.message }),
     );
     return () => void (live = false);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- on [host, settingsOpen] alone
   }, [host, settingsOpen]);
   const clips = heardAudio(project.tracks, (type) => !!init?.clipTypes[type]?.includes("audio")).filter((c) => session.selection.includes(c.id));
   const seconds = clips.length ? ticksToSeconds(Math.max(...clips.map(clipEnd)) - Math.min(...clips.map((c) => c.start))) : 0;
   const ready = Array.isArray(presets) && !!preset && clips.length > 0;
   const tip = useShortcutTip();
   return (
-    <div className={`panel-card flex ${SIDE_PANEL} shrink-0 flex-col overflow-x-hidden overflow-y-auto p-4 text-body`} data-auphonic-review>
+    <div className={`panel-card flex ${SIDE_PANEL} shrink-0 flex-col overflow-x-hidden scroll-y p-4 text-body`} data-auphonic-review>
       <div className="mb-4 text-title font-semibold text-text-strong">Clean with Auphonic</div>
       {presets === undefined && <div className="mb-4 text-text-muted">Reading your presets…</div>}
       {presets && !Array.isArray(presets) && (
@@ -63,7 +64,7 @@ export function AuphonicPanel({ project: full, session, host, init }: { project:
       )}
       {Array.isArray(presets) && (
         <label className="mb-3 flex flex-col gap-1">
-          <span className="text-label font-medium text-text-muted">Preset</span>
+          <Heading>Preset</Heading>
           <Select value={preset ?? ""} onChange={(e) => set({ preset: e.target.value })} data-auphonic-preset>
             {presets.map((p) => (
               <option key={p.uuid} value={p.uuid}>

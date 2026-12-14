@@ -1,15 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
-import { assetName, ticksToSeconds, type Clip, type Project, type RGBA, type Session, type Track } from "@beacon/model";
+import { useMemo } from "react";
+import { assetName, ticksToSeconds, type Clip, type Project, type RGBA, type Session } from "@beacon/model";
 import type { BrollProps, BrollState, TakeInfo } from "@beacon/features";
-import { Button, Check, Section, Segmented, Select, TextArea } from "./controls";
+import { Button, Check, Section, Toggle, Select, TextArea, Heading } from "./controls";
 import { COLOR, line, type CanvasMark } from "./canvas-marks";
 import type { Placed } from "./canvas";
 import { useOnline } from "./online";
 import { useQuery } from "./query";
-import { replica, useView } from "./store";
+import { useView } from "./store";
 import { useDraft } from "./draft";
 import type { Host } from "./app";
-import { innerTracks, timelineView } from "./timeline-draw";
 
 /** What `broll.estimate` answers. */
 interface Estimate {
@@ -48,14 +47,6 @@ export function placeholderMarks(p: Placed): CanvasMark[] {
 }
 
 /** A clip by id, inside groups too. */
-function clipIn(tracks: Track[], id: string, nested: Record<string, string>): Clip | undefined {
-  for (const c of tracks.flatMap((t) => t.clips)) {
-    const inner = c.id === id ? c : innerTracks(c, nested) && clipIn(innerTracks(c, nested)!, id, nested);
-    if (inner) return inner;
-  }
-  return undefined;
-}
-
 /**
  * A B-roll clip's tab: its prompt (typed, or planned from the words under it), what Plan uses, the take shown and
  * the others, and making it (or again, or with every model) with what that costs.
@@ -88,6 +79,7 @@ export function BrollTab({ clip, project, session, host }: { clip: Clip; project
   // What is said under the clip (the transcript already made): the prompt's placeholder, and its prompt if left empty.
   // Asked again when a transcript is finished too: that changes no document.
   const transcribing = useView((v) => Object.keys(v.transcribing).join());
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- a new object when these change, so it's asked again
   const again = useMemo(() => ({}), [project, transcribing]);
   const said = useQuery<string>(host, "broll.words", { clip: clip.id }, again);
   const takes = b.takes.map((t) => t.assetId).filter((id) => project.assets[id]);
@@ -99,8 +91,8 @@ export function BrollTab({ clip, project, session, host }: { clip: Clip; project
     <Section>
       <div className="flex flex-col gap-3 py-1" data-broll-tab>
         <div className={`flex flex-col gap-1 ${planning ? "opacity-50" : ""}`}>
-          <span className="text-label font-medium text-text-muted">Prompt</span>
-          <Segmented
+          <Heading>Prompt</Heading>
+          <Toggle
             value={b.source}
             options={[
               { value: "auto", label: "Auto", icon: null },
@@ -142,7 +134,7 @@ export function BrollTab({ clip, project, session, host }: { clip: Clip; project
         )}
         {estimate && (
           <label className="flex flex-col gap-1">
-            <span className="text-label font-medium text-text-muted">Model</span>
+            <Heading>Model</Heading>
             <Select value={b.model} disabled={making} onChange={(e) => set({ model: e.target.value }, "B-roll Model")} data-broll-model>
               <option value="">Default · {estimate.models.find((m) => m.id === estimate.default)?.title} · {dollars(estimate.models.find((m) => m.id === estimate.default)?.cost ?? 0)}</option>
               {estimate.models.map((m) => (
@@ -155,7 +147,7 @@ export function BrollTab({ clip, project, session, host }: { clip: Clip; project
         )}
         {takes.length > 1 && (
           <label className="flex flex-col gap-1">
-            <span className="text-label font-medium text-text-muted">Footage</span>
+            <Heading>Footage</Heading>
             <Select value={clip.assetId ?? ""} onChange={(e) => host.run("broll.use", { clip: clip.id, asset: e.target.value }, "Pick B-roll Take")} data-broll-pick>
               {takes.map((id) => (
                 <option key={id} value={id}>

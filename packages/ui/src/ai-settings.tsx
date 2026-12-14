@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CloudAccount } from "@beacon/features";
 import type { PreferenceInfo, SecretInfo } from "@beacon/core";
-import { Button, NumberBox, Select, SettingsRow as Row, TextArea, TextInput, Toggle } from "./controls";
+import { Button, NumberBox, Select, SettingsRow as Row, TextArea, TextInput, Toggle, Heading } from "./controls";
 import { styleFromFile, type CustomStyle } from "@beacon/features/ui";
 import { SecretRow, type TranscriptsHost } from "./transcripts-settings";
 import { whenOpened } from "./start-screen";
@@ -39,6 +39,7 @@ function CloudTab({ host }: { host: CloudHost }) {
     if (live.current) (setAccount(a), setUpdating(false));
     return a;
   };
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, when it opens
   useEffect(() => void read(), []);
   // Signing in happens in the browser: read again until it lands, for as long as the sign-in waits (five minutes).
   useEffect(() => {
@@ -49,6 +50,7 @@ function CloudTab({ host }: { host: CloudHost }) {
       if ((a.signedIn && !a.token) || !a.signingIn || Date.now() - started > 5 * 60_000) setSigningIn(false);
     }, 1500);
     return () => clearInterval(t);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- on [signingIn] alone
   }, [signingIn]);
   const signIn = async () => {
     const started = await host.appQuery("cloud.signIn").then(
@@ -77,11 +79,11 @@ function CloudTab({ host }: { host: CloudHost }) {
         </div>
       ) : (
         <div className="flex flex-col gap-3 rounded-xl border border-divider bg-tile p-6">
-          <span className="flex items-center gap-2 text-base font-semibold text-text-strong">
+          <span className="flex items-center gap-2 text-label font-medium text-text-muted">
             Beacon Cloud
             <span className="rounded-full bg-accent-wash px-2 py-0.5 text-caption font-medium text-accent" data-cloud-beta>Beta</span>
           </span>
-          <div className="text-lg font-semibold text-text-strong">Record it. We'll edit it.</div>
+          <div className="text-title font-semibold text-text-strong">Record it. We'll edit it.</div>
           <ul className="flex flex-col gap-1.5 text-text-muted">
             <li>Send a recording and it comes back cut: retakes, silences, motion graphics.</li>
             <li>No API keys: edits sent to Beacon Cloud use its AI. The same for every AI feature on your Mac is coming soon.</li>
@@ -102,18 +104,18 @@ function CloudTab({ host }: { host: CloudHost }) {
       {account.signedIn && (
         <>
           <div className="flex items-baseline gap-2" data-cloud-credits>
-            <span className="text-label font-medium text-text-muted">Credits</span>
+            <Heading>Credits</Heading>
             <span className="text-text-strong">{account.unlimited ? "Unlimited" : account.left !== undefined ? `${account.left} left` : "…"}</span>
             {account.plan && <span className="text-caption text-text-faint">{account.plan} plan{account.used !== undefined ? ` · ${account.used} used this month` : ""}</span>}
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="text-label font-medium text-text-muted">Your Edits</span>
+            <Heading>Your Edits</Heading>
             {updating && <span className="text-caption text-text-faint" data-cloud-updating>Updating…</span>}
           </div>
           {account.edits.length ? (
             <div className="flex flex-col" data-cloud-edits>
               {account.edits.map((e) => (
-                <button key={e.id} className="flex items-center gap-3 rounded-md px-2 py-1.5 text-left hover:bg-control" onClick={() => host.openUrl(e.url)} title="Open it on Beacon Cloud" data-cloud-edit={e.id}>
+                <button type="button" key={e.id} className="flex items-center gap-3 rounded-md px-2 py-1.5 text-left hover:bg-control" onClick={() => host.openUrl(e.url)} title="Open it on Beacon Cloud" data-cloud-edit={e.id}>
                   <span className={`size-2 shrink-0 rounded-full ${e.state === "done" ? "bg-accent" : e.state === "failed" ? "bg-danger" : "bg-text-faint"}`} />
                   <span className="min-w-0 flex-1 truncate text-text-strong">{e.title}</span>
                   <span className="shrink-0 text-caption text-text-faint">{STATES[e.state]} · {whenOpened(e.created * 1000)}</span>
@@ -217,7 +219,7 @@ export function AiSettings({ prefs, secrets, host, changed, keySet, waiting, sta
   function keysTab() {
     return (
     <>
-      <div className="text-label font-medium text-text-muted">API Keys</div>
+      <Heading>API Keys</Heading>
       <div className="-mt-2 text-caption text-text-faint">All optional. Kept in your Keychain; each service bills your account.</div>
       {KEYS.map((k) => {
         const secret = secrets.find((s) => s.id === k.id);
@@ -226,7 +228,7 @@ export function AiSettings({ prefs, secrets, host, changed, keySet, waiting, sta
         return secret && <SecretRow key={k.id} secret={secret} label={k.label} use={k.use} placeholder={k.placeholder} host={host} saved={saved(k.id)} />;
       })}
       {pick("cloudKeys", "Use in Beacon Cloud")}
-      <div className="mt-2 text-label font-medium text-text-muted">Motion Graphics</div>
+      <Heading className="mt-2">Motion Graphics</Heading>
       {pick("motionPlanner", "Made by")}
       <StylesList
         kind="motion"
@@ -238,7 +240,7 @@ export function AiSettings({ prefs, secrets, host, changed, keySet, waiting, sta
         value={prefs.find((p) => p.id === "motionSkills")?.value ?? "[]"}
         save={(list) => void set("motionSkills", JSON.stringify(list))}
       />
-      <div className="mt-2 text-label font-medium text-text-muted">B-roll</div>
+      <Heading className="mt-2">B-roll</Heading>
       {pick("brollPlanner", "Planner")}
       {pick("brollModel", "Model")}
       {pick("brollResolution", "Resolution", false)}
@@ -248,7 +250,7 @@ export function AiSettings({ prefs, secrets, host, changed, keySet, waiting, sta
           <NumberBox value={limit} digits={2} step={1} min={0} max={1000} width={70} onCommit={(v) => void set("brollLimit", String(Math.round(v * 100) / 100))} />
         </div>
       </Row>
-      <div className="mt-2 text-label font-medium text-text-muted">Camera Angles</div>
+      <Heading className="mt-2">Camera Angles</Heading>
       {pick("angleModel", "Model")}
       {pick("angleResolution", "Upscaled to")}
       {error && <div className="text-danger">{error}</div>}
@@ -324,7 +326,8 @@ function StylesList({ kind, label, hint, placeholder, newLabel, saveLabel, value
         </Row>
       ))}
       {editing && (
-        <div className="ml-[152px] flex flex-col gap-2 rounded-md bg-groove p-3" {...d("style-editor")}>
+        <Row label="">
+        <div className="flex flex-1 flex-col gap-2 rounded-md bg-groove p-3" {...d("style-editor")}>
           <TextInput placeholder={placeholder.name} value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} {...d("style-name")} />
           <TextArea rows={5} placeholder={placeholder.text} value={editing.text} onChange={(e) => setEditing({ ...editing, text: e.target.value })} {...d("style-text")} />
           <div className="flex justify-end gap-2">
@@ -342,6 +345,7 @@ function StylesList({ kind, label, hint, placeholder, newLabel, saveLabel, value
             </Button>
           </div>
         </div>
+        </Row>
       )}
     </div>
   );

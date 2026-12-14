@@ -115,9 +115,12 @@ export function MarksSvg({ marks }: { marks: CanvasMark[] }) {
   return (
     <svg className="pointer-events-none absolute inset-0 h-full w-full overflow-visible">
       {marks.map((m, i) =>
+        // Marks are drawn afresh for each frame: nothing of theirs to keep, so their place is their key.
         m.kind === "line" ? (
+          // oxlint-disable-next-line react/no-array-index-key
           <line key={i} x1={m.from[0]} y1={m.from[1]} x2={m.to[0]} y2={m.to[1]} stroke={css(m.color)} strokeWidth={m.width} />
         ) : (
+          // oxlint-disable-next-line react/no-array-index-key
           <circle key={i} cx={m.at[0]} cy={m.at[1]} r={m.radius} fill={css(m.fill)} stroke={css(m.stroke)} strokeWidth={m.width} />
         ),
       )}

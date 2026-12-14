@@ -7,7 +7,7 @@ import { boxGroup, cameraTurn, contentSize, valueAt } from "./canvas-clips";
 import type { Init } from "./rpc";
 import type { CaptionStyle, Recipe } from "@beacon/features";
 import { NO_NESTED, timelineView } from "./timeline-draw";
-import { Button, Check, clamp, isTyping, ColorRow, ColorSwatch, Fold, FoldSection, fromHex, ListSelect, NumberBox, Row, Section, Select, Slider, Stepper, Tab, TextArea, TextInput, Toggle, TrashButton, Icon, Modal, type IconName, type RGBA, RotationGizmo } from "./controls";
+import { Button, Check, clamp, isTyping, ColorRow, ColorSwatch, Fold, FoldSection, fromHex, ListSelect, NumberBox, Row, Section, Select, Slider, Stepper, Tab, TextArea, TextInput, Toggle, Under, TrashButton, Icon, Modal, type IconName, type RGBA, RotationGizmo, Heading } from "./controls";
 import { replica, useView } from "./store";
 import { useQuery } from "./query";
 import { propsOf } from "./props";
@@ -54,9 +54,12 @@ export function Properties({ project: full, session, host, init }: { project: Pr
     replica.focusInputs(undefined);
   });
   return (
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Esc from any control inside gives the keys back to the timeline
     <div
       ref={panel}
-      className={`panel-card flex ${SIDE_PANEL} shrink-0 flex-col overflow-x-hidden overflow-y-auto text-body`}
+      role="region"
+      aria-label="Inspector"
+      className={`panel-card flex ${SIDE_PANEL} shrink-0 flex-col overflow-x-hidden scroll-y text-body`}
       // Tab and ⇧Tab go through the inputs in order (value boxes, menus, colour wells); Esc gives the keys back to the timeline.
       onKeyDown={(e) => {
         if (e.key === "Escape" && panel.current?.contains(document.activeElement)) {
@@ -146,7 +149,7 @@ function ClipProperties({
       <div className="flex border-b border-divider bg-tabbar">
         {tabs.map((t) => (
           <Tab key={t.id} title={t.title} active={t === tab} onClick={() => host.run("inspector.tab", { tab: t.id })}>
-            {t.id === "effects" ? <span className="text-[17px] leading-none font-bold italic">fx</span> : <Icon name={t.icon} size={22} filled={t === tab} />}
+            {t.id === "effects" ? <span className="text-heading leading-none font-bold italic">fx</span> : <Icon name={t.icon} size={22} filled={t === tab} />}
           </Tab>
         ))}
       </div>
@@ -183,7 +186,7 @@ function ClipProperties({
             unit="%"
             onChange={(v, key) => edit("audio", { gain: v / 100 }, "Boost", key)}
           />
-          <div className="ml-[92px] flex flex-col gap-3">
+          <Under className="flex flex-col gap-3">
             <Check label="Mute" checked={!!propsOf<{ muted?: boolean }>(clip, "audio").muted} onChange={(on) => edit("audio", { muted: on }, on ? "Mute Clip" : "Unmute Clip")} />
             <Check label="Mix to mono" checked={false} disabled />
             <Check
@@ -191,7 +194,7 @@ function ClipProperties({
               checked={propsOf<{ normalize: boolean }>(clip, "audio").normalize}
               onChange={(on) => edit("audio", { normalize: on }, "Auto-normalize Loudness")}
             />
-          </div>
+          </Under>
         </Section>
       )}
       {tab?.id === "effects" && clip.effects.map((e) => (
@@ -207,7 +210,7 @@ function ClipId({ ids, host }: { ids: string[]; host: Host }) {
   const text = copiedIds(ids);
   return (
     <div className="mt-auto flex justify-center px-4 pt-6 pb-3">
-      <button
+      <button type="button"
         data-clip-id
         title={ids.length > 1 ? "Copy ids for an agent" : "Copy id for an agent"}
         className="max-w-full truncate rounded-md bg-control px-2 py-0.5 font-mono text-label text-text-faint hover:text-text-muted"
@@ -233,7 +236,7 @@ function CameraDelay({ clip, host }: { clip: Clip; host: Host }) {
           <NumberBox value={delay} unit=" ms" digits={0} min={-2000} max={2000} onCommit={(ms) => host.run("media.cameraDelay", { clip: clip.id, ms: Math.round(ms) }, "Camera Delay")} />
         </div>
       </Row>
-      <div className="ml-[92px] text-caption text-text-faint">Positive if lips move after the sound</div>
+      <Under className="text-caption text-text-faint">Positive if lips move after the sound</Under>
     </Section>
   );
 }
@@ -259,7 +262,7 @@ function Visual({ clip, project, value, edit, picture, turn }: { clip: Clip; pro
       </Section>
       <Section>
         <div className="flex items-center justify-between">
-          <span className="text-label font-medium text-text-muted">Rotation</span>
+          <Heading>Rotation</Heading>
           <RotationGizmo
             value={{ x: (value("transform", "rotationX") * 180) / Math.PI, y: (value("transform", "rotationY") * 180) / Math.PI, z: degrees }}
             onChange={(axis, deg, key) => {
@@ -272,14 +275,14 @@ function Visual({ clip, project, value, edit, picture, turn }: { clip: Clip; pro
       </Section>
       <Section>
         <div className="flex items-start justify-between">
-          <span className="mt-1 text-label font-medium text-text-muted">Position</span>
+          <Heading className="mt-1">Position</Heading>
           <div className="flex flex-col gap-2">
             <Stepper axis="X" value={value("transform", "x")} onChange={(v) => edit("transform", { x: v }, "Position")} />
             <Stepper axis="Y" value={value("transform", "y")} onChange={(v) => edit("transform", { y: v }, "Position")} />
           </div>
         </div>
         <div className="mt-4 flex items-center justify-between">
-          <span className="text-label font-medium text-text-muted">Size</span>
+          <Heading>Size</Heading>
           <div className="flex flex-col gap-2">
             <Stepper axis="Width" value={cw === undefined ? undefined : cw * sx} onChange={cw ? (v) => edit("transform", { scaleX: Math.max(1, v) / cw }, "Size") : undefined} />
             <Stepper axis="Height" value={ch === undefined ? undefined : ch * sy} onChange={ch ? (v) => edit("transform", { scaleY: Math.max(1, v) / ch }, "Size") : undefined} />
@@ -315,7 +318,7 @@ function ClipSpeed({ clip, selected, fps, host }: { clip: Clip; selected: Clip[]
       <Row label="Speed">
         <div className="flex-1" />
         <NumberBox value={speed} unit="x" digits={2} step={0.1} min={0.1} max={10} onCommit={set} />
-        <button title="Reset to 1x" className={`ml-1 text-text-muted hover:text-text-strong ${speed === 1 ? "invisible" : ""}`} onClick={() => set(null)}>
+        <button type="button" title="Reset to 1x" className={`ml-1 text-text-muted hover:text-text-strong ${speed === 1 ? "invisible" : ""}`} onClick={() => set(null)}>
           ↺
         </button>
       </Row>
@@ -385,7 +388,7 @@ function useFonts(host: Host): Fonts {
     let mounted = true;
     void preloadFonts(host).then(() => mounted && setGoogle(fontLists.google));
     return () => void (mounted = false);
-  }, []);
+  }, [host]);
   return { installed: live ?? fontLists.installed, google, sample: (family) => host.appQuery("callout.fontSample", { family }) as Promise<string | undefined> };
 }
 
@@ -649,7 +652,8 @@ function CaptionProps({ clip, selected, project, host }: { clip: Clip; selected:
         <div className="mt-2 mb-1 text-caption text-text-faint">Click a word to make it a keyword</div>
         <div className="flex flex-wrap gap-1" data-caption-words>
           {words.map((w, i) => (
-            <button
+            <button type="button"
+              // oxlint-disable-next-line react/no-array-index-key -- a caption's words are known by their place (emphasize takes it)
               key={`${w.start}-${i}`}
               data-caption-word={i}
               data-em={w.em ? "" : undefined}
@@ -681,13 +685,13 @@ function CaptionProps({ clip, selected, project, host }: { clip: Clip; selected:
         <Slider unit="" label="Size" value={style.size} min={12} max={200} onChange={(v, key) => set({ size: Math.max(12, v) }, "Caption Size", key)} />
         <ColorRow label="Color" color={style.color} onChange={(color, key) => set({ color }, "Caption Color", key)} />
         <Slider unit="" label="Line Spacing" wrap title="Space added between lines, in pixels (below 0 closes them up)" value={style.lineSpacing} min={-100} max={200} onChange={(v, key) => set({ lineSpacing: Math.min(400, Math.max(-200, v)) }, "Caption Line Spacing", key)} />
-        <div className="mt-3 ml-[92px]">
+        <Under className="mt-3">
           <Check label="All capitals" checked={style.uppercase} onChange={(uppercase) => set({ uppercase }, "Caption Capitals")} />
-        </div>
+        </Under>
       </Section>
       <Fold id="caption-box" title="Box and Highlight" hint={[style.background[3] > 0 && "Box", style.highlight[3] > 0 && "Highlight"].filter(Boolean).join(", ")}>
           <ColorRow label="Highlight" color={style.highlight} onChange={(highlight, key) => set({ highlight }, "Caption Highlight", key)} />
-          <div className="ml-[92px] mb-3 text-caption text-text-faint">The spoken word. Transparent for none</div>
+          <Under className="mb-3 text-caption text-text-faint">The spoken word. Transparent for none</Under>
           <ColorRow label="Box" color={style.background} onChange={(background, key) => set({ background }, "Caption Box", key)} />
           <Slider unit="" label="Corners" value={style.cornerRadius} max={60} onChange={(v, key) => set({ cornerRadius: Math.max(0, v) }, "Caption Corners", key)} />
       </Fold>
@@ -723,7 +727,7 @@ function CaptionProps({ clip, selected, project, host }: { clip: Clip; selected:
           </Select>
         </Row>
         {style.reveal === "phrase" && <ColorRow label="Not yet said" color={style.upcoming} onChange={(upcoming, key) => set({ upcoming }, "Caption Upcoming", key)} />}
-        {style.reveal === "phrase" && <div className="ml-[92px] mb-3 text-caption text-text-faint">Words not yet said. Transparent for the caption colour</div>}
+        {style.reveal === "phrase" && <Under className="mb-3 text-caption text-text-faint">Words not yet said. Transparent for the caption colour</Under>}
         <Row label="Layout">
           <Select data-caption-layout value={style.layout} onChange={(e) => set({ layout: e.target.value as CaptionStyle["layout"] }, "Caption Layout")}>
             <option value="line">Line</option>
@@ -747,11 +751,11 @@ function CaptionProps({ clip, selected, project, host }: { clip: Clip; selected:
             ))}
           </Select>
         </Row>
-        <div className="mt-3 ml-[92px] flex flex-col gap-2">
+        <Under className="mt-3 flex flex-col gap-2">
           <Check label="Stretch lines to fill the width" checked={style.stretch} onChange={(stretch) => set({ stretch }, "Stretch Caption Lines")} data-caption-stretch />
           <Check label="Count numbers up" checked={style.countUp} onChange={(countUp) => set({ countUp }, "Count Numbers Up")} data-caption-count />
           <Check label="Behind the speaker" title="First use takes about a minute per minute of video" checked={style.behind} onChange={(behind) => set({ behind }, "Captions Behind the Speaker")} data-caption-behind />
-        </div>
+        </Under>
       </Fold>
       <Fold id="caption-keywords" title="Keywords">
         <ColorRow label="Color" color={em.color} onChange={(color, key) => setEm({ color }, "Keyword Color", key)} />
@@ -786,9 +790,9 @@ function CaptionProps({ clip, selected, project, host }: { clip: Clip; selected:
           </Select>
         </Row>
         {em.decoration !== "none" && <ColorRow label="Its color" color={em.decorationColor} onChange={(decorationColor, key) => setEm({ decorationColor }, "Keyword Decoration", key)} />}
-        <div className="mt-3 ml-[92px]">
+        <Under className="mt-3">
           <Check label="Italic" checked={em.italic} onChange={(italic) => setEm({ italic }, "Keyword Italic")} />
-        </div>
+        </Under>
       </Fold>
       <Section>
         {own && (
@@ -837,9 +841,9 @@ function RegionProps({ clip, value, edit }: { clip: Clip; value: (g: string, f: 
       )}
       <Slider unit="" label="Corners" value={value("region", "cornerRadius")} max={200} onChange={(v, key) => edit("region", { cornerRadius: Math.max(0, v) }, "Corner Radius", key)} />
       {kind !== "spotlight" && (
-        <div className="ml-[92px]">
+        <Under>
           <Check label="Invert" title={kind === "highlight" ? "Colour everything outside the box instead" : "Work on everything outside the box instead"} checked={!!region?.invert} onChange={(on) => edit("region", { invert: on }, on ? "Invert" : "Don't Invert")} data-region-invert />
-        </div>
+        </Under>
       )}
     </Section>
   );
@@ -992,9 +996,9 @@ function Effect({ clip, effect, targets, partner, host, def, selected }: { clip:
             </Row>
           )}
           {importError && (
-            <div className="mb-2 ml-[92px] text-label text-danger" data-effect-import-error>
+            <Under className="mb-2 text-label text-danger" data-effect-import-error>
               {importError}
-            </div>
+            </Under>
           )}
           {def?.tune && (
             <Row label="">
@@ -1006,19 +1010,19 @@ function Effect({ clip, effect, targets, partner, host, def, selected }: { clip:
             </Row>
           )}
           {chooseError && (
-            <div className="mb-2 ml-[92px] text-label text-danger" data-effect-choose-error>
+            <Under className="mb-2 text-label text-danger" data-effect-choose-error>
               {chooseError}
-            </div>
+            </Under>
           )}
           {making !== undefined && (
-            <div className="mb-2 ml-[92px] text-label text-text-faint" data-effect-preparing>
+            <Under className="mb-2 text-label text-text-faint" data-effect-preparing>
               {def?.preparing ?? "Preparing"}… {Math.round(making * 100)}%
-            </div>
+            </Under>
           )}
           {failed && making === undefined && (
-            <div className="mb-2 ml-[92px] text-label text-danger" data-effect-failed>
+            <Under className="mb-2 text-label text-danger" data-effect-failed>
               {def?.preparing ?? "Preparing"} failed: {failed}
-            </div>
+            </Under>
           )}
           {transitionEdge(effect.type) && (
             <div className="mb-2 flex flex-col gap-3" data-effect-transition-style>
@@ -1034,7 +1038,7 @@ function Effect({ clip, effect, targets, partner, host, def, selected }: { clip:
               if (!styled(own, effect.params.style as string | undefined).controls.includes(k)) return null;
             } else if (f.when && Object.entries(f.when).some(([o, want]) => (Array.isArray(want) ? !want.includes(effect.params[o]) : effect.params[o] !== want))) return null;
             const label = k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
-            if (typeof v === "boolean") return <div key={k} className="mb-2 ml-[92px]"><Check label={label} checked={v} onChange={(on) => set({ [k]: on })} /></div>;
+            if (typeof v === "boolean") return <Under key={k} className="mb-2"><Check label={label} checked={v} onChange={(on) => set({ [k]: on })} /></Under>;
             if (typeof v === "number") {
               const min = f.slider?.min ?? f.minimum ?? f.exclusiveMinimum ?? 0;
               const max = f.slider?.max ?? f.maximum;

@@ -6,7 +6,7 @@ import { SliderTrack } from "./fields";
 /** The time readout: the time and, faded, the length. */
 export function Timecode({ time, end, fps }: { time: number; end: number; fps: number }) {
   return (
-    <span className="font-mono text-xs tabular-nums">
+    <span className="font-mono text-label tabular-nums">
       {timecode(time, fps)} <span className="text-text-off">/ {timecode(end, fps)}</span>
     </span>
   );

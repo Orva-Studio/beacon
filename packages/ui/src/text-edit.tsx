@@ -75,6 +75,7 @@ export function useTextEdit(target: TextTarget | undefined, toOverlay: Affine | 
       () => live && setLines([]),
     );
     return () => void (live = false);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- on [target?.id, target?.layoutKey] alone
   }, [target?.id, target?.layoutKey]);
 
   useEffect(() => setDraft(undefined), [target?.id]);
@@ -85,6 +86,7 @@ export function useTextEdit(target: TextTarget | undefined, toOverlay: Affine | 
     f?.focus({ preventScroll: true });
     f?.select();
     if (f) setSel([0, f.value.length]);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- on [target?.id] alone
   }, [target?.id]);
 
   useEffect(() => {
@@ -92,6 +94,7 @@ export function useTextEdit(target: TextTarget | undefined, toOverlay: Affine | 
     if (!target || sel[0] !== sel[1]) return;
     const t = setInterval(() => setBlink((b) => !b), 530);
     return () => clearInterval(t);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- on [target?.id, sel[0], sel[1]] alone
   }, [target?.id, sel[0], sel[1]]);
 
   const marks: CanvasMark[] = [];

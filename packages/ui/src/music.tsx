@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ButtonHTMLAttributes } from "react";
 import { projectDuration, ticksToSeconds, type Project, type Session } from "@beacon/model";
 import type { MusicPage, MusicReview, MusicTrack, PopIn, SoundEffect, SuggestOption, Suggestion } from "@beacon/features";
 import { POP_TERMS, type PopKind } from "@beacon/features/ui";
-import { Button, Check, Icon, Segmented, Slider, TextInput } from "./controls";
+import { Button, Check, Icon, Toggle, Slider, TextInput, Heading } from "./controls";
 import { useShortcutTip } from "./keymap";
 import { useQuery } from "./query";
 import { useView } from "./store";
@@ -81,6 +81,7 @@ export function MusicPanel({ project, session, host, popIns }: { project: Projec
   // Asked again when the tab changes, and when Settings closes (the key may just have been added there).
   useEffect(() => {
     if (!settingsOpen && review.tab !== "popins" && review.tab !== "suggest") void search();
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- on [review.tab, settingsOpen] alone
   }, [review.tab, settingsOpen]);
   useEffect(() => () => audio.current?.pause(), []);
 
@@ -111,7 +112,7 @@ export function MusicPanel({ project, session, host, popIns }: { project: Projec
       <audio ref={audio} onEnded={() => setPlaying(undefined)} onPlaying={() => setLoading(undefined)} onError={() => (setPlaying(undefined), setLoading(undefined))} />
       <div className="mb-3 flex flex-col items-start gap-2">
         <span className="text-title font-semibold text-text-strong">{title}</span>
-        <Segmented
+        <Toggle
           value={review.tab === "popins" ? "sfx" : review.tab}
           onChange={(tab) => set({ tab })}
           options={[
@@ -153,7 +154,7 @@ export function MusicPanel({ project, session, host, popIns }: { project: Projec
               <Icon name="magnifying-glass" size={16} />
             </Button>
           </form>
-          <div className="-mx-1 mb-3 min-h-0 flex-1 overflow-y-auto px-1" data-music-results>
+          <div className="-mx-1 mb-3 min-h-0 flex-1 scroll-y px-1" data-music-results>
             {found === undefined && <div className="text-text-muted">Searching Epidemic Sound…</div>}
             {found && "error" in found && (
               <div className="flex flex-col items-start gap-2" data-music-error>
@@ -171,21 +172,22 @@ export function MusicPanel({ project, session, host, popIns }: { project: Projec
                     key={item.id}
                     role="option"
                     aria-selected={picked}
+                    tabIndex={0}
                     onClick={() => pick(item)}
+                    onKeyDown={(e) => e.target === e.currentTarget && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), e.stopPropagation(), pick(item))}
                     className={`mb-1 flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 ${picked ? "bg-accent/20 ring-1 ring-accent" : "hover:bg-chip"}`}
                     data-music-item={item.id}
                   >
-                    <button
-                      className="shrink-0 rounded-full bg-control p-1.5 text-text-strong hover:bg-tile-hover"
-                      title={playing === item.id ? "Stop" : "Listen"}
+                    <ListenButton
+                      large
+                      on={playing === item.id}
+                      loading={loading === item.id}
                       onClick={(e) => {
                         e.stopPropagation();
                         listen(item);
                       }}
                       data-music-listen
-                    >
-                      <PlayIcon on={playing === item.id} loading={loading === item.id} size={14} />
-                    </button>
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-text-strong" title={item.title}>
                         {item.title}
@@ -303,16 +305,14 @@ function Suggest({ review, host, listen, playing, loading }: { review: MusicRevi
       <div key={key} className="mb-1 rounded-md px-2 py-1.5 hover:bg-chip" {...data}>
         <div className="flex items-center gap-2">
           <Check checked={on} onChange={toggle} title={on ? "Leave it out" : "Put it in"} />
-          <button className="min-w-0 flex-1 truncate text-left" title="Go to it" onClick={() => host.run("playhead.set", { time })}>
+          <button type="button" className="min-w-0 flex-1 truncate text-left" title="Go to it" onClick={() => host.run("playhead.set", { time })}>
             <span className="mr-2 text-text-faint">{clock(time)}</span>
             <span className={on ? "text-text-strong" : "text-text-faint"}>{label}</span>
           </button>
         </div>
         <div className="mt-1 flex items-center gap-2 pl-7">
           {pick && (
-            <button className="shrink-0 rounded-full bg-control p-1 text-text-strong hover:bg-tile-hover" title={playing === pick.id ? "Stop" : "Listen"} onClick={() => listen(pick)} data-suggest-listen>
-              <PlayIcon on={playing === pick.id} loading={loading === pick.id} size={12} />
-            </button>
+            <ListenButton on={playing === pick.id} loading={loading === pick.id} onClick={() => listen(pick)} data-suggest-listen />
           )}
           <span className="min-w-0 flex-1 truncate text-caption text-text-muted" title={detail}>
             {pick ? pick.title : "Nothing found"} <span className="text-text-faint">· {detail}</span>
@@ -327,7 +327,7 @@ function Suggest({ review, host, listen, playing, loading }: { review: MusicRevi
     );
   };
   return (
-    <div className="-mx-1 mb-3 min-h-0 flex-1 overflow-y-auto px-1" data-music-suggestion>
+    <div className="-mx-1 mb-3 min-h-0 flex-1 scroll-y px-1" data-music-suggestion>
       <div className="mb-2 flex items-center justify-between">
         <span className="text-label text-text-muted" data-suggest-kind>
           {s.kind ? `A ${s.kind}` : "Suggested"}
@@ -336,11 +336,11 @@ function Suggest({ review, host, listen, playing, loading }: { review: MusicRevi
           {review.suggesting ? "Reading…" : "Again"}
         </Button>
       </div>
-      <div className="mb-1 text-label font-medium text-text-muted">Music</div>
+      <Heading className="mb-1">Music</Heading>
       {s.tracks.map((t, i) =>
         row(`t${i}`, !t.off, (on) => choose({ track: i, off: !on }), t.from, t.name, `${t.mood}: ${t.term}`, t.options, t.chosen, () => choose({ track: i, option: (t.chosen + 1) % t.options.length }), { "data-suggest-track": String(i) }),
       )}
-      {!!s.sounds.length && <div className="mt-3 mb-1 text-label font-medium text-text-muted">Sounds</div>}
+      {!!s.sounds.length && <Heading className="mt-3 mb-1">Sounds</Heading>}
       {s.sounds.map((x, i) =>
         row(`s${i}`, !x.off, (on) => choose({ sound: i, off: !on }), x.time, `${KIND_OF[x.kind] ?? x.kind}: ${x.why}`, x.term, x.options, x.chosen, () => choose({ sound: i, option: (x.chosen + 1) % x.options.length }), { "data-suggest-sound": String(i) }),
       )}
@@ -386,7 +386,7 @@ function PopIns({
 }) {
   const kinds = (["motion", "picture"] as const).filter((k) => found?.some((p) => p.kind === k));
   return (
-    <div className="-mx-1 mb-3 min-h-0 flex-1 overflow-y-auto px-1" data-popins>
+    <div className="-mx-1 mb-3 min-h-0 flex-1 scroll-y px-1" data-popins>
       {kinds.map((kind) => (
         <PopSound key={kind} kind={kind} pick={review.pops.sounds[kind]} host={host} choose={(pick) => set({ popSound: { kind, pick } })} listen={listen} playing={playing} loading={loading} />
       ))}
@@ -395,7 +395,7 @@ function PopIns({
         return (
           <div key={p.clip} className="mb-1 flex items-center gap-2 rounded-md px-2 py-1 hover:bg-chip" data-popin={p.clip}>
             <Check checked={!off} onChange={(on) => set({ popOff: { clip: p.clip, off: !on } })} title={off ? "Give it a sound" : "Leave it without"} />
-            <button className="min-w-0 flex-1 truncate text-left" title="Go to it" onClick={() => host.run("playhead.set", { time: p.time })}>
+            <button type="button" className="min-w-0 flex-1 truncate text-left" title="Go to it" onClick={() => host.run("playhead.set", { time: p.time })}>
               <span className="mr-2 text-text-faint">{clock(p.time)}</span>
               <span className={off ? "text-text-faint" : "text-text-strong"}>{p.name}</span>
             </button>
@@ -440,6 +440,7 @@ function PopSound({
   };
   useEffect(() => {
     void search(term).then((items) => !pick && items[0] && choose({ id: items[0].id, title: items[0].title, ms: items[0].ms }));
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, when it opens
   }, []);
   const shown = Array.isArray(found) ? found.find((f) => f.id === pick?.id) : undefined;
   return (
@@ -453,9 +454,7 @@ function PopSound({
       ) : (
         <div className="flex items-center gap-2">
           {shown && (
-            <button className="shrink-0 rounded-full bg-control p-1.5 text-text-strong hover:bg-tile-hover" title={playing === shown.id ? "Stop" : "Listen"} onClick={() => listen(shown)}>
-              <PlayIcon on={playing === shown.id} loading={loading === shown.id} size={12} />
-            </button>
+            <ListenButton on={playing === shown.id} loading={loading === shown.id} onClick={() => listen(shown)} />
           )}
           <span className="min-w-0 flex-1 truncate text-text-strong" data-pop-pick>
             {pick ? pick.title : "Finding a sound…"}
@@ -485,20 +484,20 @@ function PopSound({
                 key={f.id}
                 role="option"
                 aria-selected={f.id === pick?.id}
+                tabIndex={0}
                 onClick={() => choose({ id: f.id, title: f.title, ms: f.ms })}
+                onKeyDown={(e) => e.target === e.currentTarget && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), e.stopPropagation(), choose({ id: f.id, title: f.title, ms: f.ms }))}
                 className={`mb-1 flex cursor-default items-center gap-2 rounded-md px-2 py-1 ${f.id === pick?.id ? "bg-accent/20 ring-1 ring-accent" : "hover:bg-chip"}`}
                 data-pop-option={f.id}
               >
-                <button
-                  className="shrink-0 rounded-full bg-control p-1 text-text-strong hover:bg-tile-hover"
-                  title={playing === f.id ? "Stop" : "Listen"}
+                <ListenButton
+                  on={playing === f.id}
+                  loading={loading === f.id}
                   onClick={(e) => {
                     e.stopPropagation();
                     listen(f);
                   }}
-                >
-                  <PlayIcon on={playing === f.id} loading={loading === f.id} size={12} />
-                </button>
+                />
                 <span className="min-w-0 flex-1 truncate">{f.title}</span>
                 <span className="shrink-0 text-caption text-text-faint">{length(f.ms)}</span>
               </div>
@@ -510,6 +509,15 @@ function PopSound({
 }
 
 /** Listen's icon: play, pause while it sounds, a spinner while its sound is still on its way. */
+/** Listen to a track or sound, Stop while it plays; a spinner while it loads. `large` in a list of results. */
+function ListenButton({ on, loading, large, ...rest }: { on: boolean; loading: boolean; large?: boolean } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "title" | "children">) {
+  return (
+    <button {...rest} type="button" title={on ? "Stop" : "Listen"} className={`shrink-0 rounded-full bg-control text-text-strong hover:bg-tile-hover ${large ? "p-1.5" : "p-1"}`}>
+      <PlayIcon on={on} loading={loading} size={large ? 14 : 12} />
+    </button>
+  );
+}
+
 function PlayIcon({ on, loading, size }: { on: boolean; loading: boolean; size: number }) {
   if (loading) return <span className="block animate-spin rounded-full border-2 border-text-strong border-t-transparent" style={{ width: size, height: size }} data-music-loading />;
   return <Icon name={on ? "pause" : "play"} size={size} filled />;

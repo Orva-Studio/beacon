@@ -65,6 +65,7 @@ export function CommentEditor({ value, opening, where, style, onDone }: { value:
     const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && save();
     window.addEventListener("pointerdown", away, true);
     return () => window.removeEventListener("pointerdown", away, true);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, when it opens
   }, []);
   const keys = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     e.stopPropagation();
@@ -77,7 +78,7 @@ export function CommentEditor({ value, opening, where, style, onDone }: { value:
   return (
     <div
       ref={box}
-      className="absolute z-20 flex w-72 flex-col gap-2 overflow-y-auto rounded-lg border border-divider bg-panel p-2 shadow-2xl"
+      className="absolute z-20 flex w-72 flex-col gap-2 scroll-y rounded-lg border border-divider bg-panel p-2 shadow-2xl"
       style={style}
       onPointerDown={(e) => e.stopPropagation()}
       data-comment-editor

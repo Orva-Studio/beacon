@@ -46,14 +46,18 @@ export function FoldSection({
   return (
     <div className="border-b border-divider">
       <div data-fold-head className={`relative flex h-10 items-center gap-2 px-3 ${selected ? "bg-accent-wash" : "bg-section-head"}`}>
-        <button className="flex h-6 w-5 items-center justify-center text-text-strong" title={open ? "Hide the settings" : "Show the settings"} onClick={() => setOpen(!open)}>
+        <button type="button" className="flex h-6 w-5 items-center justify-center text-text-strong" title={open ? "Hide the settings" : "Show the settings"} onClick={() => setOpen(!open)}>
           <Icon name="caret-down" size={14} className={open ? "" : "-rotate-90"} />
         </button>
-        <span className="flex-1 cursor-default truncate text-[14px] font-semibold text-text-strong" title={selectHint} onClick={onSelect}>
-          {title}
-        </span>
+        {onSelect ? (
+          <button type="button" className="flex min-w-0 flex-1 cursor-default text-left text-section font-semibold text-text-strong" title={selectHint} onClick={onSelect}>
+            <span className="truncate">{title}</span>
+          </button>
+        ) : (
+          <span className="flex-1 cursor-default truncate text-section font-semibold text-text-strong">{title}</span>
+        )}
         {action && (
-          <button
+          <button type="button"
             className="flex size-7 items-center justify-center rounded-md text-text-muted enabled:hover:bg-control enabled:hover:text-text-strong disabled:opacity-40"
             title={action.disabled ?? action.label}
             aria-label={action.label}
@@ -66,14 +70,14 @@ export function FoldSection({
         )}
         {remove && <TrashButton label={remove.label} onClick={remove.run} />}
         {menu && (
-          <button className="px-1 text-text-strong" title="More" onClick={() => setShowMenu(!showMenu)}>
+          <button type="button" className="px-1 text-text-strong" title="More" onClick={() => setShowMenu(!showMenu)}>
             <Icon name="dots-three" size={18} />
           </button>
         )}
         {menu && showMenu && (
           <div className="absolute top-9 right-12 z-10 rounded-sm border border-divider bg-panel py-1 shadow-lg" onMouseLeave={() => setShowMenu(false)}>
             {menu.map((m) => (
-              <button key={m.label} className="block w-full px-3 py-1 text-left hover:bg-item-hover" onClick={() => (setShowMenu(false), m.run())}>
+              <button type="button" key={m.label} className="block w-full px-3 py-1 text-left hover:bg-item-hover" onClick={() => (setShowMenu(false), m.run())}>
                 {m.label}
               </button>
             ))}
@@ -89,7 +93,7 @@ export function FoldSection({
 /** Removes what it sits beside (an effect, an animation); `label` is its tooltip. */
 export function TrashButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <button className="flex size-7 items-center justify-center rounded-md text-text-muted hover:bg-control hover:text-danger" title={label} aria-label={label} onClick={onClick}>
+    <button type="button" className="flex size-7 items-center justify-center rounded-md text-text-muted hover:bg-control hover:text-danger" title={label} aria-label={label} onClick={onClick}>
       <Icon name="trash" size={16} />
     </button>
   );

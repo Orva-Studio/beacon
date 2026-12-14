@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { HabitInfo, MemoryChange, Sentence } from "@beacon/model";
-import { Button, Check, Select, TextInput, TrashButton } from "./controls";
+import { Button, Check, Select, TextInput, TrashButton, Heading } from "./controls";
 import { LearnedShortcuts } from "./learned";
 import { useView } from "./store";
 
@@ -28,10 +28,6 @@ function FormatSelect({ value, onChange }: { value: Format | undefined; onChange
       </Select>
     </div>
   );
-}
-
-function Heading({ children }: { children: string }) {
-  return <div className="mt-2 mb-1 font-semibold text-text-strong">{children}</div>;
 }
 
 /** What Beacon learned for one format, each with what it learned it from and a reset. */
@@ -102,7 +98,7 @@ export function MemorySettings({ host }: { host: MemoryHost }) {
       </div>
       {memory.learning && (
         <>
-          <Heading>Learned</Heading>
+          <Heading className="mt-2 mb-1">Learned</Heading>
           <Habits title="Long videos" habits={memory.habits.long} host={host} />
           <Habits title="Shorts" habits={memory.habits.short} host={host} />
           <div className="flex items-center justify-between text-label text-text-faint">
@@ -117,7 +113,7 @@ export function MemorySettings({ host }: { host: MemoryHost }) {
           </div>
         </>
       )}
-      <Heading>In your words</Heading>
+      <Heading className="mt-2 mb-1">In your words</Heading>
       <div className="text-label text-text-faint" data-memory-file>
         How you like your videos edited, one habit a line. Agents read these before they edit for you. Kept in <span className="select-text text-text-muted">{memory.file.replace(/^\/Users\/[^/]+/, "~")}</span>, which you can also edit by hand.
       </div>
@@ -133,7 +129,7 @@ export function MemorySettings({ host }: { host: MemoryHost }) {
       </div>
       {memory.proposals.length > 0 && (
         <>
-          <Heading>Proposed by agents</Heading>
+          <Heading className="mt-2 mb-1">Proposed by agents</Heading>
           {memory.proposals.map((p) => (
             <div key={p.id} className="flex items-center gap-2 rounded-md border border-accent/40 px-3 py-1.5" data-memory-proposal={p.id}>
               <span className="min-w-0 flex-1 text-text">
@@ -150,7 +146,7 @@ export function MemorySettings({ host }: { host: MemoryHost }) {
           ))}
         </>
       )}
-      <Heading>Learned shortcuts</Heading>
+      <Heading className="mt-2 mb-1">Learned shortcuts</Heading>
       <LearnedShortcuts host={host} shortcuts={memory.shortcuts} />
     </div>
   );

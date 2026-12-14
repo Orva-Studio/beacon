@@ -185,7 +185,7 @@ export function MediaBin({
               ])}
             </select>
           </div>
-          <button
+          <button type="button"
             title={list ? "Show as a grid" : "Show as a list"}
             className="rounded-sm p-1.5 text-text-muted hover:bg-chip hover:text-text-strong"
             data-bin-view
@@ -196,7 +196,7 @@ export function MediaBin({
         </div>
         <div className="flex items-center gap-1">
           {KINDS.map(([kind, label]) => (
-            <button
+            <button type="button"
               key={kind}
               data-bin-kind={kind}
               className={`rounded-full px-2.5 py-0.5 text-caption ${bin.kind === kind ? "bg-accent font-semibold text-black" : "bg-chip text-text-dim hover:text-text-strong"}`}
@@ -210,7 +210,7 @@ export function MediaBin({
       <div
         ref={grid}
         data-bin-items
-        className={`relative min-h-0 flex-1 overflow-y-auto px-3 pb-3 ${list ? "flex flex-col gap-1" : "grid auto-rows-min grid-cols-2 gap-2"}`}
+        className={`relative min-h-0 flex-1 scroll-y px-3 pb-3 ${list ? "flex flex-col gap-1" : "grid auto-rows-min grid-cols-2 gap-2"}`}
         // An item's own menu has taken it (defaultPrevented); on empty space, the bin's: Remove Unused Media.
         onContextMenu={(e) => {
           if (e.defaultPrevented) return;
@@ -266,7 +266,7 @@ export function MediaBin({
 
 function ImportTile({ list, host, empty }: { list: boolean; host: Host; empty: boolean }) {
   return (
-    <button
+    <button type="button"
       data-bin-import
       title="Import Media (⌘I), or drop files"
       onClick={() => host.importMedia()}
@@ -296,7 +296,7 @@ function BinItem({ asset: a, list, thumb, peaks, selection, order, host }: { ass
       {...scrub.handlers}
     >
       {thumb || scrub.frame ? (
-        <img src={(scrub.at !== undefined && scrub.frame) || thumb} draggable={false} className="h-full w-full object-cover" data-scrub-frame={scrub.at !== undefined && scrub.frame ? "" : undefined} />
+        <img src={(scrub.at !== undefined && scrub.frame) || thumb} alt="" draggable={false} className="h-full w-full object-cover" data-scrub-frame={scrub.at !== undefined && scrub.frame ? "" : undefined} />
       ) : a.kind === "audio" && peaks ? (
         <Waveform peaks={peaks} className="h-full w-full" />
       ) : (
@@ -304,11 +304,11 @@ function BinItem({ asset: a, list, thumb, peaks, selection, order, host }: { ass
       )}
       {!list && (
         <>
-          <span className="absolute bottom-1 left-1 flex size-4 items-center justify-center rounded-[3px] bg-black/60 text-white" title={a.kind}>
+          <span className="absolute bottom-1 left-1 flex size-4 items-center justify-center rounded-xs bg-black/60 text-white" title={a.kind}>
             <Icon name={KIND_ICON[a.kind as Exclude<Asset["kind"], "file">]} size={11} />
           </span>
           {seconds > 0 && (
-            <span className="absolute right-1 bottom-1 rounded-[3px] bg-black/60 px-1 text-[10px] leading-4 font-medium text-white tabular-nums" data-scrub-time>
+            <span className="absolute right-1 bottom-1 rounded-xs bg-black/60 px-1 text-badge leading-4 font-medium text-white tabular-nums" data-scrub-time>
               {clock(scrub.at === undefined ? seconds : scrub.at * seconds)}
             </span>
           )}
@@ -322,7 +322,7 @@ function BinItem({ asset: a, list, thumb, peaks, selection, order, host }: { ass
       ) : (
         proxy &&
         !list && (
-          <span className="absolute top-1 right-1 flex size-3.5 items-center justify-center rounded-[3px] bg-accent text-[9px] leading-none font-bold text-black ring-1 ring-black/50" data-proxy title="Has a proxy for faster scrubbing">
+          <span className="absolute top-1 right-1 flex size-3.5 items-center justify-center rounded-xs bg-accent text-badge leading-none font-bold text-black ring-1 ring-black/50" data-proxy title="Has a proxy for faster scrubbing">
             P
           </span>
         )
@@ -330,7 +330,7 @@ function BinItem({ asset: a, list, thumb, peaks, selection, order, host }: { ass
       {missing && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 bg-black/70 text-center" data-missing title={`${a.path} is missing. Right-click › Locate Media…`}>
           <span className="text-label font-semibold text-danger">Missing</span>
-          {!list && <span className="text-[10px] text-text-muted">Right-click › Locate Media…</span>}
+          {!list && <span className="text-badge text-text-muted">Right-click › Locate Media…</span>}
         </div>
       )}
     </div>
@@ -398,7 +398,7 @@ function BinItem({ asset: a, list, thumb, peaks, selection, order, host }: { ass
           {name}
           <span className="flex-1" />
           {proxy && (
-            <span className="flex size-3.5 shrink-0 items-center justify-center rounded-[3px] bg-accent text-[9px] leading-none font-bold text-black" data-proxy title="Has a proxy for faster scrubbing">
+            <span className="flex size-3.5 shrink-0 items-center justify-center rounded-xs bg-accent text-badge leading-none font-bold text-black" data-proxy title="Has a proxy for faster scrubbing">
               P
             </span>
           )}
@@ -442,6 +442,7 @@ export function DeleteMediaConfirm({ host }: { host: Pick<Host, "run"> }) {
   // From the menu, media nothing uses goes without asking.
   useEffect(() => {
     if (deleting && !deleting.clips) yes();
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- on [deleting] alone
   }, [deleting]);
   if (!deleting?.clips || !project) return null;
   const names = deleting.assets.map((id) => project.assets[id]).filter(Boolean).map((a) => `“${assetName(a!)}”`);

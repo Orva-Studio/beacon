@@ -87,6 +87,7 @@ export function Timeline({ project: full, session, waveforms, thumbs, clipTypes,
   // An offset past the tracks (some removed, the window grown) is let go, so tracks added later don't scroll to it.
   useEffect(() => {
     if (size.current.h && (session.timeline.top ?? 0) > TOP) run("timeline.scroll", { top: TOP });
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- on [session.timeline.top, TOP] alone
   }, [session.timeline.top, TOP]);
 
   const draw = () =>

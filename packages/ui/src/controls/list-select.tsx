@@ -82,6 +82,7 @@ export function ListSelect({
     };
     document.addEventListener("pointerdown", away, true);
     return () => document.removeEventListener("pointerdown", away, true);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- on [open] alone
   }, [open]);
 
   const onSeenNow = useRef(onSeen);
@@ -130,6 +131,7 @@ export function ListSelect({
       </button>
       {open && (
         <div
+          role="presentation"
           className={`absolute top-full left-0 z-50 mt-1 flex w-max min-w-full flex-col ${pictures ? "max-h-[420px] max-w-72" : "max-h-72 max-w-64"} rounded-md border border-field-edge bg-tile shadow-lg`}
           onMouseLeave={() => {
             setActive(listed.findIndex((o) => o.id === value));
@@ -172,7 +174,7 @@ export function ListSelect({
               }}
             />
           )}
-          <div ref={list} role="listbox" tabIndex={-1} className="min-h-0 overflow-y-auto py-1 outline-none">
+          <div ref={list} role="listbox" tabIndex={-1} className="min-h-0 scroll-y py-1 outline-none">
           {search && !listed.length && <div className="px-2 py-1 text-text-faint">No matches</div>}
           {listed.map((o, i) => [
             o.group && o.group !== listed[i - 1]?.group && (
@@ -180,6 +182,7 @@ export function ListSelect({
                 {o.group}
               </div>
             ),
+            /* oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- the list's keys move through it and choose */
             <div
               key={o.id}
               role="option"

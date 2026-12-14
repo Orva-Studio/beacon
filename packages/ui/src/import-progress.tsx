@@ -45,7 +45,7 @@ export function ImportProgress({ project }: { project?: Project }) {
   const files = `${count} file${count === 1 ? "" : "s"}`;
   return (
     <Toast title={busy ? `Importing ${files}` : failed ? `Imported ${files}, not all of it` : `Imported ${files}`} done={!busy && !failed} onDismiss={() => replica.importsDismissed()}>
-      <div className="flex max-h-48 flex-col gap-1.5 overflow-y-auto" data-import-progress>
+      <div className="flex max-h-48 flex-col gap-1.5 scroll-y" data-import-progress>
         {rows.map((r) => (
           <div key={r.key} className="flex flex-wrap items-center gap-x-2" data-import-row={r.name} data-import-stage={r.label}>
             <span className="min-w-0 flex-1 truncate text-label text-text">{r.name}</span>

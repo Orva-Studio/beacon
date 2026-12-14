@@ -10,7 +10,6 @@ import {
   roundSeconds,
   secondsToTicks,
   snapSeconds,
-  ticksPerFrame,
   ticksToSeconds,
   type CommandContext,
   type FeatureRegistry,
@@ -33,7 +32,7 @@ import { clipStream, mediaInfo, sourceOf, type WaveformData } from "../media";
 import { rangesCut, rippleDeleteRanges } from "../timeline";
 import type { CursorData } from "../cursor";
 import { retakeTake, silenceMin, where, type Habit } from "./habits";
-import { RETAKE_DEFAULTS, bestTake, findRetakes, isFiller, judgeTakes, retakeCuts, takeKey, takeText, type Judgment, type RetakeOptions, type Take, type Word } from "./retakes";
+import { RETAKE_DEFAULTS, bestTake, findRetakes, judgeTakes, retakeCuts, takeKey, takeText, type Judgment, type RetakeOptions, type Take, type Word } from "./retakes";
 
 /** `Asset.derived.transcript` / the `transcript` analyzer: one transcription per audio stream index. */
 export interface TranscriptData {

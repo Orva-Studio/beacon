@@ -58,6 +58,23 @@ export function Row({ label, title, wrap, children }: { label: string; title?: s
   );
 }
 
+/** A group's heading in a panel or a Settings tab ("Prompt", "API Keys"). */
+export function Heading({ className = "", children }: { className?: string; children: ReactNode }) {
+  return <div className={`text-label font-medium text-text-muted ${className}`}>{children}</div>;
+}
+
+/** What goes under a row's control, in its column (a hint, tick boxes, a button): lined up with the controls whatever the labels. */
+export function Under({ className = "", children, ...rest }: { className?: string; children: ReactNode } & Record<`data-${string}`, unknown>) {
+  return (
+    <div className="flex gap-2.5">
+      <span className="min-w-14 shrink-0" />
+      <div {...rest} className={`min-w-0 flex-1 ${className}`}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 /** A dialog's row (Settings, Export, New Project): the label in its own column, a hint or error under the control. */
 export function SettingsRow({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
   return (
@@ -107,11 +124,15 @@ export function NumberBox({
   if (!editing || !onCommit) {
     return (
       <span
+        role="spinbutton"
+        aria-valuenow={value}
+        aria-disabled={!onCommit || undefined}
         data-input
         tabIndex={onCommit ? 0 : undefined}
         className={`${cls} outline-none focus:border-accent ${onCommit ? "cursor-text" : "opacity-50"}`}
         style={{ width }}
         onClick={() => onCommit && setEditing(true)}
+        onKeyDown={(e) => onCommit && e.key === "Enter" && setEditing(true)}
         onFocus={() => onCommit && setEditing(true)}
       >
         {fmt(value, unit, digits)}
@@ -247,7 +268,7 @@ export function Slider({
       </div>
       <NumberBox value={value} unit={unit} digits={digits} min={min} max={max} step={unit === "%" || step >= 1 ? 1 : 0.1} onCommit={onChange ? (v) => onChange(v) : undefined} />
       {reset && (
-        <button title="Reset" className="ml-1 text-text-muted hover:text-text-strong" onClick={reset}>
+        <button type="button" title="Reset" className="ml-1 text-text-muted hover:text-text-strong" onClick={reset}>
           ↺
         </button>
       )}
@@ -262,11 +283,11 @@ export function Stepper({ axis, value, min, max, onChange }: { axis: string; val
       <span className="text-label font-medium text-text-muted">{axis}</span>
       <NumberBox value={value} digits={1} min={min} max={max} onCommit={onChange} />
       {onChange && value !== undefined && (
-        <div className="flex flex-col text-[8px] leading-[9px] text-text-muted">
-          <button className="hover:text-text-strong" onClick={() => onChange(clamp(Math.round(value) + 1, min, max))}>
+        <div className="flex flex-col text-badge leading-[9px] text-text-muted">
+          <button type="button" className="hover:text-text-strong" onClick={() => onChange(clamp(Math.round(value) + 1, min, max))}>
             ▲
           </button>
-          <button className="hover:text-text-strong" onClick={() => onChange(clamp(Math.round(value) - 1, min, max))}>
+          <button type="button" className="hover:text-text-strong" onClick={() => onChange(clamp(Math.round(value) - 1, min, max))}>
             ▼
           </button>
         </div>
@@ -278,7 +299,7 @@ export function Stepper({ axis, value, min, max, onChange }: { axis: string; val
 /** A tick box: with a label beside it, or alone with `title` as its tooltip (an effect's on/off). */
 export function Check({ label, title, checked, onChange, disabled, ...data }: { label?: string; title?: string; checked: boolean; onChange?: (on: boolean) => void; disabled?: boolean; [data: `data-${string}`]: unknown }) {
   return (
-    <button
+    <button type="button"
       {...data}
       role="checkbox"
       aria-checked={checked}

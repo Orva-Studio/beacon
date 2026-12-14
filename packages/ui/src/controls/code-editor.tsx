@@ -69,6 +69,7 @@ export function CodeEditor({ value, onChange, onSave, wrap = false, className, .
     });
     view.current = v;
     return () => v.destroy();
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, when it opens
   }, []);
   useEffect(() => {
     const v = view.current;

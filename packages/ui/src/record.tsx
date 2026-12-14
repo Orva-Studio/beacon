@@ -146,6 +146,7 @@ export function useCountdown(onZero: () => void) {
  */
 export function useRecordLevels(host: { recordPreview(sources: RecordSources): void }, sources: RecordSources | undefined, deps: unknown[]) {
   const [levels, setLevels] = useState<{ microphone?: AudioLevel; systemAudio?: AudioLevel }>({});
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- the caller's own dependencies
   useEffect(() => {
     setLevels({});
     // Some messages carry only which sources still send: a level is kept until the next one.
@@ -156,6 +157,7 @@ export function useRecordLevels(host: { recordPreview(sources: RecordSources): v
       previewListeners.delete(listen);
       if (sources) host.recordPreview({});
     };
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- the caller's own dependencies
   }, deps);
   return levels;
 }
@@ -185,6 +187,7 @@ function RecordDialog({ sheet, host }: { sheet: RecordSheet; host: RecordHost })
   const [cameraSync, setCameraSync] = useState<Record<string, CameraSync>>(sheet.cameraSync ?? {});
   // A sync check records the same devices: the preview lets go of them while it runs.
   const [checking, setChecking] = useState(false);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- on [sheet.displays, sheet.cameras, sheet.microphones] alone
   useEffect(() => setS((s) => present(s, sheet)), [sheet.displays, sheet.cameras, sheet.microphones]);
 
   // macOS asked as soon as a ticked camera or microphone needs it (asked at Record, its prompt came over the
@@ -192,6 +195,7 @@ function RecordDialog({ sheet, host }: { sheet: RecordSheet; host: RecordHost })
   const unasked = (["camera", "microphone"] as const).filter((k) => s[k] && sheet.permissions[k] === "not asked");
   useEffect(() => {
     if (unasked.length && !checking) void host.recordAccess(Object.fromEntries(unasked.map((k) => [k, s[k]]))).then((r) => r.error && setError(r.error));
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- on [unasked.join(), checking] alone
   }, [unasked.join(), checking]);
   // Screen Recording turned on in System Settings while the dialog is open: asked again every two seconds.
   const [screenOn, setScreenOn] = useState(false);
@@ -200,7 +204,7 @@ function RecordDialog({ sheet, host }: { sheet: RecordSheet; host: RecordHost })
     if (!screenRefused || screenOn) return;
     const t = setInterval(() => void host.screenAllowed().then((on) => on && setScreenOn(true), () => {}), 2000);
     return () => clearInterval(t);
-  }, [screenRefused, screenOn]);
+  }, [screenRefused, screenOn, host]);
   // Only what Beacon may already use.
   const granted = (k: keyof RecordSheet["permissions"]) => sheet.permissions[k] === "granted";
   const screen = granted("screen") ? s.screen : undefined;

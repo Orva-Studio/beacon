@@ -13,7 +13,7 @@ Beacon (by Orva): a macOS screen-recording editor on its own project format, wit
 - `bun run app` - build the engine and run the editor (`BEACON_PROJECT=<x.beproj>` opens a project; `BEACON_BACKGROUND=1` opens without taking focus)
 - `bun run test` - bun tests + cargo tests (the app test builds and launches the app in the background)
 - `bun run test:ui` - the editor's flows in headless Chromium (`scripts/ui-harness/editor.test.ts`, no window); part of `bun run test`. Add a flow there when a UI feature lands
-- `bun run typecheck`, `bun run audit` (bun audit + cargo deny)
+- `bun run typecheck`, `bun run lint` (oxlint: React, hooks and accessibility rules in `.oxlintrc.json`; a rule turned off in a place says why), `bun run audit` (bun audit + cargo deny)
 - `bun run dump-trec [root] [--out dir]` - read every `.trec` under `root` (default `~/client-videos`); the Phase 1 gate
 - `bun run render-cmproj <project.cmproj> <out.mp4 | dir/> [--from s] [--to s] [--frames a,b]` - headless render of a `.cmproj` project
 - `bun scripts/transition-previews.ts [kind[:style]...]` - render the Transitions panel's previews (after changing a recipe); `css` only rewrites their CSS

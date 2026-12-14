@@ -20,6 +20,7 @@
     "build:engine": "cd packages/engine && env -u RUSTUP_TOOLCHAIN ~/.cargo/bin/cargo build --release",
     "test": "BEACON_SILENT=1 bun test && bun run test:ui && cd packages/engine && BEACON_SILENT=1 env -u RUSTUP_TOOLCHAIN ~/.cargo/bin/cargo test --release",
     "test:ui": "BEACON_SILENT=1 bun test ./scripts/ui-harness",
+    "lint": "oxlint packages scripts",
     "typecheck": "bun run --cwd packages/desktop devkit >/dev/null && tsc --noEmit -p . && cd packages/engine && env -u RUSTUP_TOOLCHAIN ~/.cargo/bin/cargo clippy --workspace --all-targets --quiet -- -D warnings",
     "audit": "bun audit && cd packages/engine && env -u RUSTUP_TOOLCHAIN ~/.cargo/bin/cargo deny check",
     "dump-trec": "bun run scripts/dump-trec.ts",
@@ -43,6 +44,7 @@
     "@modelcontextprotocol/sdk": "1.32.1",
     "@resvg/resvg-js": "2.6.2",
     "@types/bun": "1.4.2",
+    "oxlint": "1.98.0",
     "typescript": "7.0.2"
   },
   "overrides": {

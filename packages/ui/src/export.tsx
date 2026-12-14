@@ -75,7 +75,9 @@ function DataRate({ value, min, max, auto, autoLabel = "Automatic", onChange }: 
       <label className="flex items-center gap-1">
         <input type="radio" checked={value !== null} onChange={() => onChange(shown)} /> Custom
       </label>
-      <input type="range" className="w-40" min={min} max={max} value={shown} disabled={value === null} onChange={(e) => onChange(Number(e.target.value))} />
+      <div className={`flex w-40 ${value === null ? "opacity-40" : ""}`}>
+        <SliderTrack value={shown} min={min} max={max} name="export-rate" onChange={value === null ? undefined : (v) => onChange(Math.round(v))} />
+      </div>
       <TextInput
         type="number"
         className="w-24 text-right"
@@ -331,7 +333,7 @@ function ExportDialog({ sheet, host, muted = [], unmute }: { sheet: ExportSheet;
 /** One side of the export dialog's header: the whole video or only the selection, so a selection is never exported by mistake. */
 function ScopeOption({ on, title, detail, onClick, ...data }: { on: boolean; title: string; detail: string; onClick: () => void; [data: `data-${string}`]: unknown }) {
   return (
-    <button
+    <button type="button"
       {...data}
       role="radio"
       aria-checked={on}
@@ -364,7 +366,7 @@ function ExportProgress({ job, host }: { job: ExportJob; host: ExportHost }) {
       {job.state === "running" && (
         <div className="flex items-center gap-2">
           <Progress value={job.progress} className="flex-1" />
-          <span className="w-9 text-right font-mono text-xs tabular-nums">{Math.round(job.progress * 100)}%</span>
+          <span className="w-9 text-right font-mono text-label tabular-nums">{Math.round(job.progress * 100)}%</span>
           <Button onClick={() => host.cancelExport(job.id)}>Cancel</Button>
         </div>
       )}

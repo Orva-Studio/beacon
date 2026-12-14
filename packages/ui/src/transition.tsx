@@ -4,7 +4,7 @@ import type { Recipe, TransitionProps } from "@beacon/features";
 import { TRANSITION_RECIPES, knobValue, styled, YOURS_PREF, yoursOf, type YoursEntry } from "@beacon/features/ui";
 import { useView } from "./store";
 import type { Host } from "./app";
-import { Button, ColorRow, ListSelect, Section, Select, Slider } from "./controls";
+import { Button, ColorRow, ListSelect, Section, Select, Slider, Heading } from "./controls";
 
 /** A kind's recipe: a built-in's, else the saved one the transition carries. */
 const recipe = (kind: TransitionProps["kind"], own?: Recipe): Recipe => (TRANSITION_RECIPES as Record<string, Recipe>)[kind] ?? own ?? TRANSITION_RECIPES.crossfade;
@@ -45,7 +45,7 @@ export function StyleControls({ value, set }: { value: Styled; set: (fields: Par
     <>
       {styles.length > 0 && (
         <div className="flex flex-col gap-1">
-          <span className="text-label font-medium text-text-muted">Style</span>
+          <Heading>Style</Heading>
           <ListSelect
             value={value.style ?? styles[0]![0]}
             options={styles.map(([id, st]) => ({ id, label: st.name, ...(st.title ? { title: st.title } : {}), artClass: previewClass(value.kind, id) }))}
@@ -103,7 +103,7 @@ export function TransitionTab({ clip, host }: { clip: Clip; host: Host }) {
     <Section>
       <div className="flex flex-col gap-3 py-1" data-transition-tab>
         <label className="flex flex-col gap-1">
-          <span className="text-label font-medium text-text-muted">Transition</span>
+          <Heading>Transition</Heading>
           <Select value={t.kind} onChange={(e) => host.run("edit.addTransition", { kind: e.target.value, time: mid })} data-transition-kind>
             {kinds.map(({ id, name }) => (
               <option key={id} value={id}>
@@ -126,7 +126,7 @@ export function TransitionTab({ clip, host }: { clip: Clip; host: Host }) {
         {controls.includes("strength") && <Slider label="Strength" unit="%" value={Math.round(t.strength * 100)} max={100} onChange={(v, key) => set({ strength: Math.max(0, Math.min(100, v)) / 100 }, "Transition Strength", key)} />}
         {controls.includes("direction") && (
           <label className="flex flex-col gap-1">
-            <span className="text-label font-medium text-text-muted">Direction</span>
+            <Heading>Direction</Heading>
             <Select value={t.direction} onChange={(e) => set({ direction: e.target.value as TransitionProps["direction"] }, "Transition Direction")} data-transition-direction>
               {DIRECTIONS.map((d) => (
                 <option key={d.value} value={d.value}>

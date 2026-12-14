@@ -1,5 +1,5 @@
-import { projectDuration, ticksToSeconds, type Project, type Session } from "@beacon/model";
-import { Button, Progress, Slider } from "./controls";
+import type { Project, Session } from "@beacon/model";
+import { Button, Progress, Slider, Under } from "./controls";
 import { useShortcutTip } from "./keymap";
 import { Learned, useReviewed, useTranscribing } from "./review";
 import { clock } from "./time";
@@ -50,7 +50,6 @@ export function SilenceReviewPanel({ project, session, host, found }: { project:
   };
   const progress = useTranscribing();
   const tip = useShortcutTip();
-  const length = ticksToSeconds(projectDuration(project));
   const items = found?.silences ?? [];
   const picked = items.filter((s) => s.selected).length;
   const usable = !!found && !found.waiting.length && !found.stacked && items.length > 0;
@@ -64,7 +63,7 @@ export function SilenceReviewPanel({ project, session, host, found }: { project:
           ? `${picked} of ${items.length} silences selected: ${clock(found.selectedSaved)} shorter.`
           : `${items.length} silences: ${clock(found.saved)} shorter.`;
   return (
-    <div className={`panel-card flex ${SIDE_PANEL} shrink-0 flex-col overflow-x-hidden overflow-y-auto p-4 text-body`} data-silence-review>
+    <div className={`panel-card flex ${SIDE_PANEL} shrink-0 flex-col overflow-x-hidden scroll-y p-4 text-body`} data-silence-review>
       <div className="mb-4 text-title font-semibold text-text-strong">Remove Silences</div>
       <Slider label="Longer than" title="Silences longer than this are found" value={review.min} unit=" s" digits={1} step={0.1} min={0.2} max={5} onChange={(v) => set({ min: tenths(v) })} />
       <Slider label="Leave" title={quiet ? "Most silence kept, split each side" : "Silence kept, split each side"} value={review.keep} unit=" s" digits={1} step={0.1} min={0} max={2} onChange={(v) => set({ keep: tenths(v) })} />
@@ -80,9 +79,9 @@ export function SilenceReviewPanel({ project, session, host, found }: { project:
         onChange={(v) => set({ quiet: Math.round(v) })}
         data-silences-quiet
       />
-      <div className="mb-2 ml-[92px] text-caption text-text-faint" data-silences-quiet-hint>
+      <Under className="mb-2 text-caption text-text-faint" data-silences-quiet-hint>
         {quiet ? `Sound ${quiet} dB under your voice is cut as silence` : "Off: only where no speech was found"}
-      </div>
+      </Under>
       {found?.stacked ? (
         <div className="mt-2 mb-4 rounded-md bg-groove px-3 py-2 text-danger" data-silences-stacked>
           {found.stacked}.

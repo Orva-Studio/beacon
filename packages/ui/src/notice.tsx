@@ -10,7 +10,7 @@ export function NoticeUi() {
     <Modal title={notice.title} width={520} onClose={close} onEnter={close}>
       <p className="mb-3 text-text">{notice.message}</p>
       {notice.lines && (
-        <ul className="mb-4 max-h-64 list-disc overflow-y-auto pl-5 text-text-muted">
+        <ul className="mb-4 max-h-64 list-disc scroll-y pl-5 text-text-muted">
           {notice.lines.map((l) => (
             <li key={l}>{l}</li>
           ))}

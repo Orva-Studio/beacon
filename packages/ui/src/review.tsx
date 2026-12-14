@@ -30,7 +30,7 @@ export function useTranscriptsReady<T extends { waiting: string[]; judging?: str
   const missing = active ? (found?.waiting.join() ?? "") : "";
   useEffect(() => {
     for (const asset of missing ? missing.split(",") : []) host.analyze("transcript", asset);
-  }, [missing]);
+  }, [missing, host]);
   const failed = useView((v) => v.judgeFailed);
   const asked = useRef(new Set<string>());
   if (!active) asked.current.clear();
@@ -46,7 +46,7 @@ export function useTranscriptsReady<T extends { waiting: string[]; judging?: str
       asked.current.add(asset);
       host.analyze("retakes", asset);
     }
-  }, [judging]);
+  }, [judging, host]);
   useEffect(() => {
     if (!missing && !judging) return;
     const t = setInterval(() => setTick((n) => n + 1), 1000);
@@ -180,7 +180,7 @@ export function ReviewPanel<T extends Item>(props: {
         ? none
         : `${tally ? tally(items) : `${items.length} ${noun}: ${cut} to cut, ${kept} kept.`} ${clock(length)} → ${clock(length - found.saved)}, ${clock(found.saved)} shorter.`;
   return (
-    <div className={`panel-card flex ${SIDE_PANEL} shrink-0 flex-col overflow-x-hidden overflow-y-auto p-4 text-body`} {...{ [`data-${one}-review`]: true }}>
+    <div className={`panel-card flex ${SIDE_PANEL} shrink-0 flex-col overflow-x-hidden scroll-y p-4 text-body`} {...{ [`data-${one}-review`]: true }}>
       <div className="mb-4 text-title font-semibold text-text-strong">{title}</div>
       {children}
       <div className="mb-2 rounded-md bg-groove px-3 py-2 text-text" {...{ [`data-${review}-summary`]: true }}>
@@ -205,7 +205,7 @@ export function ReviewPanel<T extends Item>(props: {
       {list && !found?.waiting.length && items.length > 0 && (
         <div className="mb-3 flex flex-col gap-0.5" data-review-list>
           {items.map((item, i) => (
-            <button
+            <button type="button"
               key={`${item.start}`}
               className={`truncate rounded-md px-2 py-1 text-left text-label ${i === found?.current ? "bg-accent-wash text-text-strong" : "text-text-muted hover:bg-groove"}`}
               onClick={() => goTo(host, review, item)}

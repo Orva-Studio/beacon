@@ -30,12 +30,14 @@ function settle(p: Pending, job: JobInfo) {
 }
 
 /** The methods `FORWARDED` names, made in the constructor. */
+// oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- the class makes these in its constructor
 export interface RemoteCore extends Pick<BeaconCore, (typeof FORWARDED)[number]> {}
 
 /**
  * The core of a running app, over its unix socket (PLAN §7.1): edits land
  * in the app's document and undo history and show on its timeline live.
  */
+// oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- see the interface above
 export class RemoteCore implements BeaconCore {
   #socket!: Socket<undefined>;
   #writer!: LineWriter;

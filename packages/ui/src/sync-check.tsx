@@ -63,6 +63,7 @@ function SyncCheckDialog({ devices, host, onClose, onMeasured }: { devices: Sync
       previewListeners.delete(listen);
       host.recordPreview({});
     };
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- on [previewing] alone
   }, [previewing]);
   const testBeep = async () => {
     setBeep("playing");

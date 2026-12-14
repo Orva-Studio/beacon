@@ -72,6 +72,7 @@ export function MotionCode({ host, clip, html, onClose }: { host: Host; clip: st
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- on [playing, built] alone
   }, [playing, built]);
   const scale = built ? Math.min(PREVIEW_WIDTH / built.width, 420 / built.height) : 1;
   const save = () => {

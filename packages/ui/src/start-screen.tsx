@@ -25,7 +25,7 @@ export function whenOpened(at: number, now = Date.now()): string {
 
 function RecentCard({ project, host }: { project: RecentProject; host: StartHost }) {
   return (
-    <button
+    <button type="button"
       className="group flex min-w-0 flex-col gap-1.5 rounded-lg p-1.5 text-left hover:bg-control"
       title={project.path.replace(/^\/Users\/[^/]+/, "~")}
       onClick={() => host.openRecent(project.path)}
@@ -36,7 +36,7 @@ function RecentCard({ project, host }: { project: RecentProject; host: StartHost
       data-recent={project.path}
     >
       <div className="flex aspect-video w-full items-center justify-center overflow-hidden rounded-md border border-field-edge bg-app text-text-faint">
-        {project.thumb ? <img src={project.thumb} draggable={false} className="h-full w-full object-contain" /> : <Icon name="film-strip" size={22} />}
+        {project.thumb ? <img src={project.thumb} alt="" draggable={false} className="h-full w-full object-contain" /> : <Icon name="film-strip" size={22} />}
       </div>
       <div className="flex items-baseline gap-2 px-0.5">
         <span className="min-w-0 flex-1 truncate text-text-strong">{project.name}</span>
@@ -76,7 +76,7 @@ export function StartScreen({ host }: { host: StartHost }) {
       </div>
       <div className="mt-5 mb-1 text-label text-text-faint">Recent</div>
       {recent?.length ? (
-        <div className="-mx-1.5 grid max-h-[23rem] grid-cols-2 gap-1 overflow-y-auto pr-1" data-recent-list>
+        <div className="-mx-1.5 grid max-h-[23rem] grid-cols-2 gap-1 scroll-y pr-1" data-recent-list>
           {recent.slice(0, 8).map((p) => (
             <RecentCard key={p.path} project={p} host={host} />
           ))}
