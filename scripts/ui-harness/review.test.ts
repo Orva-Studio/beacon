@@ -135,3 +135,24 @@ test.skipIf(skip)("Cloud's timeline: the player's keys pressed in the timeline g
   await page.until(`window.got.some((m) => m.type === "key" && m.key === " ")`);
   expect((await got()).filter((m) => m.type === "play" || m.type === "pause")).toEqual([]);
 });
+
+test.skipIf(skip)("Cloud's timeline: Esc clears the in/out range, pressed in the timeline or on the page around it", async () => {
+  const header = headerWidth(project.tracks);
+  const ruler = (x: number) => inFrame(`(() => { const c = d.querySelector("canvas[data-timeline]"); const k = c.width / c.clientWidth; return [...c.getContext("2d").getImageData(${x} * k, 8 * k, 1, 1).data].join(); })()`);
+  await page.click(header + 500, 20);
+  await Bun.sleep(150);
+  const plain = await page.evaluate<string>(ruler(header + 470));
+  const mark = async () => {
+    await page.click(header + 500, 20);
+    await page.drag([header + 500, 20], [header + 300, 20], ["meta"]);
+    await page.until(`${ruler(header + 470)} !== "${plain}"`);
+  };
+  await mark();
+  await page.key("Escape", "Escape");
+  await page.until(`${ruler(header + 470)} === "${plain}"`);
+  await page.until(`window.got.some((m) => m.type === "key" && m.key === "Escape")`);
+
+  await mark();
+  await page.evaluate(`toTimeline({ type: "escape" })`);
+  await page.until(`${ruler(header + 470)} === "${plain}"`);
+});

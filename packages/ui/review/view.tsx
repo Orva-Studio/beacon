@@ -59,6 +59,14 @@ function run(command: string, args?: unknown) {
   replica.status("Only comments here: right-click a clip, or drag on the Comments lane");
 }
 
+/** Esc, as in Beacon: what's picked is let go and the in/out range cleared, leaving an open menu to close by itself. */
+function letGo() {
+  if (!sessions || document.querySelector('[role="menu"]')) return;
+  replica.section(undefined);
+  replica.comment(undefined);
+  run("selection.clear", { range: true });
+}
+
 /** A menu of the page's own where the app shows a native one: at the pointer, closed by a click elsewhere or Esc. */
 interface Menu {
   x: number;
@@ -169,6 +177,7 @@ addEventListener("keydown", (e: KeyboardEvent) => {
   if (target?.closest("textarea, input, [contenteditable]") || e.metaKey || e.ctrlKey) return;
   if (PLAYER_KEYS.has(e.key.toLowerCase())) {
     e.preventDefault();
+    if (e.key === "Escape") letGo();
     post({ type: "key", key: e.key, shift: e.shiftKey });
     return;
   }
@@ -192,6 +201,7 @@ addEventListener("message", (e: MessageEvent) => {
   } else if (m.type === "comments") {
     if (replica.get().project) replica.patches([{ op: "replace", path: ["comments"], value: asDocument(m.comments) }], ++rev);
   } else if (m.type === "time") follow(m.time);
+  else if (m.type === "escape") letGo();
 });
 
 createRoot(document.getElementById("root")!).render(<Review init={init} />);

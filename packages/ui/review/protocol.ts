@@ -17,7 +17,9 @@ export interface CloudComment {
 export type ToPage =
   | { type: "load"; name: string; project: import("@beacon/model").Project; comments: CloudComment[] }
   | { type: "comments"; comments: CloudComment[] }
-  | { type: "time"; time: number };
+  | { type: "time"; time: number }
+  /** Esc pressed on the page around it: the timeline lets go of its range and selection too. */
+  | { type: "escape" };
 
 /** To the page around it. */
 export type FromPage =
