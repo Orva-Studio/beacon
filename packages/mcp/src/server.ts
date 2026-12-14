@@ -406,11 +406,12 @@ export function createServer(local: BeaconCore, version: string, opts: ServerOpt
   });
   add("export_start", {
     description:
-      "Export the project (or `from`-`to` seconds) in the background to a .mp4, .mov, .gif or .webm path (the format), a .wav, .m4a or .mp3 path for the audio alone (no frames rendered), or a folder ending in / for PNG frames. With `clips` (ids from timeline_clips), only those clips over their span, as the app's ⌘E exports the selection: only audio clips with an audio path for their sound alone. Returns a job id for job_status; job_cancel stops it",
+      "Export the project (or `from`-`to` seconds) in the background to a .mp4, .mov, .gif or .webm path (the format), a .wav, .m4a or .mp3 path for the audio alone (no frames rendered), a .png, .jpg or .webp path for one frame as a picture (at `at`, else the middle of the range), or a folder ending in / for PNG frames. With `clips` (ids from timeline_clips), only those clips over their span, as the app's ⌘E exports the selection: only audio clips with an audio path for their sound alone; with a picture path, those clips alone cut to what they draw, transparent around (an image, text or held frame on its own: \"export this image\"). Returns a job id for job_status; job_cancel stops it",
     schema: VideoEncodingSchema.extend({
       output: z.string(),
       from: Seconds.optional(),
       to: Seconds.optional(),
+      at: Seconds.optional().describe("A picture's frame, timeline seconds; default the middle of from-to (with clips, of their span)"),
       clips: z.array(z.string()).min(1).optional().describe("Only these clips, the rest left out; `from`/`to` default to their span"),
       overwrite: z.boolean().default(false).describe("Replace an existing file"),
       files: z.array(z.string()).optional().describe('Files written beside a video from the same range, by id: "captions" (an .srt of the captions, when the timeline has any). None unless asked for, as in the app\'s Export sheet'),

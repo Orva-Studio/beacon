@@ -232,7 +232,7 @@ export const callouts = defineFeature({
     rectangle: { type: "callout", title: "Add Rectangle", props: { callout: { shape: "rectangle", width: 640, height: 360, cornerRadius: 8, fill: [0, 0, 0, 1] } } },
   },
   version: 1,
-  clipTypes: [{ id: "callout", description: "A text or rectangle annotation", traits: ["visual", "callout"] }],
+  clipTypes: [{ id: "callout", description: "A text or rectangle annotation", traits: ["visual", "callout", "still"] }],
   queries: [
     defineQuery({
       id: "callout.textLayout",

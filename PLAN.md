@@ -4536,6 +4536,12 @@ edit (or a contributor's pull request) to that file, no release. One default; th
 big model lands. No Higgsfield or other partner for now: an agent can use their MCP and import the clips; in Beacon
 Cloud Orva picks the model behind credits.
 
+### Exporting a selected still as a picture (the user, 2026-12-14; built for 0.27.0)
+⌘E with only stills selected (clip types with the `still` trait: images, text callouts, held frames) offers PNG, JPEG
+and WebP instead of video. The default is the clips alone (the user's choice), cut to what they draw with transparency
+around; JPEG is flattened over the project's background. The frame is the middle of their span. Encoded with Bun.Image
+(Beacon's FFmpeg has no JPEG or WebP encoder), cut and un-premultiplied in `@beacon/render`'s `writeStill`.
+
 ### Fonts: Inter shipped, Google Fonts on demand (the user, 2026-12-14; built)
 Beacon reads the Mac's installed fonts and ships Inter and Instrument Serif. Any Google Fonts family can be used by
 name: the list is `data/google-fonts.json` in this repo (made from google/fonts by `scripts/google-fonts.ts`, a weekly

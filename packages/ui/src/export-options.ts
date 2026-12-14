@@ -1,8 +1,9 @@
-import { isAudioFormat } from "@beacon/model";
+import { isAudioFormat, isImageFormat } from "@beacon/model";
 import type { ExportSettings } from "./rpc";
 
 /** The Export dialog's settings as core's export options (those that apply to the format). */
 export function exportOptions(s: ExportSettings) {
+  if (isImageFormat(s.format)) return s.format === "png" ? {} : { quality: s.quality };
   const video = s.format === "mp4" || s.format === "mov";
   const gif = s.format === "gif";
   return {

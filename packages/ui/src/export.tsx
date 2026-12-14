@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { autoBitrate, fittedSize, isAudioFormat, MAX_BITRATE } from "@beacon/model";
+import { autoBitrate, fittedSize, isAudioFormat, isImageFormat, MAX_BITRATE } from "@beacon/model";
 import { Button, Check, Icon, Modal, Progress, Select, SettingsRow as Row, SliderTrack, TextInput, Toast } from "./controls";
 import { DEFAULT_EXPORT } from "./export-defaults";
 import type { ExportJob, ExportSettings, ExportSheet } from "./rpc";
@@ -13,7 +13,7 @@ export interface ExportHost {
   showFile(path: string, open?: boolean): void;
 }
 
-/** The File format menu: the video formats, or with Audio only ticked the audio ones. */
+/** The File format menu: the video formats, with Audio only ticked the audio ones, for selected stills the picture ones. */
 const FORMATS: [ExportSettings["format"], string][] = [
   ["mp4", "Export to MP4 (.mp4)"],
   ["mov", "Export to QuickTime Movie (.mov)"],
@@ -22,7 +22,11 @@ const FORMATS: [ExportSettings["format"], string][] = [
   ["wav", "Export to WAV (.wav)"],
   ["m4a", "Export to AAC (.m4a)"],
   ["mp3", "Export to MP3 (.mp3)"],
+  ["png", "Export to PNG Image (.png)"],
+  ["jpg", "Export to JPEG Image (.jpg)"],
+  ["webp", "Export to WebP Image (.webp)"],
 ];
+const kind = (f: ExportSettings["format"]) => (isImageFormat(f) ? "image" : isAudioFormat(f) ? "audio" : "video");
 
 const FRAME_RATES = [10, 15, 24, 25, 30, 50, 60];
 const SIZES = [
@@ -125,6 +129,8 @@ function ExportDialog({ sheet, host, muted = [], unmute }: { sheet: ExportSheet;
   };
   const video = s.format === "mp4" || s.format === "mov";
   const audioOnly = isAudioFormat(s.format);
+  // Selected images, text or held frames: one picture, so nothing about time or sound applies.
+  const picture = isImageFormat(s.format);
   const sizeKey = s.size ? `${s.size.width}x${s.size.height}` : "";
   const fitted = fittedSize(sheet.canvas, s.size);
   const autoRate = autoBitrate(fitted.width, fitted.height, s.fps ?? sheet.canvas.fps);
@@ -167,28 +173,45 @@ function ExportDialog({ sheet, host, muted = [], unmute }: { sheet: ExportSheet;
         </Row>
         <Row label="File format">
           <div className="w-72">
-            <Select value={s.format} onChange={(e) => pick(e.target.value as ExportSettings["format"])}>
-              {FORMATS.filter(([f]) => isAudioFormat(f) === audioOnly).map(([f, label]) => (
+            <Select value={s.format} onChange={(e) => pick(e.target.value as ExportSettings["format"])} data-export-format>
+              {FORMATS.filter(([f]) => kind(f) === kind(s.format)).map(([f, label]) => (
                 <option key={f} value={f}>
                   {label}
                 </option>
               ))}
             </Select>
           </div>
-          <Button onClick={() => setAdvanced((a) => !a)}>{advanced ? "Hide Options" : "Options…"}</Button>
+          {!picture && <Button onClick={() => setAdvanced((a) => !a)}>{advanced ? "Hide Options" : "Options…"}</Button>}
         </Row>
-        <Row label="">
-          <Check label="Audio only" checked={audioOnly} disabled={silent} title={silent ? "The selected clips have no sound" : undefined} onChange={() => (setOther(s.format), pick(other))} />
-        </Row>
+        {picture ? (
+          <>
+            {s.format !== "png" && (
+              <Row label="Quality">
+                <SliderTrack value={s.quality} min={1} max={100} step={1} name="export-quality" onChange={(v) => set({ quality: Math.round(v) })} />
+                <span className="w-8 text-right tabular-nums text-text-dim">{s.quality}</span>
+              </Row>
+            )}
+            <Row label="">
+              <span className="text-text-dim" data-export-picture>
+                The selected {sheet.clips!.ids.length === 1 ? "clip" : "clips"} at {clock((span!.in + span!.out) / 2, { tenths: true })}, cut to {sheet.clips!.ids.length === 1 ? "its" : "their"} edges{s.format === "jpg" ? "" : ", transparent around"}.
+              </span>
+            </Row>
+          </>
+        ) : (
+          <Row label="">
+            <Check label="Audio only" checked={audioOnly} disabled={silent} title={silent ? "The selected clips have no sound" : undefined} onChange={() => (setOther(s.format), pick(other))} />
+          </Row>
+        )}
         {!audioOnly &&
+          !picture &&
           sheet.files.map((f) => (
             <Row key={f.id} label="">
               <Check label={f.title} checked={s.files.includes(f.id)} onChange={(on) => set({ files: on ? [...s.files, f.id] : s.files.filter((x) => x !== f.id) })} data-export-file={f.id} />
             </Row>
           ))}
-        <SpeedRow speed={s.speed} length={span && selectionOnly ? span.out - span.in : sheet.duration} onChange={(speed) => set({ speed })} />
+        {!picture && <SpeedRow speed={s.speed} length={span && selectionOnly ? span.out - span.in : sheet.duration} onChange={(speed) => set({ speed })} />}
       </div>
-      {advanced && (
+      {advanced && !picture && (
         <div className="mt-4 flex flex-col gap-3 rounded-md bg-well/60 p-4">
           {!audioOnly && (
             <>
@@ -280,7 +303,7 @@ function ExportDialog({ sheet, host, muted = [], unmute }: { sheet: ExportSheet;
           </div>
         </div>
       )}
-      {muted.length > 0 && s.audio && s.format !== "gif" && (
+      {muted.length > 0 && s.audio && s.format !== "gif" && !picture && (
         <div className="mt-4 flex items-center gap-3 rounded-lg border border-warning/50 bg-warning/12 px-3 py-2 text-text-strong" data-export-muted>
           <Icon name="speaker-slash" size={18} filled className="shrink-0 text-warning" />
           <span className="flex-1">

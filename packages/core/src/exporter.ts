@@ -1,7 +1,7 @@
-import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
-import { nestedOf, onlyClips, projectDuration, secondsToTicks, ticksToSeconds } from "@beacon/model";
-import { checkEncoding, DerivedData, renderProject, videoFormat } from "@beacon/render";
+import { isImageFormat, nestedOf, onlyClips, parseColor, projectDuration, secondsToTicks, ticksPerFrame, ticksToSeconds } from "@beacon/model";
+import { checkEncoding, DerivedData, renderProject, videoFormat, writeStill } from "@beacon/render";
 import type { ExportOptions, Job } from "./api";
 import type { Analyses } from "./analyses";
 import type { AppConfig } from "./config";
@@ -10,7 +10,7 @@ import { realPath } from "./media-copy";
 import type { CoreParts, OpenProject } from "./project";
 
 /** The encoding options of an export call, without its other fields. */
-const encoding = ({ output: _, overwrite: _o, from: _f, to: _t, ...rest }: ExportOptions) => rest;
+const encoding = ({ output: _, overwrite: _o, from: _f, to: _t, at: _a, quality: _q, ...rest }: ExportOptions) => rest;
 
 /** Exports (a video, or PNG frames, and the side files features write beside it), and where anything may be written. */
 export class Exporter {
@@ -42,6 +42,7 @@ export class Exporter {
     if (only) opts = { from: only.from, to: only.to, ...opts };
     const output = resolve(opts.output);
     this.checkOutput(p, output, { overwrite: opts.overwrite });
+    if (!opts.output.endsWith("/") && isImageFormat(videoFormat(output))) return this.still(p, project, output, opts, !!only);
     // Refused before the job starts, not after a render.
     if (!opts.output.endsWith("/")) checkEncoding(videoFormat(output), opts);
     const speed = opts.speed ?? 1;
@@ -106,6 +107,35 @@ export class Exporter {
       });
       for (const f of sides) writeFileSync(f.path, f.text);
       return { output, frames, seconds: ticksToSeconds((to ?? projectDuration(project)) - (from ?? 0)) / speed, ...(sides.length ? { files: sides.map((f) => f.path) } : {}) };
+    });
+  }
+
+  /** One frame as a .png, .jpg or .webp: at `at`, else the middle of `from`–`to`; selected clips alone are cut to what they draw. */
+  still(p: OpenProject, doc: OpenProject["store"]["doc"], output: string, opts: ExportOptions, clipsOnly: boolean): Job {
+    const { registry, cacheDir } = this.parts;
+    const end = ticksToSeconds(projectDuration(doc));
+    const at = opts.at ?? ((opts.from ?? 0) + (opts.to ?? end)) / 2;
+    if (!(at >= 0 && at <= end)) throw new Error(`${at}s is past the end of the ${clipsOnly ? "selected clips" : "project"} (${end}s)`);
+    const background = parseColor(doc.settings.background);
+    // Clips on their own: nothing behind them, so what they draw has an edge to cut to.
+    const project = clipsOnly ? { ...doc, settings: { ...doc.settings, background: "#00000000" } } : doc;
+    const data = new DerivedData(registry, cacheDir, () => project, this.config.pref);
+    const needed = this.analyses.effectJobs(p, true, { from: secondsToTicks(at), to: secondsToTicks(at) + 1 });
+    mkdirSync(dirname(output), { recursive: true });
+    return this.parts.startJob(p, "export", `Export ${basename(output)}`, async (progress) => {
+      await Promise.all(needed.map((j) => j.done));
+      progress(0, "Exporting");
+      const dir = mkdtempSync(join(cacheDir, "still-"));
+      try {
+        const from = secondsToTicks(at);
+        await renderProject(project, registry, { output: { kind: "png", dir }, from, to: from + ticksPerFrame(project.settings.fps), cacheDir, data: data.get });
+        const frame = readdirSync(dir).find((f) => f.endsWith(".png"));
+        if (!frame) throw new Error("the frame wasn't drawn");
+        const { width, height } = await writeStill(join(dir, frame), output, { crop: clipsOnly, background, ...(opts.quality ? { quality: opts.quality } : {}) });
+        return { output, frames: 1, seconds: 0, width, height, at };
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
     });
   }
 }

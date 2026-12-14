@@ -1391,6 +1391,37 @@ test.skipIf(skip)("⌘E with clips selected exports only those: just audio clips
   await page.key("Escape", "Escape");
 }, 90_000);
 
+test.skipIf(skip)("⌘E with a still selected (text, an image) offers it as a picture: PNG, JPEG or WebP, Quality for the last two, cut to its edges; Whole Video goes back to video", async () => {
+  const text = { text: "Picture", font: "Helvetica Neue", weight: 700, italic: false, size: 96, color: [1, 1, 1, 1], tracking: 0, lineSpacing: 0, align: "center", valign: "center" };
+  const id = (await run("edit.addAnnotation", { type: "callout", time: 1, duration: 2, props: { callout: { shape: "text", width: 600, height: 200, cornerRadius: 8, text } } })).results[0] as string;
+  await select([id]);
+  await page.key("e", "KeyE", ["meta"]);
+  await page.until("!!document.querySelector('[data-export-picture]')");
+  const formats = () => page.evaluate<string[]>("[...document.querySelectorAll('[data-export-format] option')].map((o) => o.value)");
+  expect(await formats()).toEqual(["png", "jpg", "webp"]);
+  // A picture has no time or sound: no Audio only, Speed or Options.
+  expect(await page.evaluate<boolean>("document.body.innerText.includes('Audio only') || [...document.querySelectorAll('button')].some((b) => /^Options/.test(b.textContent ?? ''))")).toBe(false);
+  expect(await has("input[name=export-quality], [data-name=export-quality]")).toBe(false);
+  await page.evaluate(`(() => { const s = document.querySelector('[data-export-format]'); s.value = 'jpg'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await page.until("document.body.innerText.includes('Quality')");
+  await page.key("Enter", "Enter");
+  const out = join(tmpdir(), "project selection.jpg");
+  await arrived(() => existsSync(out), 60_000);
+  const probe = Bun.spawnSync([tool("ffprobe"), "-v", "error", "-show_entries", "stream=width,height,codec_name", "-of", "csv=p=0", out]).stdout.toString().trim().split(",");
+  expect(probe[0]).toBe("mjpeg");
+  expect(Number(probe[1])).toBeLessThan(600);
+  rmSync(out, { force: true });
+  // Whole Video: the video formats and their options again.
+  await page.key("e", "KeyE", ["meta"]);
+  await page.until("!!document.querySelector('[data-export-picture]')");
+  await page.evaluate("document.querySelector('[data-export-whole]').click()");
+  await page.until("!document.querySelector('[data-export-picture]')");
+  expect(await formats()).toEqual(["mp4", "mov", "gif", "webm"]);
+  await page.key("Escape", "Escape");
+  await page.until("!document.querySelector('[data-export-only]')");
+  await ui.core.undo(ui.handle);
+}, 90_000);
+
 test.skipIf(skip)("Export's data rate is Automatic by default, by the output's size and rate", async () => {
   ui.send("exportSheet", { name: "Rate", folder: dir, settings: DEFAULT_EXPORT, canvas: { width: 1920, height: 1080, fps: 30 }, duration: 10, files: [] });
   await page.until(`[...document.querySelectorAll('button')].some((b) => b.textContent === 'Options…')`);
