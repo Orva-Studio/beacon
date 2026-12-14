@@ -77,11 +77,14 @@ function CloudTab({ host }: { host: CloudHost }) {
         </div>
       ) : (
         <div className="flex flex-col gap-3 rounded-xl border border-divider bg-tile p-6">
-          <span className="text-base font-semibold text-text-strong">Beacon Cloud</span>
+          <span className="flex items-center gap-2 text-base font-semibold text-text-strong">
+            Beacon Cloud
+            <span className="rounded-full bg-accent-wash px-2 py-0.5 text-caption font-medium text-accent" data-cloud-beta>Beta</span>
+          </span>
           <div className="text-lg font-semibold text-text-strong">Record it. We'll edit it.</div>
           <ul className="flex flex-col gap-1.5 text-text-muted">
             <li>Send a recording and it comes back cut: retakes, silences, motion graphics.</li>
-            <li>No API keys: sign in once and every AI feature just works.</li>
+            <li>No API keys: edits sent to Beacon Cloud use its AI. The same for every AI feature on your Mac is coming soon.</li>
             <li>Runs on a GPU in the cloud, so your Mac is free, or closed.</li>
             <li>Review from any browser, leave comments, and get the next version.</li>
           </ul>
