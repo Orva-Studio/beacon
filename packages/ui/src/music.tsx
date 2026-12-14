@@ -174,7 +174,7 @@ export function MusicPanel({ project, session, host, popIns }: { project: Projec
                     aria-selected={picked}
                     tabIndex={0}
                     onClick={() => pick(item)}
-                    onKeyDown={(e) => e.target === e.currentTarget && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), pick(item))}
+                    onKeyDown={(e) => e.target === e.currentTarget && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), e.stopPropagation(), pick(item))}
                     className={`mb-1 flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 ${picked ? "bg-accent/20 ring-1 ring-accent" : "hover:bg-chip"}`}
                     data-music-item={item.id}
                   >
@@ -486,7 +486,7 @@ function PopSound({
                 aria-selected={f.id === pick?.id}
                 tabIndex={0}
                 onClick={() => choose({ id: f.id, title: f.title, ms: f.ms })}
-                onKeyDown={(e) => e.target === e.currentTarget && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), choose({ id: f.id, title: f.title, ms: f.ms }))}
+                onKeyDown={(e) => e.target === e.currentTarget && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), e.stopPropagation(), choose({ id: f.id, title: f.title, ms: f.ms }))}
                 className={`mb-1 flex cursor-default items-center gap-2 rounded-md px-2 py-1 ${f.id === pick?.id ? "bg-accent/20 ring-1 ring-accent" : "hover:bg-chip"}`}
                 data-pop-option={f.id}
               >

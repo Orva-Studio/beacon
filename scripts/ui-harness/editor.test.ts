@@ -5907,8 +5907,13 @@ test.skipIf(skip)("The AI panel's Music tile opens the Music panel: without a ke
     await page.until("!!document.querySelector('[data-music-item=rec-1] [data-music-loading]')");
     release();
     await page.until("!document.querySelector('[data-music-loading]')", 10_000);
-    await page.evaluate("document.querySelector('[data-music-item=rec-1]').click()");
+    // Picked from the keyboard: Tab to a result, ↩ picks it and doesn't also Apply.
+    await page.evaluate("document.querySelector('[data-music-item=rec-1]').focus()");
+    await page.key("Enter", "Enter");
     await page.until("document.querySelector('[data-music-item=rec-1]')?.getAttribute('aria-selected') === 'true'");
+    await Bun.sleep(300);
+    expect(await has("[data-music-review]")).toBe(true);
+    expect(ui.core.doc(ui.handle).tracks.some((t) => t.name === "Music")).toBe(false);
     expect(await page.evaluate<string>("document.querySelector('[data-music-where]').textContent")).toContain("0:01–0:07 (0:06), re-cut to fit");
     await page.screenshot(join(dir, "music-panel.png"));
     // Apply (↩): the panel closes, the job fits and downloads it, then it is on a Music track at the bottom.
