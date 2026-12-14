@@ -2,7 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { ensureFonts, fontFamilies, fontSample, googleFonts, refreshGoogleFonts, resetGoogleFonts } from "@beacon/media";
+import { ensureFonts, fontFamilies, fontSample, fontsGeneration, googleFonts, refreshGoogleFonts, resetGoogleFonts } from "@beacon/media";
 import { motionPage } from "@beacon/features";
 import { lookOf } from "@beacon/features/src/motion/looks";
 import { LocalCore } from "../src";
@@ -22,7 +22,7 @@ function standIn() {
   const list = { ...released, featured: ["Pacifico", "Inter"], families: [...released.families, ["Beacon Tampered", "ofl/pacifico", [["Pacifico-Regular.ttf", "normal", "400", "0".repeat(40)]]]] };
   const server = Bun.serve({
     port: 0,
-    async fetch(req) {
+    async fetch(req): Promise<Response> {
       const url = new URL(req.url);
       seen.push(url.pathname);
       if (url.pathname === "/list.json") return Response.json(list);
@@ -30,7 +30,7 @@ function standIn() {
         await held;
         return new Response(Bun.file(PACIFICO));
       }
-      if (url.pathname === "/css2") return new Response(`@font-face { font-family: '${url.searchParams.get("family")}'; src: url(http://localhost:${server.port}/sample.woff2) format('woff2'); }`);
+      if (url.pathname === "/css2") return new Response(`@font-face { font-family: '${url.searchParams.get("family")}'; src: url(http://${url.host}/sample.woff2) format('woff2'); }`);
       if (url.pathname === "/sample.woff2") return new Response(new Uint8Array([119, 79, 70, 50]));
       return new Response("not found", { status: 404 });
     },
@@ -67,9 +67,12 @@ test.skipIf(!existsSync(PACIFICO))(
       const png = async () => Buffer.from((await core.frame(h, 0.5, { width: 480 })).png);
       const before = await png();
       expect(fontFamilies()).not.toContain("Pacifico");
+      const generation = fontsGeneration();
       release();
       for (let i = 0; i < 200 && !fontFamilies().includes("Pacifico"); i++) await Bun.sleep(25);
       expect(fontFamilies()).toContain("Pacifico");
+      // Text laid out in the stand-in (captions' line breaks) is laid out again.
+      expect(fontsGeneration()).toBeGreaterThan(generation);
       expect(readdirSync(join(cache, "fonts", "Pacifico"))).toEqual(["Pacifico-Regular.ttf"]);
       expect((await png()).equals(before)).toBe(false);
       expect(seen.filter((p) => p.endsWith("Pacifico-Regular.ttf"))).toHaveLength(1);

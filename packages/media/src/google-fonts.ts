@@ -99,13 +99,17 @@ export function ensureFont(family: string): Promise<boolean> {
   const running = pending.get(key);
   if (running) return running;
   const job = (async () => {
-    if (fontFamilies().some((n) => n.toLowerCase() === key.toLowerCase())) return false;
     const folder = join(store!, slug(key));
+    // Installed, or downloaded whole: a family left part-way (offline mid-download) gets its other faces.
+    const complete = f[2].every(([file]) => existsSync(join(folder, file)));
+    if (complete || (!existsSync(folder) && fontFamilies().some((n) => n.toLowerCase() === key.toLowerCase()))) return false;
     mkdirSync(folder, { recursive: true });
     const base = process.env.BEACON_GOOGLE_FONTS_FILES ?? FILES;
+    const fetched: string[] = [];
     for (const [file, , , blob] of f[2]) {
       const path = join(folder, file);
       if (existsSync(path)) continue;
+      fetched.push(path);
       const r = await fetch(`${base}/${list.commit}/${f[1]}/${encodeURIComponent(file)}`, { signal: AbortSignal.timeout(60_000) });
       if (!r.ok) throw new Error(`Google Fonts: ${key} couldn't be downloaded (${r.status})`);
       const bytes = new Uint8Array(await r.arrayBuffer());
@@ -113,7 +117,8 @@ export function ensureFont(family: string): Promise<boolean> {
       writeFileSync(`${path}.tmp`, bytes);
       renameSync(`${path}.tmp`, path);
     }
-    for (const [file] of f[2]) registerFont(join(folder, file));
+    // Those already there were registered at launch.
+    for (const path of fetched) registerFont(path);
     return true;
   })().finally(() => pending.delete(key));
   pending.set(key, job);

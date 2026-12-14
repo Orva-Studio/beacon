@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { RgbaSchema, solidLayer, textPad, type ClipEval, type EvalContext, type Layer, type RGBA, type TextSpec, type VisualLayer } from "@beacon/model";
-import { textLayout, type TextLine } from "@beacon/media";
+import { fontsGeneration, textLayout, type TextLine } from "@beacon/media";
 import { trimLines } from "../callouts/svg-path";
 import { shadowParams } from "../drop-shadow";
 import { matteRange, type MatteData } from "../remove-background";
@@ -118,9 +118,14 @@ export function isDynamic(style: DynamicStyle, words: CaptionWord[]): boolean {
   return style.reveal === "word" || style.enter !== "none" || style.upcoming[3] > 0 || style.exit !== "none" || style.shadow[3] > 0 || style.layout === "headline" || style.stretch || style.lineWords > 0 || style.countUp || style.behind || words.some((w) => w.em);
 }
 
+let measuredFonts = 0;
 const measured = new Map<string, TextLine>();
 /** One word laid out alone: its carets and its line's top and bottom. */
 function measure(spec: TextSpec): TextLine {
+  if (measuredFonts !== fontsGeneration()) {
+    measured.clear();
+    measuredFonts = fontsGeneration();
+  }
   const key = JSON.stringify(spec);
   let line = measured.get(key);
   if (!line) {

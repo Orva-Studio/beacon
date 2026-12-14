@@ -20,12 +20,19 @@ export function textLayout(spec: TextSpec): TextLine[] {
 }
 
 let families: string[] | undefined;
+let generation = 0;
 
 /** Makes a font file fetched while Beacon runs usable to the renderer; false when the system refused it. */
 export function registerFont(path: string): boolean {
   const e = loadEngine();
   families = undefined;
+  generation++;
   return e.beacon_register_font(cstr(path)) === 0;
+}
+
+/** Changes each time a font is registered: text laid out before it, in a stand-in, is laid out again. */
+export function fontsGeneration(): number {
+  return generation;
 }
 
 /** Every installed font family (and Beacon's own, and those downloaded), sorted. */
