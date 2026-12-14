@@ -939,7 +939,8 @@ test.skipIf(skip)("Settings › AI opens on Beacon Cloud: Sign In goes through t
     expect(await has('[data-secret="firecrawl-api-key"]')).toBe(false);
     await page.evaluate("document.querySelector('[data-cloud-open]').click()");
     await arrived(() => opened.length === 1);
-    expect(opened).toEqual(["https://app.beaconedit.com"]);
+    // Signed out, it opens what Beacon Cloud is, not the web app's sign-in.
+    expect(opened).toEqual(["https://beaconedit.com/cloud/"]);
     // Sign In: the browser answers, and the tab shows the account.
     await page.evaluate("document.querySelector('[data-cloud-sign-in]').click()");
     await page.until("document.querySelector('[data-cloud-email]')?.textContent === 'ada@example.com'", 10000);
@@ -952,6 +953,14 @@ test.skipIf(skip)("Settings › AI opens on Beacon Cloud: Sign In goes through t
     await arrived(() => opened.length === 3);
     expect(opened[2]).toBe("https://app.beaconedit.com/?page=account");
     // Sign Out: signed out again.
+    // Your Keys and back: the account shows at once, read again behind it; the beta's access token isn't offered.
+    const toTab = (id: string) => page.evaluate(`document.querySelector('[data-ai-tab] [data-option="${id}"]').click()`);
+    await toTab("keys");
+    await page.until("!document.querySelector('[data-ai-cloud]')");
+    expect(await has('[data-secret="beacon-cloud-token"]')).toBe(false);
+    await toTab("cloud");
+    expect(await page.evaluate<string | null>("document.querySelector('[data-cloud-email]')?.textContent ?? null")).toBe("ada@example.com");
+    await page.until("!document.querySelector('[data-cloud-updating]')");
     await page.evaluate("document.querySelector('[data-cloud-sign-out]').click()");
     await page.until("!!document.querySelector('[data-cloud-sign-in]')");
   } finally {
@@ -997,8 +1006,8 @@ test.skipIf(skip)("Settings › Transcripts picks the transcriber; OpenAI's wait
   // Every key is in Settings › AI: added there, OpenAI's is chosen and Settings comes back here.
   await page.evaluate(`${button("Add Key in AI…")}.click()`);
   await page.until(`!!document.querySelector('[data-secret="openai-api-key"] input')`);
-  // Beacon Cloud's access token is there too.
-  expect(await page.evaluate<boolean>(`!!document.querySelector('[data-secret="beacon-cloud-token"] input')`)).toBe(true);
+  // Beacon Cloud is signed in to, not given a token here.
+  expect(await page.evaluate<boolean>(`!!document.querySelector('[data-secret="beacon-cloud-token"]')`)).toBe(false);
   expect(await page.evaluate<boolean>(`!!document.querySelector('[data-secret="openrouter-api-key"] input')`)).toBe(true);
   await page.click(...(await centre('[data-secret="openai-api-key"] input')));
   await type("sk-test-123");

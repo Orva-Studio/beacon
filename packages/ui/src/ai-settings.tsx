@@ -6,8 +6,13 @@ import { styleFromFile, type CustomStyle } from "@beacon/features/ui";
 import { SecretRow, type TranscriptsHost } from "./transcripts-settings";
 import { whenOpened } from "./start-screen";
 
-/** Beacon Cloud's web app, opened for the account when nobody's signed in. */
+/** Beacon Cloud's web app, the account's page when it gives none. */
 export const CLOUD_APP = "https://app.beaconedit.com";
+/** What Beacon Cloud is, for someone not signed in. */
+export const CLOUD_PAGE = "https://beaconedit.com/cloud/";
+
+/** The account as last read, for the session: the tab shows it at once and reads it again behind. */
+let lastAccount: CloudAccount | undefined;
 
 /** What Settings › AI's Beacon Cloud tab needs: the account, Sign In and Out (queries about the app, so they work with no project open), a page in the browser. */
 export interface CloudHost {
@@ -22,11 +27,16 @@ const STATES: Record<CloudAccount["edits"][number]["state"], string> = { uploadi
  * and credits left, and the edits there, each opening its page on app.beaconedit.com.
  */
 function CloudTab({ host }: { host: CloudHost }) {
-  const [account, setAccount] = useState<CloudAccount>();
+  const [account, setAccount] = useState(lastAccount);
+  const [updating, setUpdating] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
+  const live = useRef(true);
+  useEffect(() => () => void (live.current = false), []);
   const read = async () => {
+    setUpdating(true);
     const a = (await host.appQuery("cloud.account").catch((e: Error) => ({ signedIn: false, accountUrl: CLOUD_APP, edits: [], error: e.message }))) as CloudAccount;
-    setAccount(a);
+    lastAccount = a;
+    if (live.current) (setAccount(a), setUpdating(false));
     return a;
   };
   useEffect(() => void read(), []);
@@ -49,6 +59,7 @@ function CloudTab({ host }: { host: CloudHost }) {
   };
   const signOut = async () => {
     await host.appQuery("cloud.signOut").catch(() => {});
+    lastAccount = undefined;
     await read();
   };
   if (!account) return <div className="text-caption text-text-faint" data-ai-cloud>Loading…</div>;
@@ -74,12 +85,12 @@ function CloudTab({ host }: { host: CloudHost }) {
             <li>Runs on a GPU in the cloud, so your Mac is free, or closed.</li>
             <li>Review from any browser, leave comments, and get the next version.</li>
           </ul>
-          {account.token && <div className="text-caption text-text-faint">Using the access token in Your Keys. Sign in to use your Beacon Cloud account instead.</div>}
+          {account.token && <div className="text-caption text-text-faint">Using a Beacon Cloud access token (Your Keys). Sign in to use your Beacon Cloud account instead.</div>}
           <div className="flex items-center gap-2">
             <Button look="primary" onClick={signIn} disabled={signingIn} data-cloud-sign-in>
               {signingIn ? "Waiting for your browser…" : "Sign In"}
             </Button>
-            <Button onClick={() => host.openUrl(CLOUD_APP)} data-cloud-open>Open Beacon Cloud</Button>
+            <Button onClick={() => host.openUrl(CLOUD_PAGE)} data-cloud-open>Open Beacon Cloud</Button>
           </div>
           {signingIn && <div className="text-caption text-text-faint">Finish signing in with Google in your browser, then come back here.</div>}
         </div>
@@ -92,7 +103,10 @@ function CloudTab({ host }: { host: CloudHost }) {
             <span className="text-text-strong">{account.unlimited ? "Unlimited" : account.left !== undefined ? `${account.left} left` : "…"}</span>
             {account.plan && <span className="text-caption text-text-faint">{account.plan} plan{account.used !== undefined ? ` · ${account.used} used this month` : ""}</span>}
           </div>
-          <div className="text-label font-medium text-text-muted">Your Edits</div>
+          <div className="flex items-baseline gap-2">
+            <span className="text-label font-medium text-text-muted">Your Edits</span>
+            {updating && <span className="text-caption text-text-faint" data-cloud-updating>Updating…</span>}
+          </div>
           {account.edits.length ? (
             <div className="flex flex-col" data-cloud-edits>
               {account.edits.map((e) => (
@@ -204,6 +218,8 @@ export function AiSettings({ prefs, secrets, host, changed, keySet, waiting, sta
       <div className="-mt-2 text-caption text-text-faint">All optional. Kept in your Keychain; each service bills your account.</div>
       {KEYS.map((k) => {
         const secret = secrets.find((s) => s.id === k.id);
+        // Sign In replaced the beta's access token: shown only to remove one still saved.
+        if (k.id === "beacon-cloud-token" && !secret?.set) return null;
         return secret && <SecretRow key={k.id} secret={secret} label={k.label} use={k.use} placeholder={k.placeholder} host={host} saved={saved(k.id)} />;
       })}
       {pick("cloudKeys", "Use in Beacon Cloud")}

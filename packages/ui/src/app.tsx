@@ -7,7 +7,7 @@ import { Palette } from "./palette";
 import { acceptFiles, BEACON_CLIPS, droppedFiles, pastedImage } from "./drop";
 import type { DroppedFile, EffectPreview, Narrating, RunReply, TileMenu } from "./rpc";
 import { replica, useView } from "./store";
-import { Properties } from "./properties";
+import { preloadFonts, Properties } from "./properties";
 import { ToolPanel, ToolRail } from "./sidebar";
 import { Timeline } from "./timeline";
 import { NO_NESTED } from "./timeline-draw";
@@ -148,6 +148,13 @@ export function App({ host }: { host: Host }) {
     };
   }, [host]);
   const keymap = useKeymap();
+  // The font menus' lists (and the featured Google faces) read once the project has settled, so the first menu opens at once.
+  const hasProject = !!project;
+  useEffect(() => {
+    if (!hasProject) return;
+    const t = setTimeout(() => void preloadFonts(host), 2000);
+    return () => clearTimeout(t);
+  }, [hasProject]);
 
   // A click anywhere but a text field ends typing in one, so the shortcuts (arrows nudge, , and . step) work again.
   useEffect(() => {

@@ -358,19 +358,56 @@ interface Fonts {
   sample: (family: string) => Promise<string | undefined>;
 }
 
-function useFonts(host: Host): Fonts {
-  const installed = useQuery<string[]>(host, "callout.fonts");
-  const [google, setGoogle] = useState<Fonts["google"]>();
-  useEffect(() => {
-    let live = true;
-    host.appQuery("callout.googleFonts").then((g) => live && setGoogle(g as Fonts["google"]), () => {});
-    return () => void (live = false);
-  }, []);
-  return { installed, google, sample: (family) => host.appQuery("callout.fontSample", { family }) as Promise<string | undefined> };
+/** The font lists as last read, kept for the session: a menu opens on them while they're read again. */
+const fontLists: { installed?: string[]; google?: Fonts["google"]; reading?: Promise<void> } = {};
+
+/** Reads the font lists, and the featured Google fonts' faces, before any menu needs them (when a project opens). */
+export function preloadFonts(host: Pick<Host, "query" | "appQuery">): Promise<void> {
+  fontLists.reading ??= Promise.all([
+    host.query("callout.fonts").then((f) => void (fontLists.installed ??= f as string[]), () => {}),
+    host.appQuery("callout.googleFonts").then((g) => {
+      const google = g as NonNullable<Fonts["google"]>;
+      fontLists.google = google;
+      for (const f of google.featured) loadSample(f, (family) => host.appQuery("callout.fontSample", { family }) as Promise<string | undefined>);
+    }, () => {}),
+  ]).then(() => {
+    // Read again next time if either couldn't be (no project open yet).
+    if (!fontLists.installed || !fontLists.google) fontLists.reading = undefined;
+  });
+  return fontLists.reading;
 }
 
-/** Google families drawn in their own face in the menus: loaded once a session, as each scrolls into view. */
+function useFonts(host: Host): Fonts {
+  const live = useQuery<string[]>(host, "callout.fonts");
+  if (live) fontLists.installed = live;
+  const [google, setGoogle] = useState(fontLists.google);
+  useEffect(() => {
+    let mounted = true;
+    void preloadFonts(host).then(() => mounted && setGoogle(fontLists.google));
+    return () => void (mounted = false);
+  }, []);
+  return { installed: live ?? fontLists.installed, google, sample: (family) => host.appQuery("callout.fontSample", { family }) as Promise<string | undefined> };
+}
+
+/** Google families drawn in their own face in the menus, by family: the face's name, null while it loads, "" when it couldn't be. */
 const samples = new Map<string, string | null>();
+const sampleListeners = new Set<() => void>();
+
+function loadSample(family: string, sample: Fonts["sample"]) {
+  if (samples.has(family)) return;
+  samples.set(family, null);
+  void sample(family)
+    .then(async (url) => {
+      if (!url) throw new Error("no sample");
+      const name = `beacon-sample-${family}`;
+      const font = new FontFace(name, `url(${url})`);
+      await font.load();
+      document.fonts.add(font);
+      samples.set(family, name);
+    })
+    .catch(() => samples.set(family, ""))
+    .finally(() => sampleListeners.forEach((l) => l()));
+}
 
 /**
  * A font menu with each name in its own face: the families the user's projects use, Google's featured ones, every
@@ -381,36 +418,34 @@ function FontSelect({ value, fonts, onChange, onPreview, none, ...rest }: { valu
   const [, loaded] = useState(0);
   const wait = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(wait.current), []);
+  useEffect(() => {
+    // Faces landing are drawn a frame at a time, not one render each.
+    let frame = 0;
+    const redraw = () => void (frame ||= requestAnimationFrame(() => ((frame = 0), loaded((n) => n + 1))));
+    sampleListeners.add(redraw);
+    return () => void (sampleListeners.delete(redraw), cancelAnimationFrame(frame));
+  }, []);
   const installed = fonts.installed ?? [];
   const have = new Set(installed.map((f) => f.toLowerCase()));
   const yours = [...new Set([...(value ? [value] : []), ...FONTS])];
   const google = (fonts.google?.families ?? []).filter((f) => !have.has(f.toLowerCase()));
   const isGoogle = new Set(google);
   const featured = (fonts.google?.featured ?? []).filter((f) => !yours.includes(f));
-  const face = (f: string) => {
+  // Google's two thousand are drawn by their samples alone: their names aren't each looked up among the Mac's fonts.
+  const face = (f: string, group: string) => {
     const sample = isGoogle.has(f) ? samples.get(f) : undefined;
-    return { fontFamily: sample ? `"${sample}", system-ui` : `"${f}", system-ui` };
+    return { fontFamily: sample ? `"${sample}", system-ui` : group === "Google Fonts" ? "system-ui" : `"${f}", system-ui` };
   };
+  const option = (f: string, group: string) => ({ id: f, label: f, group, style: face(f, group), ...(isGoogle.has(f) && samples.get(f) !== "" && !samples.get(f) ? { busy: true } : {}) });
   const seen = (ids: string[]) => {
-    for (const f of ids.filter((id) => isGoogle.has(id) && !samples.has(id))) {
-      samples.set(f, null);
-      void fonts.sample(f).then(async (url) => {
-        if (!url) return;
-        const name = `beacon-sample-${f}`;
-        const font = new FontFace(name, `url(${url})`);
-        await font.load();
-        document.fonts.add(font);
-        samples.set(f, name);
-        loaded((n) => n + 1);
-      }, () => {});
-    }
+    for (const f of ids) if (isGoogle.has(f)) loadSample(f, fonts.sample);
   };
   const options = [
     ...(none ? [{ id: "", label: none }] : []),
-    ...yours.map((f) => ({ id: f, label: f, group: "Your fonts", style: face(f) })),
-    ...featured.map((f) => ({ id: f, label: f, group: "Featured", style: face(f) })),
-    ...installed.filter((f) => !yours.includes(f) && !featured.includes(f)).map((f) => ({ id: f, label: f, group: "All fonts", style: face(f) })),
-    ...google.filter((f) => !yours.includes(f) && !featured.includes(f)).map((f) => ({ id: f, label: f, group: "Google Fonts", style: face(f) })),
+    ...yours.map((f) => option(f, "Your fonts")),
+    ...featured.map((f) => option(f, "Featured")),
+    ...installed.filter((f) => !yours.includes(f) && !featured.includes(f)).map((f) => option(f, "All fonts")),
+    ...google.filter((f) => !yours.includes(f) && !featured.includes(f)).map((f) => option(f, "Google Fonts")),
   ];
   return (
     <ListSelect
@@ -419,6 +454,7 @@ function FontSelect({ value, fonts, onChange, onPreview, none, ...rest }: { valu
       options={options}
       search="Search fonts"
       onSeen={seen}
+      {...(!fonts.installed || !fonts.google ? { loading: "Loading fonts…" } : {})}
       onPreview={(f) => {
         clearTimeout(wait.current);
         // Each Google font previewed is downloaded: only one the pointer rests on.
