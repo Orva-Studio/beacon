@@ -102,8 +102,22 @@ fn fonts() -> &'static Mutex<Fonts> {
     FONTS.get_or_init(|| {
         let mut system = FontSystem::new();
         system.db_mut().load_fonts_dir(fonts_dir());
+        for path in crate::downloaded_fonts() {
+            let _ = system.db_mut().load_font_file(path);
+        }
         Mutex::new(Fonts { system, glyphs: SwashCache::new(), families: HashMap::new() })
     })
+}
+
+/// A font file fetched while Beacon runs, usable from now on; text drawn before is drawn again.
+pub fn register_font(path: &std::path::Path) -> bool {
+    let mut fonts = fonts().lock().unwrap_or_else(|e| e.into_inner());
+    let ok = fonts.system.db_mut().load_font_file(path).is_ok();
+    // A family that fell back to a stand-in may be here now.
+    fonts.families.clear();
+    drop(fonts);
+    crate::FONTS_EPOCH.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    ok
 }
 
 fn installed(system: &FontSystem, family: &str) -> bool {

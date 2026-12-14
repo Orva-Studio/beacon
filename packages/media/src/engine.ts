@@ -8,6 +8,7 @@ const symbols = {
   beacon_last_error: { args: [], returns: FFIType.ptr },
   beacon_string_free: { args: [FFIType.ptr], returns: FFIType.void },
   beacon_font_families: { args: [], returns: FFIType.ptr },
+  beacon_register_font: { args: [FFIType.ptr], returns: FFIType.i32 },
   beacon_text_layout: { args: [FFIType.ptr], returns: FFIType.ptr },
   beacon_trec_open: { args: [FFIType.ptr], returns: FFIType.ptr },
   beacon_trec_close: { args: [FFIType.ptr], returns: FFIType.void },

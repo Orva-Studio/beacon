@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fontsDir } from "@beacon/media";
+import { downloadedFaces, fontsDir } from "@beacon/media";
 import type { RGBA } from "@beacon/model";
 import type { Piece } from "./blocks";
 import type { Look } from "./looks";
@@ -55,7 +55,7 @@ const version = (source: string, header: RegExp) => header.exec(source.slice(0, 
 
 export const CONTRACT = `The page is exactly the box, its background transparent: the video shows wherever nothing is drawn.
 Write only the inside of <body>: HTML, <style> and <script> blocks, inline SVG. Nothing loads from outside the page (no network, no external files, fonts or images): draw with CSS and SVG.
-Fonts: the computer's installed ones, and Beacon's own by name, always there: Inter (weights 100–900, italic) and Instrument Serif (400, italic).
+Fonts: the computer's installed ones, Beacon's own by name, always there: Inter (weights 100–900, italic) and Instrument Serif (400, italic), and any Google Fonts family by its name in font-family (Beacon downloads it first).
 Design freely with any CSS: gradients, filters and blur, blend modes, masks, clip-path, SVG shapes and strokes. (backdrop-filter does nothing: the video isn't behind the page.)
 The Look is the default design, as variables: var(--heading) and var(--body) fonts with var(--heading-weight) and var(--body-weight), var(--text), var(--accent) and var(--card) colours, var(--shadow) for a text-shadow or box-shadow. When the brief asks for other colours, fonts or styles, the brief wins: use your own.
 Animate, every way seekable (Beacon seeks the page to each frame's time; there is no real time):
@@ -90,8 +90,8 @@ const KITS = [
  * process of their own, which sees only the fonts installed on the computer.
  */
 const BUNDLED = [
-  { family: "Inter", used: /\bInter\b/, faces: [{ file: "Inter.ttf", style: "normal", weight: "100 900" }, { file: "Inter-Italic.ttf", style: "italic", weight: "100 900" }] },
-  { family: "Instrument Serif", used: /\bInstrument Serif\b/, faces: [{ file: "InstrumentSerif-Regular.ttf", style: "normal", weight: "400" }, { file: "InstrumentSerif-Italic.ttf", style: "italic", weight: "400" }] },
+  { family: "Inter", used: /\bInter\b/i, faces: [{ file: "Inter.ttf", style: "normal", weight: "100 900" }, { file: "Inter-Italic.ttf", style: "italic", weight: "100 900" }] },
+  { family: "Instrument Serif", used: /\bInstrument Serif\b/i, faces: [{ file: "InstrumentSerif-Regular.ttf", style: "normal", weight: "400" }, { file: "InstrumentSerif-Italic.ttf", style: "italic", weight: "400" }] },
 ];
 const encoded = new Map<string, string | undefined>();
 function fontData(file: string): string | undefined {
@@ -101,11 +101,30 @@ function fontData(file: string): string | undefined {
   }
   return encoded.get(file);
 }
-/** @font-face rules for the bundled fonts `text` names; an italic face only where it asks for italics. */
-function bundledFaces(text: string): string {
+/**
+ * The font families a page's CSS names: `font-family` lists and the family part of `font` shorthands, unquoted.
+ * Generic families and variables are left out.
+ */
+export function cssFamilies(text: string): Set<string> {
+  const found = new Set<string>();
+  for (const m of text.matchAll(/\bfont(-family)?\s*:\s*([^;}<]+)/gi)) {
+    // The shorthand's family list follows its size (`700 80px/1.1 Inter, sans-serif`).
+    const list = m[1] ? m[2]! : (/[\d.]+(?:px|pt|em|rem|%|vw|vh)(?:\s*\/\s*[\d.]+\w*%?)?\s+(.+)$/.exec(m[2]!.trim())?.[1] ?? "");
+    for (const name of list.split(",")) {
+      const n = name.trim().replace(/^["']|["']$/g, "").replace(/\s*!important$/, "").trim();
+      if (n && !n.startsWith("var(") && !/^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-\w+|inherit|initial|unset)$/i.test(n)) found.add(n);
+    }
+  }
+  return found;
+}
+
+/** @font-face rules for Beacon's fonts and downloaded Google fonts `text` names; an italic face only where it asks for italics. */
+function bundledFaces(text: string, named: Set<string>): string {
   const italic = /\bitalic\b|<(em|i)\b/i.test(text);
-  return BUNDLED.filter((b) => b.used.test(text))
-    .flatMap((b) => b.faces.filter((f) => f.style === "normal" || italic).map((f) => ({ ...f, family: b.family, data: fontData(f.file) })))
+  const own = BUNDLED.filter((b) => b.used.test(text)).flatMap((b) => b.faces.map((f) => ({ ...f, family: b.family, data: fontData(f.file) })));
+  const google = [...named].filter((n) => !BUNDLED.some((b) => b.family.toLowerCase() === n.toLowerCase())).flatMap((n) => downloadedFaces(n).map((f) => ({ family: f.family, style: f.style, weight: f.weight, data: readFileSync(f.path).toString("base64") })));
+  return [...own, ...google]
+    .filter((f) => f.style === "normal" || italic)
     .filter((f) => f.data)
     .map((f) => `@font-face { font-family: "${f.family}"; font-style: ${f.style}; font-weight: ${f.weight}; src: url(data:font/ttf;base64,${f.data}) format("truetype"); }`)
     .join("\n");
@@ -133,7 +152,7 @@ export function page(body: string, env: PageEnv): string {
 <html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:">
 <style>
-${bundledFaces(`${body}\n${look.heading.font}\n${look.body.font}\n${env.fallbackFont}`)}
+${bundledFaces(`${body}\n${look.heading.font}\n${look.body.font}\n${env.fallbackFont}`, new Set([...cssFamilies(body), look.heading.font, look.body.font, env.fallbackFont].filter(Boolean)))}
 :root { --heading: ${font(look.heading.font, env.fallbackFont)}; --body: ${font(look.body.font, env.fallbackFont)}; --heading-weight: ${look.heading.weight}; --body-weight: ${look.body.weight}; --text: ${css(look.text)}; --accent: ${css(look.accent)}; --card: ${css(look.card)}; --shadow: ${shadow}; --come: ${d}s; --ease: ${EASE[look.easing]}; }
 html, body { margin: 0; width: ${Math.round(env.width)}px; height: ${Math.round(env.height)}px; overflow: hidden; background: transparent; }
 body { position: relative; font-family: var(--body); font-weight: var(--body-weight); color: var(--text); -webkit-font-smoothing: antialiased; }

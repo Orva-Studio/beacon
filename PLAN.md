@@ -4536,6 +4536,16 @@ edit (or a contributor's pull request) to that file, no release. One default; th
 big model lands. No Higgsfield or other partner for now: an agent can use their MCP and import the clips; in Beacon
 Cloud Orva picks the model behind credits.
 
+### Fonts: Inter shipped, Google Fonts on demand (the user, 2026-12-14; built)
+Beacon reads the Mac's installed fonts and ships Inter and Instrument Serif. Any Google Fonts family can be used by
+name: the list is `data/google-fonts.json` in this repo (made from google/fonts by `scripts/google-fonts.ts`, a weekly
+workflow opening a pull request; read from GitHub daily, built in as released), so no API key is in the app. A family
+is downloaded quietly when previewed, picked or named by a project made elsewhere (also on Beacon Cloud), checked
+against google/fonts' git blob hash, kept in the cache's `fonts`; the project keeps only the name, so nothing in its
+format changed. The menus show Featured (about 10, in the list file) and Google Fonts, names in their own face (Google's
+subset of the name). Motion graphics embed Beacon's and downloaded Google fonts their CSS names. The Weight menu
+previews each weight on the canvas, as Font does. Not bundled: 20 fonts would add 15–30 MB and still miss the 21st.
+
 ### Beacon's user docs bundled into the MCP server (the user, 2026-12-03; when an agent without web access needs them)
 
 The server's instructions point agents at https://beaconedit.com/llms.txt for questions about using Beacon (added

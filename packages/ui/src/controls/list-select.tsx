@@ -19,8 +19,8 @@ export interface ListOption {
  * A choice from a list drawn by Beacon rather than the system (whose menus tell the page nothing while open), so
  * moving over an option can preview it: `onPreview` with the option under the pointer or keys, and null when the
  * pointer leaves the list or it closes without a choice. ↑↓ move, ↩ chooses, Esc closes. With `search` (its
- * placeholder), typing narrows the list to the names containing what's typed. The button carries `data-value`, and
- * each option `data-option`.
+ * placeholder), typing narrows the list to the names containing what's typed. `onSeen` hears of options as they
+ * scroll into view (to load what draws them). The button carries `data-value`, and each option `data-option`.
  */
 export function ListSelect({
   options,
@@ -29,8 +29,9 @@ export function ListSelect({
   onPreview,
   title,
   search,
+  onSeen,
   ...rest
-}: { options: ListOption[]; value: string; onChange: (id: string) => void; onPreview?: (id: string | null) => void; title?: string; search?: string } & Omit<HTMLAttributes<HTMLButtonElement>, "onChange">) {
+}: { options: ListOption[]; value: string; onChange: (id: string) => void; onPreview?: (id: string | null) => void; title?: string; search?: string; onSeen?: (ids: string[]) => void } & Omit<HTMLAttributes<HTMLButtonElement>, "onChange">) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const [query, setQuery] = useState("");
@@ -78,6 +79,21 @@ export function ListSelect({
     document.addEventListener("pointerdown", away, true);
     return () => document.removeEventListener("pointerdown", away, true);
   }, [open]);
+
+  const onSeenNow = useRef(onSeen);
+  onSeenNow.current = onSeen;
+  useEffect(() => {
+    if (!open || !onSeenNow.current || !list.current) return;
+    const watch = new IntersectionObserver(
+      (entries) => {
+        const ids = entries.filter((e) => e.isIntersecting).map((e) => (e.target as HTMLElement).dataset.option!);
+        if (ids.length) onSeenNow.current?.(ids);
+      },
+      { root: list.current },
+    );
+    for (const row of list.current.querySelectorAll("[data-option]")) watch.observe(row);
+    return () => watch.disconnect();
+  }, [open, needle]);
 
   // Unmounted while open (the effect removed, another clip selected): the canvas goes back to what it is.
   useEffect(() => () => preview(null), []);

@@ -11,3 +11,5 @@ process.env.BEACON_SILENT = "1";
 process.env.BEACON_CONFIG_DIR ??= mkdtempSync(join(tmpdir(), "beacon-test-config-"));
 // B-roll's models: the list built in, never GitHub's (a test that wants another serves it, BEACON_BROLL_MODELS).
 process.env.BEACON_BROLL_MODELS ??= "off";
+// Google Fonts: nothing fetched (a test that wants it serves a stand-in, BEACON_GOOGLE_FONTS).
+process.env.BEACON_GOOGLE_FONTS ??= "off";

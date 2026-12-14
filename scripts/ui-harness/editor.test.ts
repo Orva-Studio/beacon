@@ -416,7 +416,10 @@ test.skipIf(skip)("a text callout's Font menu shows each font in its own face, n
     await page.click(...(await centre("[data-font]")));
     await page.until("document.querySelectorAll('[data-option]').length > 5");
     expect(await page.evaluate<string>(`document.querySelector('[data-option="Montserrat"]').style.fontFamily`)).toMatch(/Montserrat/);
-    expect(await page.evaluate<string[]>("[...document.querySelectorAll('[data-option-group]')].map((g) => g.textContent)")).toEqual(["Your fonts", "All fonts"]);
+    expect(await page.evaluate<string[]>("[...document.querySelectorAll('[data-option-group]')].map((g) => g.textContent)")).toEqual(["Your fonts", "Featured", "All fonts", "Google Fonts"]);
+    // Google's whole list is there to search, after the fonts installed.
+    expect(await page.evaluate<boolean>(`!!document.querySelector('[data-option="Pacifico"]')`)).toBe(true);
+    expect(await page.evaluate<string>(`document.querySelector('[data-option="Bebas Neue"]').previousElementSibling?.textContent ?? ""`)).not.toBe("All fonts");
     expect(await page.evaluate<boolean>("document.activeElement?.hasAttribute('data-list-search')")).toBe(true);
 
     await type("menl");

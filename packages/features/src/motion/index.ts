@@ -1,7 +1,7 @@
 import { closeSync, constants, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { z } from "zod";
-import { renderHtml } from "@beacon/media";
+import { ensureFonts, renderHtml } from "@beacon/media";
 import {
   clipEnd,
   defineAction,
@@ -30,7 +30,7 @@ import { heardWords, regionOfClip, timelineSpan, trackIndex } from "../broll";
 import { CustomStylesSchema, styleFromFile, type CustomStyle } from "../text-file";
 import { KIND_GUIDE, KINDS, PieceSchema, tidy } from "./blocks";
 import { compose, revise, writeIdea, type Said } from "./compose";
-import { css, page, template } from "./html";
+import { css, cssFamilies, page, template } from "./html";
 import { DEFAULT_LOOK, lookOf, LOOKS } from "./looks";
 
 export { KINDS, KIND_GUIDE, type Piece } from "./blocks";
@@ -260,6 +260,8 @@ async function draw(env: TaskEnv, html: string, d: ReturnType<typeof drawing>, n
       out = join(dir, `${stem} ${n}.mov`);
     }
   }
+  // A Google font the page names is downloaded first, so the page can embed it.
+  await ensureFonts([...cssFamilies(html), d.look.heading.font, d.look.body.font, d.fallbackFont]);
   const doc = page(html, d);
   writeFileSync(out.replace(/\.mov$/, ".html"), doc);
   await renderHtml({ html: doc, width: d.width, height: d.height, fps: FPS, seconds: d.length, out, progress });

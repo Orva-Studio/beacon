@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
 import { createRegistry, OVERLAYS_PREF, overlaysOf, packResource, type PackOverlay, RecipeSchema, yoursKind, YOURS_PREF, yoursOf, type OverlayEntry, type Recipe, type YoursEntry } from "@beacon/features";
 import { palettePng, samplePictures, scratch } from "./transition-preview";
-import { analyzeOverlay, fileFingerprint, pastePng, probeMedia, type RecorderPreviewEvent, type RecorderSources } from "@beacon/media";
+import { analyzeOverlay, ensureFonts, fileFingerprint, pastePng, probeMedia, useFontStore, type RecorderPreviewEvent, type RecorderSources } from "@beacon/media";
 import {
   changedSettings,
   formatIssues,
@@ -167,6 +167,7 @@ export class LocalCore implements BeaconCore {
     this.registry = opts.registry ?? createRegistry();
     this.#confirmAgentRecording = opts.confirmAgentRecording;
     this.cacheDir = opts.cacheDir ?? process.env.BEACON_CACHE_DIR ?? DEFAULT_CACHE_DIR;
+    useFontStore(join(this.cacheDir, "fonts"));
     // BEACON_CONFIG_DIR: tests keep the user's preferences, settings and keys out of their runs (bunfig's preload).
     this.#config = new AppConfig(opts.configDir ?? process.env.BEACON_CONFIG_DIR ?? DEFAULT_CONFIG_DIR, this.registry, opts.secrets ?? (process.platform === "darwin" ? keychain : envSecrets), (e) => {
       for (const l of this.#appListeners) l(e);
@@ -240,7 +241,9 @@ export class LocalCore implements BeaconCore {
       this.#emit(p, { kind: e.kind, label: e.label, patches: e.patches });
       p.session.reconcile(e.doc);
       p.view?.refresh();
+      this.#fetchFonts(e.patches.map((x) => x.value));
     });
+    this.#fetchFonts(doc);
     const kept = readEditor(path);
     p.session.reopen(Object.fromEntries([...this.registry.features.values()].filter((f) => f.sessionSaved && kept[f.id] !== undefined).map((f) => [f.id, kept[f.id]])));
     p.editorSaved = JSON.stringify(this.#editorState(p.session.state));
@@ -789,8 +792,21 @@ export class LocalCore implements BeaconCore {
    * under the pointer); null shows it as it is again. The document, undo history, saves, agents and exports never see
    * it; playing ends it.
    */
+  /**
+   * Google fonts that what is shown names (any `font` in a clip's props, as captions, callouts and Looks keep them),
+   * fetched quietly when missing; each project is drawn again when one arrives.
+   */
+  #fetchFonts(value: unknown) {
+    const names = fontsIn(value);
+    if (!names.size) return;
+    void ensureFonts(names).then((made) => {
+      if (made) for (const p of this.#projects.values()) p.view?.refresh();
+    });
+  }
+
   async previewEffect(h: ProjectHandle, preview: Preview | null): Promise<void> {
     const p = this.#get(h);
+    if (preview) this.#fetchFonts(preview);
     if (preview) this.#previewed(p, preview);
     if (!preview && !p.preview) return;
     p.preview = preview ?? undefined;
@@ -995,7 +1011,10 @@ export class LocalCore implements BeaconCore {
   }
 
   async export(h: ProjectHandle, opts: ExportOptions): Promise<Job> {
-    return this.#exporter.export(this.#get(h), opts);
+    const p = this.#get(h);
+    // Drawn by a worker that reads the fonts there when it starts: a Google font still downloading is waited for.
+    await ensureFonts(fontsIn(p.store.doc));
+    return this.#exporter.export(p, opts);
   }
 
   /** All or nothing: every file is probed first, then they are added in one undo step. */
@@ -1437,4 +1456,18 @@ async function measureNew(doc: Project, registry: FeatureRegistry): Promise<Proj
     }
   }
   return measured ? { ...doc, assets } : undefined;
+}
+
+/** Every `font` named in a value (a document, a change's values, a preview's arguments), depth first. */
+function fontsIn(value: unknown, found = new Set<string>(), depth = 0): Set<string> {
+  if (depth > 12 || !value || typeof value !== "object") return found;
+  if (Array.isArray(value)) {
+    for (const v of value) fontsIn(v, found, depth + 1);
+    return found;
+  }
+  for (const [k, v] of Object.entries(value)) {
+    if (k === "font" && typeof v === "string" && v) found.add(v);
+    else fontsIn(v, found, depth + 1);
+  }
+  return found;
 }

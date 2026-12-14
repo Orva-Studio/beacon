@@ -1,4 +1,8 @@
-# B-roll models
+# Beacon's data files
+
+Read by every copy of Beacon from this repository's `main`, so a change here reaches them without a release.
+
+## B-roll models
 
 `broll-models.json` is the list of text-to-video models Beacon's B-roll offers, all on [Replicate](https://replicate.com).
 Beacon reads it from this repository's `main` branch at launch (and every few hours), so a change here reaches every
@@ -16,3 +20,10 @@ copy of Beacon without a release. A pull request that adds a model, fixes a pric
 
 An entry Beacon can't read is skipped; a file it can't read at all is ignored (it keeps the last good copy). Before a
 generation Beacon reads the model's live inputs on Replicate, which win over what's here.
+
+## Google Fonts
+
+`google-fonts.json` is the Google Fonts Beacon offers in its font menus, made by `scripts/google-fonts.ts` from
+[google/fonts](https://github.com/google/fonts) at one commit: each family's name, folder and files, with each file's
+git blob hash, which Beacon checks every download against. A weekly workflow (`.github/workflows/google-fonts.yml`)
+opens a pull request when Google changes the list. `featured` (the menu's first few) is kept as it is: edit it here.

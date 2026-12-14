@@ -350,18 +350,67 @@ const WEIGHTS: [number, string][] = [
   [700, "Bold"],
 ];
 
+/** What the font menus offer: the installed families (Beacon's own and downloaded Google fonts among them) and Google's. */
+interface Fonts {
+  installed?: string[];
+  google?: { featured: string[]; families: string[] };
+  /** A Google family's name in its own face (a data URL of just those letters). */
+  sample: (family: string) => Promise<string | undefined>;
+}
+
+function useFonts(host: Host): Fonts {
+  const installed = useQuery<string[]>(host, "callout.fonts");
+  const [google, setGoogle] = useState<Fonts["google"]>();
+  useEffect(() => {
+    let live = true;
+    host.appQuery("callout.googleFonts").then((g) => live && setGoogle(g as Fonts["google"]), () => {});
+    return () => void (live = false);
+  }, []);
+  return { installed, google, sample: (family) => host.appQuery("callout.fontSample", { family }) as Promise<string | undefined> };
+}
+
+/** Google families drawn in their own face in the menus: loaded once a session, as each scrolls into view. */
+const samples = new Map<string, string | null>();
+
 /**
- * A font menu with each name in its own face: the families the user's projects use first, then every installed one
- * (`installed`), narrowed by typing. Moving over a font previews it (`onPreview`, null to go back); `none` is a first
- * option with no font ("The caption's").
+ * A font menu with each name in its own face: the families the user's projects use, Google's featured ones, every
+ * installed family, then every Google family, narrowed by typing. Moving over a font previews it (`onPreview`, null
+ * to go back), a Google one after a moment (it is downloaded to be shown); `none` is a first option with no font.
  */
-function FontSelect({ value, installed, onChange, onPreview, none, ...rest }: { value: string; installed?: string[]; onChange: (font: string) => void; onPreview: (font: string | null) => void; none?: string } & Record<`data-${string}`, unknown>) {
+function FontSelect({ value, fonts, onChange, onPreview, none, ...rest }: { value: string; fonts: Fonts; onChange: (font: string) => void; onPreview: (font: string | null) => void; none?: string } & Record<`data-${string}`, unknown>) {
+  const [, loaded] = useState(0);
+  const wait = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(wait.current), []);
+  const installed = fonts.installed ?? [];
+  const have = new Set(installed.map((f) => f.toLowerCase()));
   const yours = [...new Set([...(value ? [value] : []), ...FONTS])];
-  const face = (f: string) => ({ fontFamily: `"${f}", system-ui` });
+  const google = (fonts.google?.families ?? []).filter((f) => !have.has(f.toLowerCase()));
+  const isGoogle = new Set(google);
+  const featured = (fonts.google?.featured ?? []).filter((f) => !yours.includes(f));
+  const face = (f: string) => {
+    const sample = isGoogle.has(f) ? samples.get(f) : undefined;
+    return { fontFamily: sample ? `"${sample}", system-ui` : `"${f}", system-ui` };
+  };
+  const seen = (ids: string[]) => {
+    for (const f of ids.filter((id) => isGoogle.has(id) && !samples.has(id))) {
+      samples.set(f, null);
+      void fonts.sample(f).then(async (url) => {
+        if (!url) return;
+        const name = `beacon-sample-${f}`;
+        const font = new FontFace(name, `url(${url})`);
+        await font.load();
+        document.fonts.add(font);
+        samples.set(f, name);
+        loaded((n) => n + 1);
+      }, () => {});
+    }
+  };
   const options = [
     ...(none ? [{ id: "", label: none }] : []),
     ...yours.map((f) => ({ id: f, label: f, group: "Your fonts", style: face(f) })),
-    ...(installed ?? []).filter((f) => !yours.includes(f)).map((f) => ({ id: f, label: f, group: "All fonts", style: face(f) })),
+    ...featured.map((f) => ({ id: f, label: f, group: "Featured", style: face(f) })),
+    ...installed.filter((f) => !yours.includes(f) && !featured.includes(f)).map((f) => ({ id: f, label: f, group: "All fonts", style: face(f) })),
+    ...google.filter((f) => !yours.includes(f) && !featured.includes(f)).map((f) => ({ id: f, label: f, group: "Google Fonts", style: face(f) })),
   ];
   return (
     <ListSelect
@@ -369,8 +418,15 @@ function FontSelect({ value, installed, onChange, onPreview, none, ...rest }: { 
       value={value}
       options={options}
       search="Search fonts"
-      onPreview={onPreview}
+      onSeen={seen}
+      onPreview={(f) => {
+        clearTimeout(wait.current);
+        // Each Google font previewed is downloaded: only one the pointer rests on.
+        if (f !== null && isGoogle.has(f)) wait.current = setTimeout(() => onPreview(f), 300);
+        else onPreview(f);
+      }}
       onChange={(f) => {
+        clearTimeout(wait.current);
         if (f !== value) onChange(f);
         onPreview(null);
       }}
@@ -378,25 +434,33 @@ function FontSelect({ value, installed, onChange, onPreview, none, ...rest }: { 
   );
 }
 
+/** A weight menu, each weight in `font` at that weight, previewed on the canvas under the pointer as fonts are. */
+function WeightSelect({ value, font, onChange, onPreview, ...rest }: { value: number; font: string; onChange: (weight: number) => void; onPreview: (weight: number | null) => void } & Record<`data-${string}`, unknown>) {
+  const weights = WEIGHTS.some(([w]) => w === value) ? WEIGHTS : [...WEIGHTS, [value, String(value)] as [number, string]];
+  const face = font ? `"${font}", system-ui` : "system-ui";
+  return (
+    <ListSelect
+      {...rest}
+      value={String(value)}
+      options={weights.map(([w, name]) => ({ id: String(w), label: name, style: { fontFamily: face, fontWeight: w } }))}
+      onPreview={(w) => onPreview(w === null ? null : Number(w))}
+      onChange={(w) => {
+        if (Number(w) !== value) onChange(Number(w));
+        onPreview(null);
+      }}
+    />
+  );
+}
+
 /** Font and Weight rows; moving over a font or a weight previews it on the canvas (`preview`, null to go back). */
-function FontRows({ font, weight, installed, set, preview, label }: { font: string; weight: number; installed?: string[]; set: (fields: { font?: string; weight?: number }, label: string) => void; preview: (fields: { font?: string; weight?: number } | null) => void; label: string }) {
-  const weights = WEIGHTS.some(([w]) => w === weight) ? WEIGHTS : [...WEIGHTS, [weight, String(weight)] as [number, string]];
+function FontRows({ font, weight, fonts, set, preview, label }: { font: string; weight: number; fonts: Fonts; set: (fields: { font?: string; weight?: number }, label: string) => void; preview: (fields: { font?: string; weight?: number } | null) => void; label: string }) {
   return (
     <>
       <Row label="Font">
-        <FontSelect value={font} installed={installed} onChange={(f) => set({ font: f }, label)} onPreview={(f) => preview(f === null ? null : { font: f })} data-font />
+        <FontSelect value={font} fonts={fonts} onChange={(f) => set({ font: f }, label)} onPreview={(f) => preview(f === null ? null : { font: f })} data-font />
       </Row>
       <Row label="Weight">
-        <ListSelect
-          value={String(weight)}
-          options={weights.map(([w, name]) => ({ id: String(w), label: name, style: { fontFamily: `"${font}", system-ui`, fontWeight: w } }))}
-          onPreview={(w) => preview(w === null ? null : { weight: Number(w) })}
-          onChange={(w) => {
-            if (Number(w) !== weight) set({ weight: Number(w) }, label);
-            preview(null);
-          }}
-          data-weight
-        />
+        <WeightSelect value={weight} font={font} onChange={(w) => set({ weight: w }, label)} onPreview={(w) => preview(w === null ? null : { weight: w })} data-weight />
       </Row>
     </>
   );
@@ -408,7 +472,7 @@ type CalloutProp = { shape: string; cornerRadius: number; count?: Count; fill?: 
 /** Annotation properties, what the user changes: text, font, size, colour; a shape's fill, outline and corners. */
 function CalloutProps({ clip, edit, host, at }: { clip: Clip; edit: Edit; host: Host; at: number }) {
   const c = clip.props.callout as CalloutProp | undefined;
-  const installed = useQuery<string[]>(host, "callout.fonts");
+  const fonts = useFonts(host);
   const editing = useView((v) => v.editingText);
   if (!c) return null;
   const text = c.text;
@@ -432,7 +496,7 @@ function CalloutProps({ clip, edit, host, at }: { clip: Clip; edit: Edit; host: 
           <FontRows
             font={text.font}
             weight={text.weight}
-            installed={installed}
+            fonts={fonts}
             set={setText}
             preview={(fields) => host.previewEffect(fields === null ? null : { command: "clip.set", args: { clips: [clip.id], props: { callout: { text: { ...text, ...fields } } }, at } })}
             label="Font"
@@ -505,7 +569,7 @@ const ALIGN: { label: string; icon: IconName; fields: (margin: number) => Partia
 
 /** The caption's words, then how every caption looks: one style for all of them (`captions.style`). */
 function CaptionProps({ clip, selected, project, host }: { clip: Clip; selected: Clip[]; project: Project; host: Host }) {
-  const installed = useQuery<string[]>(host, "callout.fonts");
+  const fonts = useFonts(host);
   const [draft, setDraft] = useState<string>();
   // One style for all the captions on a track, kept on the track.
   const track = project.tracks.find((t) => t.clips.some((c) => c.id === clip.id));
@@ -577,7 +641,7 @@ function CaptionProps({ clip, selected, project, host }: { clip: Clip; selected:
           />
         </Row>
         <div className="mb-3 text-label text-text-faint">{style.layout === "headline" ? "Every headline" : "Every caption"}</div>
-        <FontRows font={style.font} weight={style.weight} installed={installed} set={set} preview={(fields) => host.previewEffect(fields === null ? null : { command: "captions.style", args: { style: fields, track: track.id } })} label="Caption Font" />
+        <FontRows font={style.font} weight={style.weight} fonts={fonts} set={set} preview={(fields) => host.previewEffect(fields === null ? null : { command: "captions.style", args: { style: fields, track: track.id } })} label="Caption Font" />
         <Slider unit="" label="Size" value={style.size} min={12} max={200} onChange={(v, key) => set({ size: Math.max(12, v) }, "Caption Size", key)} />
         <ColorRow label="Color" color={style.color} onChange={(color, key) => set({ color }, "Caption Color", key)} />
         <Slider unit="" label="Line Spacing" wrap title="Space added between lines, in pixels (below 0 closes them up)" value={style.lineSpacing} min={-100} max={200} onChange={(v, key) => set({ lineSpacing: Math.min(400, Math.max(-200, v)) }, "Caption Line Spacing", key)} />
@@ -661,19 +725,19 @@ function CaptionProps({ clip, selected, project, host }: { clip: Clip; selected:
             data-caption-em-font
             value={em.font}
             none="The caption's"
-            installed={installed}
+            fonts={fonts}
             onChange={(font) => setEm({ font }, "Keyword Font")}
             onPreview={(font) => host.previewEffect(font === null ? null : { command: "captions.style", args: { style: { emphasis: { font } }, track: track.id } })}
           />
         </Row>
         <Row label="Weight">
-          <Select value={em.weight} onChange={(e) => setEm({ weight: Number(e.target.value) }, "Keyword Weight")}>
-            {(WEIGHTS.some(([w]) => w === em.weight) ? WEIGHTS : [...WEIGHTS, [em.weight, String(em.weight)] as [number, string]]).map(([w, name]) => (
-              <option key={w} value={w}>
-                {name}
-              </option>
-            ))}
-          </Select>
+          <WeightSelect
+            data-caption-em-weight
+            value={em.weight}
+            font={em.font || style.font}
+            onChange={(weight) => setEm({ weight }, "Keyword Weight")}
+            onPreview={(weight) => host.previewEffect(weight === null ? null : { command: "captions.style", args: { style: { emphasis: { weight } }, track: track.id } })}
+          />
         </Row>
         <ColorRow label="Glow" color={em.glow} onChange={(glow, key) => setEm({ glow }, "Keyword Glow", key)} />
         <Row label="Drawn on">

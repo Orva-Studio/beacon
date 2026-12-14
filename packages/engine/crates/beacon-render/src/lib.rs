@@ -41,6 +41,23 @@ mod linux_text;
 pub use preview::{Mark, Placement, Preview};
 pub use render::Renderer;
 
+/// Fonts registered while running (a Google font downloaded), counted: a renderer that sees it change draws its text
+/// again, since text drawn before the font arrived was drawn in a stand-in.
+pub static FONTS_EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Font files fetched while Beacon runs (Google Fonts), one folder a family: `BEACON_FONTS`, set by Beacon before the
+/// engine draws, so an export's worker process has them too.
+pub fn downloaded_fonts() -> Vec<std::path::PathBuf> {
+    let Some(dir) = std::env::var_os("BEACON_FONTS") else { return Vec::new() };
+    let Ok(families) = std::fs::read_dir(dir) else { return Vec::new() };
+    families
+        .flatten()
+        .filter_map(|f| std::fs::read_dir(f.path()).ok())
+        .flat_map(|files| files.flatten().map(|e| e.path()))
+        .filter(|p| matches!(p.extension().and_then(|e| e.to_str()), Some("ttf" | "otf")))
+        .collect()
+}
+
 pub type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Debug, thiserror::Error)]

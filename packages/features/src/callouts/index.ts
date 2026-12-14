@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { defineFeature, defineQuery, ease, IDENTITY, RgbaSchema, textPad, solidLayer, walkClips, ticksToSeconds, type CamtasiaObject, type ClipEval, type EvalContext, type RGBA, type VisualLayer } from "@beacon/model";
-import { fontFamilies, textLayout } from "@beacon/media";
+import { fontFamilies, fontSample, googleFonts, textLayout } from "@beacon/media";
 import { flattenPath, trimLines } from "./svg-path";
 
 const textSchema = z.strictObject({
@@ -246,9 +246,23 @@ export const callouts = defineFeature({
     }),
     defineQuery({
       id: "callout.fonts",
-      description: "Every font family installed, for a callout's font",
+      description: "Every font family installed (Beacon's own, Inter and Instrument Serif, and Google fonts already downloaded among them), for a callout's or caption's font. Any Google Fonts family (callout.googleFonts) can be used by name too: Beacon downloads it",
       args: z.strictObject({}),
       run: () => fontFamilies(),
+    }),
+    defineQuery({
+      id: "callout.googleFonts",
+      description: "The Google Fonts families Beacon offers (a few featured first): any can be a callout's, caption's or motion graphic's font by its name, downloaded quietly the first time it is used",
+      args: z.strictObject({}),
+      app: true,
+      run: () => googleFonts(),
+    }),
+    defineQuery({
+      id: "callout.fontSample",
+      description: "A Google font's name drawn in itself, for the font menu: a data URL of a font with just those letters",
+      args: z.strictObject({ family: z.string().min(1).max(200) }),
+      app: true,
+      run: ({ family }) => fontSample(family),
     }),
   ],
   props: [

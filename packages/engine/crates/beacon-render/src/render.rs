@@ -101,6 +101,8 @@ pub struct Renderer {
     /// Keyed by source id and its occurrence in the scene, so one recording
     /// shown twice at different times decodes twice.
     textures: HashMap<(String, usize), SourceTex>,
+    /// crate::FONTS_EPOCH when text was last drawn.
+    fonts_epoch: u64,
     frame: u64,
     white: wgpu::Texture,
     /// `other` for passes with no second picture.
@@ -285,6 +287,7 @@ impl Renderer {
             no_lut,
             sources: job.sources.clone(),
             textures: HashMap::new(),
+            fonts_epoch: crate::FONTS_EPOCH.load(std::sync::atomic::Ordering::SeqCst),
             frame: 0,
             white,
             clear_px,
@@ -327,6 +330,12 @@ impl Renderer {
         self.check_gpu()?;
         self.sources.extend(scene.sources.iter().map(|(k, v)| (k.clone(), v.clone())));
         let mut enc = self.device.create_command_encoder(&Default::default());
+        // A font arrived: text drawn in its stand-in is drawn again.
+        let fonts = crate::FONTS_EPOCH.load(std::sync::atomic::Ordering::SeqCst);
+        if fonts != self.fonts_epoch {
+            self.fonts_epoch = fonts;
+            self.textures.retain(|(id, _), _| !id.starts_with("text:") && !id.starts_with("strokes:"));
+        }
         self.start_seeks(scene)?;
         let mut seen = HashMap::new();
         self.prepare(&scene.layers, &mut seen, 1.0, &mut enc)?;

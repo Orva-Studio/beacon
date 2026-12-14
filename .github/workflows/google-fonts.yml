@@ -1,0 +1,34 @@
+# Google Fonts' list (data/google-fonts.json), read again each week: a pull request when Google added or changed a
+# family. Merged, every copy of Beacon reads it from main within a day; nothing is released.
+name: Google Fonts list
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: oven-sh/setup-bun@v2.0.2
+        with:
+          bun-version: 1.4.2
+      - run: bun scripts/google-fonts.ts
+      - name: Open a pull request if it changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git diff --quiet -- data/google-fonts.json && exit 0
+          branch="chore/google-fonts-$(date +%Y-%m-%d)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -qam "chore(fonts): Google Fonts list as of $(date +%Y-%m-%d)"
+          git push -q origin "$branch"
+          gh pr create --title "chore(fonts): Google Fonts list as of $(date +%Y-%m-%d)" --body "Made by scripts/google-fonts.ts (weekly). Merged, Beacon reads it from main within a day."

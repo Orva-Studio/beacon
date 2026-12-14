@@ -20,7 +20,15 @@ export function textLayout(spec: TextSpec): TextLine[] {
 }
 
 let families: string[] | undefined;
-/** Every installed font family, sorted. */
+
+/** Makes a font file fetched while Beacon runs usable to the renderer; false when the system refused it. */
+export function registerFont(path: string): boolean {
+  const e = loadEngine();
+  families = undefined;
+  return e.beacon_register_font(cstr(path)) === 0;
+}
+
+/** Every installed font family (and Beacon's own, and those downloaded), sorted. */
 export function fontFamilies(): string[] {
   const e = loadEngine();
   return (families ??= JSON.parse(takeString(e, e.beacon_font_families())) as string[]);
