@@ -121,7 +121,7 @@ function PaletteUi({ host }: { host: PaletteHost }) {
         />
       </div>
       <div className="mt-2 text-caption text-text-faint">Added at the playhead; effects go on the selection</div>
-      <div ref={list} className="-mx-2 mt-2 max-h-[min(420px,60vh)] overflow-y-auto" role="listbox">
+      <div ref={list} className="-mx-2 mt-2 max-h-[min(420px,60vh)] scroll-y" role="listbox">
         {found.map((e, i) => (
           <div
             key={e.id}

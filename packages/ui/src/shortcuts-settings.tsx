@@ -83,7 +83,7 @@ export function ShortcutsSettings({ host }: { host: ShortcutsHost }) {
           <Button onClick={() => setClash(undefined)}>Cancel</Button>
         </div>
       )}
-      <div className="-mx-1 min-h-0 flex-1 overflow-y-auto">
+      <div className="-mx-1 min-h-0 flex-1 scroll-y">
         {shown.map((s) => (
           <div key={s.id} className="flex items-center gap-2 rounded-md px-1 py-1 hover:bg-item-hover" title={s.description} data-shortcut={s.id}>
             <span className="min-w-0 flex-1 truncate text-text">{s.name}</span>

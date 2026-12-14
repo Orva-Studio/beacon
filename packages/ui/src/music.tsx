@@ -153,7 +153,7 @@ export function MusicPanel({ project, session, host, popIns }: { project: Projec
               <Icon name="magnifying-glass" size={16} />
             </Button>
           </form>
-          <div className="-mx-1 mb-3 min-h-0 flex-1 overflow-y-auto px-1" data-music-results>
+          <div className="-mx-1 mb-3 min-h-0 flex-1 scroll-y px-1" data-music-results>
             {found === undefined && <div className="text-text-muted">Searching Epidemic Sound…</div>}
             {found && "error" in found && (
               <div className="flex flex-col items-start gap-2" data-music-error>
@@ -327,7 +327,7 @@ function Suggest({ review, host, listen, playing, loading }: { review: MusicRevi
     );
   };
   return (
-    <div className="-mx-1 mb-3 min-h-0 flex-1 overflow-y-auto px-1" data-music-suggestion>
+    <div className="-mx-1 mb-3 min-h-0 flex-1 scroll-y px-1" data-music-suggestion>
       <div className="mb-2 flex items-center justify-between">
         <span className="text-label text-text-muted" data-suggest-kind>
           {s.kind ? `A ${s.kind}` : "Suggested"}
@@ -386,7 +386,7 @@ function PopIns({
 }) {
   const kinds = (["motion", "picture"] as const).filter((k) => found?.some((p) => p.kind === k));
   return (
-    <div className="-mx-1 mb-3 min-h-0 flex-1 overflow-y-auto px-1" data-popins>
+    <div className="-mx-1 mb-3 min-h-0 flex-1 scroll-y px-1" data-popins>
       {kinds.map((kind) => (
         <PopSound key={kind} kind={kind} pick={review.pops.sounds[kind]} host={host} choose={(pick) => set({ popSound: { kind, pick } })} listen={listen} playing={playing} loading={loading} />
       ))}

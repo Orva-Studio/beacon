@@ -10,7 +10,7 @@ import { Icon } from "./icons";
  * scrolls if it is taller than the window. The native canvas draws over the page, so only the panel is
  * masked out of it: masking the whole backdrop hid the canvas (it stays lit, not dimmed).
  */
-const BACKDROP = "fixed inset-0 z-50 flex overflow-y-auto bg-backdrop p-6";
+const BACKDROP = "fixed inset-0 z-50 flex scroll-y bg-backdrop p-6";
 /** A dialog's panel, cut out of the native canvas (with its rounded corners: `RoundedMask`). */
 const SHEET = `relative m-auto max-w-full rounded-xl border border-divider bg-panel p-6 pt-4 text-body text-text shadow-2xl outline-none`;
 

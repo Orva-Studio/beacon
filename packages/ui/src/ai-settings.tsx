@@ -324,7 +324,8 @@ function StylesList({ kind, label, hint, placeholder, newLabel, saveLabel, value
         </Row>
       ))}
       {editing && (
-        <div className="ml-[152px] flex flex-col gap-2 rounded-md bg-groove p-3" {...d("style-editor")}>
+        <Row label="">
+        <div className="flex flex-1 flex-col gap-2 rounded-md bg-groove p-3" {...d("style-editor")}>
           <TextInput placeholder={placeholder.name} value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} {...d("style-name")} />
           <TextArea rows={5} placeholder={placeholder.text} value={editing.text} onChange={(e) => setEditing({ ...editing, text: e.target.value })} {...d("style-text")} />
           <div className="flex justify-end gap-2">
@@ -342,6 +343,7 @@ function StylesList({ kind, label, hint, placeholder, newLabel, saveLabel, value
             </Button>
           </div>
         </div>
+        </Row>
       )}
     </div>
   );

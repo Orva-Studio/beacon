@@ -172,6 +172,16 @@
   --color-text-selection: rgba(62, 230, 141, 0.35);
 }
 
+/*
+ * A scroll area. It keeps its scrollbar's room: with scroll bars always shown (a mouse attached), its content would
+ * otherwise narrow once it starts to scroll, and WebKit doesn't lay it out again until it's scrolled (Settings'
+ * Save buttons were left cut off). Overlay scroll bars take no room, so nothing changes with those.
+ */
+@utility scroll-y {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
 /* One of the panels the window is divided into (Media Bin, canvas, properties, timeline). */
 @utility panel-card {
   border-radius: var(--radius-panel);

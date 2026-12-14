@@ -349,7 +349,7 @@ function AiPanel({ host }: { host: Host }) {
 
 function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="panel-card flex w-[290px] shrink-0 flex-col overflow-y-auto">
+    <div className="panel-card flex w-[290px] shrink-0 flex-col scroll-y">
       <div className="py-3 text-center text-[17px] font-semibold text-text-strong">{title}</div>
       <div className="px-3">{children}</div>
     </div>

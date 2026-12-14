@@ -172,7 +172,7 @@ export function ListSelect({
               }}
             />
           )}
-          <div ref={list} role="listbox" tabIndex={-1} className="min-h-0 overflow-y-auto py-1 outline-none">
+          <div ref={list} role="listbox" tabIndex={-1} className="min-h-0 scroll-y py-1 outline-none">
           {search && !listed.length && <div className="px-2 py-1 text-text-faint">No matches</div>}
           {listed.map((o, i) => [
             o.group && o.group !== listed[i - 1]?.group && (

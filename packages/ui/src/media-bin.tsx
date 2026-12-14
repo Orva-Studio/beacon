@@ -210,7 +210,7 @@ export function MediaBin({
       <div
         ref={grid}
         data-bin-items
-        className={`relative min-h-0 flex-1 overflow-y-auto px-3 pb-3 ${list ? "flex flex-col gap-1" : "grid auto-rows-min grid-cols-2 gap-2"}`}
+        className={`relative min-h-0 flex-1 scroll-y px-3 pb-3 ${list ? "flex flex-col gap-1" : "grid auto-rows-min grid-cols-2 gap-2"}`}
         // An item's own menu has taken it (defaultPrevented); on empty space, the bin's: Remove Unused Media.
         onContextMenu={(e) => {
           if (e.defaultPrevented) return;

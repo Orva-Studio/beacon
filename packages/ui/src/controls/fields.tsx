@@ -58,6 +58,18 @@ export function Row({ label, title, wrap, children }: { label: string; title?: s
   );
 }
 
+/** What goes under a row's control, in its column (a hint, tick boxes, a button): lined up with the controls whatever the labels. */
+export function Under({ className = "", children, ...rest }: { className?: string; children: ReactNode } & Record<`data-${string}`, unknown>) {
+  return (
+    <div className="flex gap-2.5">
+      <span className="min-w-14 shrink-0" />
+      <div {...rest} className={`min-w-0 flex-1 ${className}`}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 /** A dialog's row (Settings, Export, New Project): the label in its own column, a hint or error under the control. */
 export function SettingsRow({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
   return (

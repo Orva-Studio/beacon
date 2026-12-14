@@ -76,7 +76,7 @@ export function StartScreen({ host }: { host: StartHost }) {
       </div>
       <div className="mt-5 mb-1 text-label text-text-faint">Recent</div>
       {recent?.length ? (
-        <div className="-mx-1.5 grid max-h-[23rem] grid-cols-2 gap-1 overflow-y-auto pr-1" data-recent-list>
+        <div className="-mx-1.5 grid max-h-[23rem] grid-cols-2 gap-1 scroll-y pr-1" data-recent-list>
           {recent.slice(0, 8).map((p) => (
             <RecentCard key={p.path} project={p} host={host} />
           ))}

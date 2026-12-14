@@ -83,7 +83,7 @@ function SettingsWindow({ app: { tab: opening, devices, resources, preferences, 
             </button>
           ))}
         </nav>
-        <div className={`min-w-0 flex-1 pr-1 ${tab === "shortcuts" ? "flex flex-col" : "overflow-y-auto [scrollbar-gutter:stable]"}`} data-settings-section={tab}>
+        <div className={`min-w-0 flex-1 pr-1 ${tab === "shortcuts" ? "flex flex-col" : "scroll-y"}`} data-settings-section={tab}>
           {tab === "general" && (
             <div className="flex flex-col gap-3">
               <Row label="Export Color Space" hint="BT.709 is standard. sRGB matches the editor in QuickTime.">
