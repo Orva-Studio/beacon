@@ -274,7 +274,7 @@ export function Stepper({ axis, value, min, max, onChange }: { axis: string; val
       <span className="text-label font-medium text-text-muted">{axis}</span>
       <NumberBox value={value} digits={1} min={min} max={max} onCommit={onChange} />
       {onChange && value !== undefined && (
-        <div className="flex flex-col text-[8px] leading-[9px] text-text-muted">
+        <div className="flex flex-col text-badge leading-[9px] text-text-muted">
           <button className="hover:text-text-strong" onClick={() => onChange(clamp(Math.round(value) + 1, min, max))}>
             ▲
           </button>

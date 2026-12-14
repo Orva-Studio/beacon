@@ -402,7 +402,7 @@ function NarrationBar({ narrating, host }: { narrating: Narrating; host: Host })
     return () => clearInterval(t);
   }, []);
   return (
-    <div className="flex items-center gap-2 rounded-md bg-danger/15 py-0.5 pl-2.5 pr-1 text-xs" data-narrating>
+    <div className="flex items-center gap-2 rounded-md bg-danger/15 py-0.5 pl-2.5 pr-1 text-label" data-narrating>
       <span className="h-2 w-2 animate-pulse rounded-full bg-danger" />
       <span className="tabular-nums text-text-strong">Narrating {clock((now - narrating.started) / 1000, { floor: true })}</span>
       <Button look="danger" onClick={() => host.stopNarration()} title="Stop and keep (⌘⇧2)" data-narration-stop>
@@ -433,20 +433,20 @@ function TopBar({ name, project, session, host, status, saved, preparing, effect
       {name && !narrating && <RecordButton host={host} />}
       <ProjectName name={name} host={host} />
       {/* Every change is written as it is made, so there is no Save: ⌘S says so for a moment, and a failed save stays. */}
-      {name && (saved === false ? <span className="text-xs text-danger" title={status}>Not saved</span> : confirm && <span className="text-xs text-accent" data-saved title="Every change is saved as you make it">✓ Saved automatically</span>)}
+      {name && (saved === false ? <span className="text-label text-danger" title={status}>Not saved</span> : confirm && <span className="text-label text-accent" data-saved title="Every change is saved as you make it">✓ Saved automatically</span>)}
       <Button onClick={() => host.openDialog()}>Open…</Button>
       <div className="flex flex-1 justify-center">{narrating && <NarrationBar narrating={narrating} host={host} />}</div>
       {preparing && (
-        <span className="text-xs text-text-faint" data-preparing title="Making proxies for faster scrubbing">
+        <span className="text-label text-text-faint" data-preparing title="Making proxies for faster scrubbing">
           Preparing media for scrubbing {preparing.done + 1} of {preparing.total}
         </span>
       )}
       {effectPreparing && (
-        <span className="text-xs text-accent" data-effect-preparing-bar>
+        <span className="text-label text-accent" data-effect-preparing-bar>
           {effectPreparing}
         </span>
       )}
-      <span className="truncate text-xs text-text-faint" data-status>{status}</span>
+      <span className="truncate text-label text-text-faint" data-status>{status}</span>
       {project && session && <SafeAreaPicker host={host} project={project} session={session} layouts={layouts} />}
       {session && (
         <Select
@@ -596,7 +596,7 @@ function Transport({ project, session, host }: { project: Project; session: Sess
       </Button>
       <span className="ml-3">
         <Timecode time={session.playhead} end={end} fps={fps} />
-        {session.playing && session.rate !== 1 && <span className="ml-2 font-mono text-xs text-accent">{session.rate < 0 ? "◀ " : ""}{Math.abs(session.rate)}x</span>}
+        {session.playing && session.rate !== 1 && <span className="ml-2 font-mono text-label text-accent">{session.rate < 0 ? "◀ " : ""}{Math.abs(session.rate)}x</span>}
       </span>
     </div>
   );

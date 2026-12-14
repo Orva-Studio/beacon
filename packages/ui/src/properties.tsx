@@ -146,7 +146,7 @@ function ClipProperties({
       <div className="flex border-b border-divider bg-tabbar">
         {tabs.map((t) => (
           <Tab key={t.id} title={t.title} active={t === tab} onClick={() => host.run("inspector.tab", { tab: t.id })}>
-            {t.id === "effects" ? <span className="text-[17px] leading-none font-bold italic">fx</span> : <Icon name={t.icon} size={22} filled={t === tab} />}
+            {t.id === "effects" ? <span className="text-heading leading-none font-bold italic">fx</span> : <Icon name={t.icon} size={22} filled={t === tab} />}
           </Tab>
         ))}
       </div>

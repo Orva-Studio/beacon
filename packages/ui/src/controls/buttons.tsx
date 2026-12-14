@@ -14,7 +14,7 @@ const BUTTON = {
   /** Stopping something under way (a recording). */
   danger: "rounded-md bg-danger px-3 py-1 font-semibold text-white hover:brightness-110 disabled:opacity-50 disabled:hover:brightness-100",
   /** An icon in a toolbar or the transport. */
-  icon: "rounded-md px-2 py-1 text-base hover:bg-control disabled:opacity-35 disabled:hover:bg-transparent",
+  icon: "rounded-md px-2 py-1 leading-6 hover:bg-control disabled:opacity-35 disabled:hover:bg-transparent",
   /** A small text or × button inside a panel. */
   quiet: "rounded-sm px-1.5 text-text-muted hover:bg-chip hover:text-text-strong",
   /** The open group's breadcrumb back to the main timeline. */
@@ -161,7 +161,7 @@ export function Toggle<T extends string>({ value, options, onChange, ...props }:
           aria-checked={value === o.value}
           title={o.title}
           data-option={o.value}
-          className={`flex-1 rounded-[5px] py-1 text-center ${value === o.value ? "bg-tile-hover text-accent" : "text-text-muted hover:text-text-strong"}`}
+          className={`flex-1 rounded-sm py-1 text-center ${value === o.value ? "bg-tile-hover text-accent" : "text-text-muted hover:text-text-strong"}`}
           onClick={() => value !== o.value && onChange(o.value)}
         >
           {o.label}

@@ -140,7 +140,7 @@ function ColorPicker({ color, onChange, onClose }: { color: RGBA; onChange: (c: 
         <input
           {...PLAIN_TEXT}
           key={toHex(color)}
-          className="h-6 w-[72px] rounded-[3px] border border-field-edge bg-well px-1.5 font-mono text-label text-text-strong outline-none focus:border-accent"
+          className="h-6 w-[72px] rounded-xs border border-field-edge bg-well px-1.5 font-mono text-label text-text-strong outline-none focus:border-accent"
           defaultValue={toHex(color)}
           onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
           onBlur={(e) => {

@@ -49,7 +49,7 @@ export function FoldSection({
         <button className="flex h-6 w-5 items-center justify-center text-text-strong" title={open ? "Hide the settings" : "Show the settings"} onClick={() => setOpen(!open)}>
           <Icon name="caret-down" size={14} className={open ? "" : "-rotate-90"} />
         </button>
-        <span className="flex-1 cursor-default truncate text-[14px] font-semibold text-text-strong" title={selectHint} onClick={onSelect}>
+        <span className="flex-1 cursor-default truncate text-section font-semibold text-text-strong" title={selectHint} onClick={onSelect}>
           {title}
         </span>
         {action && (

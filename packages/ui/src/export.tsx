@@ -364,7 +364,7 @@ function ExportProgress({ job, host }: { job: ExportJob; host: ExportHost }) {
       {job.state === "running" && (
         <div className="flex items-center gap-2">
           <Progress value={job.progress} className="flex-1" />
-          <span className="w-9 text-right font-mono text-xs tabular-nums">{Math.round(job.progress * 100)}%</span>
+          <span className="w-9 text-right font-mono text-label tabular-nums">{Math.round(job.progress * 100)}%</span>
           <Button onClick={() => host.cancelExport(job.id)}>Cancel</Button>
         </div>
       )}

@@ -304,11 +304,11 @@ function BinItem({ asset: a, list, thumb, peaks, selection, order, host }: { ass
       )}
       {!list && (
         <>
-          <span className="absolute bottom-1 left-1 flex size-4 items-center justify-center rounded-[3px] bg-black/60 text-white" title={a.kind}>
+          <span className="absolute bottom-1 left-1 flex size-4 items-center justify-center rounded-xs bg-black/60 text-white" title={a.kind}>
             <Icon name={KIND_ICON[a.kind as Exclude<Asset["kind"], "file">]} size={11} />
           </span>
           {seconds > 0 && (
-            <span className="absolute right-1 bottom-1 rounded-[3px] bg-black/60 px-1 text-[10px] leading-4 font-medium text-white tabular-nums" data-scrub-time>
+            <span className="absolute right-1 bottom-1 rounded-xs bg-black/60 px-1 text-badge leading-4 font-medium text-white tabular-nums" data-scrub-time>
               {clock(scrub.at === undefined ? seconds : scrub.at * seconds)}
             </span>
           )}
@@ -322,7 +322,7 @@ function BinItem({ asset: a, list, thumb, peaks, selection, order, host }: { ass
       ) : (
         proxy &&
         !list && (
-          <span className="absolute top-1 right-1 flex size-3.5 items-center justify-center rounded-[3px] bg-accent text-[9px] leading-none font-bold text-black ring-1 ring-black/50" data-proxy title="Has a proxy for faster scrubbing">
+          <span className="absolute top-1 right-1 flex size-3.5 items-center justify-center rounded-xs bg-accent text-badge leading-none font-bold text-black ring-1 ring-black/50" data-proxy title="Has a proxy for faster scrubbing">
             P
           </span>
         )
@@ -330,7 +330,7 @@ function BinItem({ asset: a, list, thumb, peaks, selection, order, host }: { ass
       {missing && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 bg-black/70 text-center" data-missing title={`${a.path} is missing. Right-click › Locate Media…`}>
           <span className="text-label font-semibold text-danger">Missing</span>
-          {!list && <span className="text-[10px] text-text-muted">Right-click › Locate Media…</span>}
+          {!list && <span className="text-badge text-text-muted">Right-click › Locate Media…</span>}
         </div>
       )}
     </div>
@@ -398,7 +398,7 @@ function BinItem({ asset: a, list, thumb, peaks, selection, order, host }: { ass
           {name}
           <span className="flex-1" />
           {proxy && (
-            <span className="flex size-3.5 shrink-0 items-center justify-center rounded-[3px] bg-accent text-[9px] leading-none font-bold text-black" data-proxy title="Has a proxy for faster scrubbing">
+            <span className="flex size-3.5 shrink-0 items-center justify-center rounded-xs bg-accent text-badge leading-none font-bold text-black" data-proxy title="Has a proxy for faster scrubbing">
               P
             </span>
           )}

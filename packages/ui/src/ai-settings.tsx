@@ -77,11 +77,11 @@ function CloudTab({ host }: { host: CloudHost }) {
         </div>
       ) : (
         <div className="flex flex-col gap-3 rounded-xl border border-divider bg-tile p-6">
-          <span className="flex items-center gap-2 text-base font-semibold text-text-strong">
+          <span className="flex items-center gap-2 text-label font-medium text-text-muted">
             Beacon Cloud
             <span className="rounded-full bg-accent-wash px-2 py-0.5 text-caption font-medium text-accent" data-cloud-beta>Beta</span>
           </span>
-          <div className="text-lg font-semibold text-text-strong">Record it. We'll edit it.</div>
+          <div className="text-title font-semibold text-text-strong">Record it. We'll edit it.</div>
           <ul className="flex flex-col gap-1.5 text-text-muted">
             <li>Send a recording and it comes back cut: retakes, silences, motion graphics.</li>
             <li>No API keys: edits sent to Beacon Cloud use its AI. The same for every AI feature on your Mac is coming soon.</li>
