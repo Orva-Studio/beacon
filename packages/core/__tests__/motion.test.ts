@@ -2,7 +2,8 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { regionOfClip, type MotionProps, type MotionState } from "@beacon/features";
+import { motionPage, regionOfClip, type MotionProps, type MotionState } from "@beacon/features";
+import { lookOf } from "@beacon/features/src/motion/looks";
 import { Web } from "@beacon/features/src/motion/web";
 import { secondsToTicks } from "@beacon/model";
 import { LocalCore } from "../src";
@@ -527,4 +528,15 @@ test("the author's downloads stay on the public internet and small: this Mac and
   const kept = web.keep(html);
   expect(kept).toMatch(/^<img src=asset:kept-\d+><p>Hello<\/p>$/);
   expect(web.resolve(kept)).toBe(html);
+});
+
+test("a motion graphic's page embeds Beacon's own fonts it names (Inter, Instrument Serif), its italic only where it asks for one, and none it doesn't name", () => {
+  const env = { width: 400, height: 200, length: 1, look: lookOf("clean"), fallbackFont: "Helvetica Neue", timing: "speech" as const };
+  const faces = (body: string) => [...motionPage(body, env).matchAll(/@font-face \{ font-family: "([^"]+)"; font-style: (\w+)/g)].map((m) => `${m[1]} ${m[2]}`);
+  expect(faces(`<h1 style="font-family: Inter">Hi</h1>`)).toEqual(["Inter normal"]);
+  expect(faces(`<h1 style="font: italic 700 80px 'Inter'">Hi</h1>`)).toEqual(["Inter normal", "Inter italic"]);
+  expect(faces(`<h1 style="font-family: 'Instrument Serif'">Hi <em>there</em></h1>`)).toEqual(["Instrument Serif normal", "Instrument Serif italic"]);
+  expect(faces(`<h1 style="font-family: Avenir Next">Hi</h1>`)).toEqual([]);
+  // A Look's font counts too.
+  expect(motionPage("<h1>Hi</h1>", { ...env, look: { ...env.look, heading: { ...env.look.heading, font: "Inter" } } })).toContain('font-family: "Inter"; font-style: normal');
 });

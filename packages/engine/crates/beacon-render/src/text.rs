@@ -398,6 +398,23 @@ mod tests {
         assert!(outline.len() >= 4 && outline.iter().all(|a| (120..=136).contains(a)), "{:?} between the stems", &row[gap[0]..=gap[1]]);
     }
 
+    /// Beacon ships Inter (fonts/): listed and drawn on a Mac without it, each weight of its one variable file its own.
+    #[test]
+    fn inter_ships_with_beacon_and_its_weights_differ() {
+        assert!(families().iter().any(|f| f == "Inter"), "Inter isn't among the fonts");
+        let ink = |font: &str, weight: f64| {
+            let mut s = spec(None);
+            s.text = "Wag".into();
+            s.font = font.into();
+            s.weight = weight;
+            s.width = 400.0;
+            render(&s).unwrap().data.chunks(4).map(|p| p[3] as u64).sum::<u64>()
+        };
+        let (regular, bold) = (ink("Inter", 400.0), ink("Inter", 700.0));
+        assert!(bold as f64 > regular as f64 * 1.2, "Inter Bold {bold} against Regular {regular}");
+        assert_ne!(regular, ink("Helvetica Neue", 400.0), "Inter drew as the fallback");
+    }
+
     #[test]
     fn a_transparent_outline_draws_nothing_and_adds_no_pad() {
         let none = spec(Some(Outline { color: [0.0, 0.0, 0.0, 0.0], width: 6.0 }));

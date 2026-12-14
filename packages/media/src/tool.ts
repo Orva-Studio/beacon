@@ -47,6 +47,12 @@ export function toolsDir(): string {
   return join(import.meta.dir, "../../engine/third-party/out/bin");
 }
 
+/** The fonts Beacon ships: beside its tools in the app (scripts/bundle-tools.ts), else the repo's. */
+export function fontsDir(): string {
+  const beside = join(toolsDir(), "fonts");
+  return existsSync(beside) ? beside : join(import.meta.dir, "../../engine/fonts");
+}
+
 /** `beacon` away from a Mac (a cloud agent's server) has no engine: what needs it says where it can be done. */
 export const ON_MAC = process.platform === "darwin";
 export const needsMac = (what: string) => new Error(`${what} needs Beacon's engine, which runs only in the Beacon app on a Mac: open the project there to do this`);
