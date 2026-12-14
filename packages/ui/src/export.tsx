@@ -333,7 +333,7 @@ function ExportDialog({ sheet, host, muted = [], unmute }: { sheet: ExportSheet;
 /** One side of the export dialog's header: the whole video or only the selection, so a selection is never exported by mistake. */
 function ScopeOption({ on, title, detail, onClick, ...data }: { on: boolean; title: string; detail: string; onClick: () => void; [data: `data-${string}`]: unknown }) {
   return (
-    <button
+    <button type="button"
       {...data}
       role="radio"
       aria-checked={on}

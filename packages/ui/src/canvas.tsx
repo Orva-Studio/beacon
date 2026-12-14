@@ -383,8 +383,11 @@ export function CanvasOverlay({
   const { snapResize, snapMove } = canvasSnapping({ placed, ox, oy, k, width: CW, height: CH, on: session.canvas.snapping, moving: new Set(selected.map((p) => p.clip.id)), ...(safe.shown && !safe.hidden.includes("zones") ? { extra: safeAreaLines(safe.shown) } : {}) });
 
   return (
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the canvas is dragged, typed in and zoomed by pointer and keys
     <div
       ref={box}
+      role="application"
+      aria-label="Canvas"
       data-canvas-overlay
       className="absolute inset-0"
       style={picking ? { cursor: "crosshair" } : cropping ? { cursor: CROP_CURSOR } : space ? { cursor: drag.current?.kind === "pan" ? "grabbing" : "grab" } : undefined}

@@ -1,5 +1,4 @@
 import { type ButtonHTMLAttributes, type ComponentProps, type HTMLAttributes, type ReactNode, type Ref, type SelectHTMLAttributes, useLayoutEffect, useRef } from "react";
-import { Icon } from "./icons";
 
 /**
  * The editor's shared controls: each look is defined once here, in design
@@ -22,7 +21,7 @@ const BUTTON = {
 };
 
 export function Button({ look = "solid", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { look?: keyof typeof BUTTON }) {
-  return <button {...props} className={BUTTON[look]} />;
+  return <button type="button" {...props} className={BUTTON[look]} />;
 }
 
 const SELECT = {
@@ -92,7 +91,7 @@ export function TextArea({ className = "", value, ref, ...props }: ComponentProp
 /** A tab of icons over a panel (the properties panel's Visual, Cursor, Audio). */
 export function Tab({ active, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { active: boolean }) {
   return (
-    <button
+    <button type="button"
       {...props}
       className={`flex h-12 min-w-16 flex-1 items-center justify-center border-b-2 ${active ? "border-b-tab-active text-tab-active" : "border-b-transparent text-text-muted hover:text-text-strong"}`}
     />
@@ -102,7 +101,7 @@ export function Tab({ active, ...props }: ButtonHTMLAttributes<HTMLButtonElement
 /** A tool in the left rail (Media, Annotations…): an icon, its name in the tooltip. */
 export function RailButton({ active, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { active: boolean }) {
   return (
-    <button
+    <button type="button"
       {...props}
       className={`flex size-10 items-center justify-center rounded-lg ${active ? "bg-accent-wash text-accent" : "text-text-muted hover:bg-item-hover hover:text-text-strong"}`}
     />
@@ -112,7 +111,7 @@ export function RailButton({ active, ...props }: ButtonHTMLAttributes<HTMLButton
 /** A tool panel's item: its picture (an `art-<id>` class from art/art.css) over its name. */
 export function ItemTile({ art, picture, children, selected, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { art?: string; picture?: ReactNode; selected?: boolean }) {
   return (
-    <button
+    <button type="button"
       {...props}
       className={`relative flex cursor-grab flex-col gap-1.5 rounded-lg bg-tile p-1.5 text-left text-label text-text-strong hover:bg-tile-hover disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-tile disabled:hover:ring-0 ${selected ? "ring-2 ring-tile-selected" : "hover:ring-1 hover:ring-accent/40"}`}
     >

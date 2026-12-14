@@ -39,6 +39,7 @@ function CloudTab({ host }: { host: CloudHost }) {
     if (live.current) (setAccount(a), setUpdating(false));
     return a;
   };
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, when it opens
   useEffect(() => void read(), []);
   // Signing in happens in the browser: read again until it lands, for as long as the sign-in waits (five minutes).
   useEffect(() => {
@@ -49,6 +50,7 @@ function CloudTab({ host }: { host: CloudHost }) {
       if ((a.signedIn && !a.token) || !a.signingIn || Date.now() - started > 5 * 60_000) setSigningIn(false);
     }, 1500);
     return () => clearInterval(t);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- on [signingIn] alone
   }, [signingIn]);
   const signIn = async () => {
     const started = await host.appQuery("cloud.signIn").then(
@@ -113,7 +115,7 @@ function CloudTab({ host }: { host: CloudHost }) {
           {account.edits.length ? (
             <div className="flex flex-col" data-cloud-edits>
               {account.edits.map((e) => (
-                <button key={e.id} className="flex items-center gap-3 rounded-md px-2 py-1.5 text-left hover:bg-control" onClick={() => host.openUrl(e.url)} title="Open it on Beacon Cloud" data-cloud-edit={e.id}>
+                <button type="button" key={e.id} className="flex items-center gap-3 rounded-md px-2 py-1.5 text-left hover:bg-control" onClick={() => host.openUrl(e.url)} title="Open it on Beacon Cloud" data-cloud-edit={e.id}>
                   <span className={`size-2 shrink-0 rounded-full ${e.state === "done" ? "bg-accent" : e.state === "failed" ? "bg-danger" : "bg-text-faint"}`} />
                   <span className="min-w-0 flex-1 truncate text-text-strong">{e.title}</span>
                   <span className="shrink-0 text-caption text-text-faint">{STATES[e.state]} · {whenOpened(e.created * 1000)}</span>

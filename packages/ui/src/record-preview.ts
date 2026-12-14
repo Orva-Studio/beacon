@@ -35,6 +35,7 @@ export function useRecordFrames(pull: (after: number) => Promise<RecordFrames>, 
       alive = false;
       setFrames({});
     };
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- on [on] alone
   }, [on]);
   return frames;
 }

@@ -103,7 +103,7 @@ export function CanvasSettings({ value, onChange }: { value: CanvasValues; onCha
       </SettingsRow>
       <SettingsRow label="Width × Height">
         <NumberField value={value.width} title="Canvas width in pixels" onCommit={(w) => size(w, locked ? (w * value.height) / value.width : value.height)} />
-        <button
+        <button type="button"
           className={`flex size-8 items-center justify-center rounded-md ${locked ? "bg-accent-wash text-accent" : "text-text-faint hover:bg-control hover:text-text-strong"}`}
           title={locked ? "Aspect ratio locked" : "Aspect ratio unlocked"}
           aria-label={locked ? "Unlock width and height" : "Lock width and height"}

@@ -46,6 +46,7 @@ export function AuphonicPanel({ project: full, session, host, init }: { project:
       (e: Error) => live && setPresets({ error: e.message }),
     );
     return () => void (live = false);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- on [host, settingsOpen] alone
   }, [host, settingsOpen]);
   const clips = heardAudio(project.tracks, (type) => !!init?.clipTypes[type]?.includes("audio")).filter((c) => session.selection.includes(c.id));
   const seconds = clips.length ? ticksToSeconds(Math.max(...clips.map(clipEnd)) - Math.min(...clips.map((c) => c.start))) : 0;

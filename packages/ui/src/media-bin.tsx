@@ -185,7 +185,7 @@ export function MediaBin({
               ])}
             </select>
           </div>
-          <button
+          <button type="button"
             title={list ? "Show as a grid" : "Show as a list"}
             className="rounded-sm p-1.5 text-text-muted hover:bg-chip hover:text-text-strong"
             data-bin-view
@@ -196,7 +196,7 @@ export function MediaBin({
         </div>
         <div className="flex items-center gap-1">
           {KINDS.map(([kind, label]) => (
-            <button
+            <button type="button"
               key={kind}
               data-bin-kind={kind}
               className={`rounded-full px-2.5 py-0.5 text-caption ${bin.kind === kind ? "bg-accent font-semibold text-black" : "bg-chip text-text-dim hover:text-text-strong"}`}
@@ -266,7 +266,7 @@ export function MediaBin({
 
 function ImportTile({ list, host, empty }: { list: boolean; host: Host; empty: boolean }) {
   return (
-    <button
+    <button type="button"
       data-bin-import
       title="Import Media (⌘I), or drop files"
       onClick={() => host.importMedia()}
@@ -296,7 +296,7 @@ function BinItem({ asset: a, list, thumb, peaks, selection, order, host }: { ass
       {...scrub.handlers}
     >
       {thumb || scrub.frame ? (
-        <img src={(scrub.at !== undefined && scrub.frame) || thumb} draggable={false} className="h-full w-full object-cover" data-scrub-frame={scrub.at !== undefined && scrub.frame ? "" : undefined} />
+        <img src={(scrub.at !== undefined && scrub.frame) || thumb} alt="" draggable={false} className="h-full w-full object-cover" data-scrub-frame={scrub.at !== undefined && scrub.frame ? "" : undefined} />
       ) : a.kind === "audio" && peaks ? (
         <Waveform peaks={peaks} className="h-full w-full" />
       ) : (
@@ -442,6 +442,7 @@ export function DeleteMediaConfirm({ host }: { host: Pick<Host, "run"> }) {
   // From the menu, media nothing uses goes without asking.
   useEffect(() => {
     if (deleting && !deleting.clips) yes();
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- on [deleting] alone
   }, [deleting]);
   if (!deleting?.clips || !project) return null;
   const names = deleting.assets.map((id) => project.assets[id]).filter(Boolean).map((a) => `“${assetName(a!)}”`);

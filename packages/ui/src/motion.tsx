@@ -75,6 +75,7 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
   const auto = m.source === "auto";
   const set = (fields: Partial<MotionProps>, label: string) => host.run("clip.set", { clip: clip.id, props: { motion: fields } }, label);
   const transcribing = useView((v) => Object.keys(v.transcribing).join());
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- a new object when these change, so it's asked again
   const again = useMemo(() => ({}), [clip.start, clip.duration, transcribing]);
   const said = useQuery<string>(host, "broll.words", { clip: clip.id }, again);
   const prompted = !!(auto ? m.prompt : manual).trim() || !!said;
@@ -340,6 +341,7 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
             <Heading>Take</Heading>
             <Select value={String(m.shown)} onChange={(e) => host.run("motion.use", { clip: clip.id, take: Number(e.target.value) }, "Pick Motion Graphics Take")} data-motion-pick>
               {m.takes.map((t, i) => (
+                // oxlint-disable-next-line react/no-array-index-key -- a take is known by its number
                 <option key={i} value={i}>
                   {i + 1}. {takeName(t)}
                 </option>

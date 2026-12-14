@@ -28,6 +28,7 @@ export function useDraft(id: string, saved: string, save: (text: string) => void
     if (!pending.current) return;
     const t = setTimeout(flush, ms);
     return () => clearTimeout(t);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- on [draft] alone
   }, [draft]);
   const change = (text: string) => {
     pending.current = { text, save };

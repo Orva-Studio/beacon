@@ -102,7 +102,7 @@ test.skipIf(!existsSync(TAKE))("Send to Beacon Cloud: a recording's folder goes 
     expect(job.instructions).toBe("tighten it");
     // The folder's files, named inside it, so the cloud can put the recording back together.
     expect(job.files.map((f) => f.name).sort()).toEqual(["camera.mp4", "cursor-0.png", "cursor.jsonl", "microphone.wav", "recording.json", "screen.mp4", "system-audio.wav"].map((f) => `take.brec/${f}`));
-    for (const [n, f] of job.files.entries()) {
+    for (const f of job.files) {
       const parts = Math.ceil(f.size / part);
       const joined = Buffer.concat(Array.from({ length: parts }, (_, p) => job.parts.get(`${f.hash}/${p}`)!));
       expect(joined.equals(readFileSync(join(TAKE, f.name.slice("take.brec/".length))))).toBe(true);

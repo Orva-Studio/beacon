@@ -105,10 +105,11 @@ function ColorPicker({ color, onChange, onClose }: { color: RGBA; onChange: (c: 
   const hue = useDrag((fx, _fy, key) => apply([fx * 360, s, v], key));
   const pure = toHex(fromHsv(h, 1, 1));
   const swatch = (hex: string, title?: string) => (
-    <button key={hex} title={title ?? hex} className="h-4 w-4 rounded-sm border border-white/10" style={{ background: hex }} onClick={() => applyRgb(fromHex(hex)!)} />
+    <button type="button" key={hex} title={title ?? hex} aria-label={title ?? hex} className="h-4 w-4 rounded-sm border border-white/10" style={{ background: hex }} onClick={() => applyRgb(fromHex(hex)!)} />
   );
   return (
-    <div className="relative flex w-[260px] flex-col gap-2.5 rounded-md border border-divider bg-panel p-3 text-label shadow-xl" onKeyDown={(e) => e.key === "Escape" && onClose()}>
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Esc from any control inside closes it
+    <div role="dialog" aria-label="Colour" className="relative flex w-[260px] flex-col gap-2.5 rounded-md border border-divider bg-panel p-3 text-label shadow-xl" onKeyDown={(e) => e.key === "Escape" && onClose()}>
       <RoundedMask radius={8} />
       <div className="flex flex-wrap gap-[2px]">{PRESETS.map((p) => swatch(p))}</div>
       <div {...square} className="relative h-[140px] cursor-crosshair rounded-sm" style={{ background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, ${pure})` }}>
@@ -116,7 +117,7 @@ function ColorPicker({ color, onChange, onClose }: { color: RGBA; onChange: (c: 
       </div>
       <div className="flex items-center gap-2">
         {eyedropper && (
-          <button
+          <button type="button"
             title="Pick a colour from the canvas"
             className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-sm ${picking ? "bg-accent text-accent-text" : "bg-control text-text-strong hover:bg-tile-hover"}`}
             onClick={() => {
@@ -161,7 +162,7 @@ function ColorPicker({ color, onChange, onClose }: { color: RGBA; onChange: (c: 
         <div className="mb-1 font-semibold text-text-muted">My Colors</div>
         <div className="flex flex-wrap gap-[2px]">
           {mine.map((m) => swatch(m))}
-          <button
+          <button type="button"
             title="Add this colour to My Colors"
             className="h-4 w-4 rounded-sm border border-dashed border-text-faint leading-none text-text-muted hover:text-text-strong"
             onClick={() => {
@@ -201,13 +202,15 @@ export function ColorSwatch({ color, onChange, title }: { color: RGBA; onChange:
       eyedropper?.stop();
       syncNativeView();
     };
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- on [at] alone
   }, [at]);
   return (
     <>
-      <button
+      <button type="button"
         ref={button}
         data-input
         title={title ?? "Choose a colour"}
+        aria-label={title ?? "Choose a colour"}
         className="h-7 w-12 cursor-pointer rounded-sm border border-field-edge p-[3px]"
         onClick={(e) => {
           const r = e.currentTarget.getBoundingClientRect();

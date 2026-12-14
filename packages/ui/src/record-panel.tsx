@@ -48,7 +48,7 @@ export function RecordPanel({ state, onStop, onHide }: { state: PanelState; onSt
           {clock((now - state.started) / 1000, { floor: true })}
         </span>
         <div className="electrobun-webkit-app-region-no-drag flex cursor-default items-center gap-1">
-          <button
+          <button type="button"
             className="flex size-7 items-center justify-center rounded-md text-text-muted hover:bg-control hover:text-text-strong"
             title="Hide (keeps recording)"
             aria-label="Hide"

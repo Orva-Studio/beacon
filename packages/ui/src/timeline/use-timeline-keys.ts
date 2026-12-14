@@ -17,5 +17,5 @@ export function useTimelineKeys(dragState: TimelineContext["dragState"], snapLin
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, []);
+  }, [dragState, snapLine, drawRef]);
 }

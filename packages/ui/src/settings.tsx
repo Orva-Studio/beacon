@@ -78,7 +78,7 @@ function SettingsWindow({ app: { tab: opening, devices, resources, preferences, 
       <div className="flex gap-4" style={{ height: HEIGHT }} data-settings-window>
         <nav className="flex w-36 shrink-0 flex-col gap-0.5 border-r border-divider pr-3" data-settings-nav>
           {SECTIONS.map((x) => (
-            <button key={x.id} className={`rounded-md px-3 py-1.5 text-left ${tab === x.id ? "bg-control text-text-strong" : "text-text-muted hover:bg-item-hover hover:text-text-strong"}`} onClick={() => setTab(x.id)} data-section={x.id}>
+            <button type="button" key={x.id} className={`rounded-md px-3 py-1.5 text-left ${tab === x.id ? "bg-control text-text-strong" : "text-text-muted hover:bg-item-hover hover:text-text-strong"}`} onClick={() => setTab(x.id)} data-section={x.id}>
               {x.title}
             </button>
           ))}

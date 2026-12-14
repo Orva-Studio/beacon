@@ -54,8 +54,11 @@ export function Properties({ project: full, session, host, init }: { project: Pr
     replica.focusInputs(undefined);
   });
   return (
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Esc from any control inside gives the keys back to the timeline
     <div
       ref={panel}
+      role="region"
+      aria-label="Inspector"
       className={`panel-card flex ${SIDE_PANEL} shrink-0 flex-col overflow-x-hidden scroll-y text-body`}
       // Tab and ⇧Tab go through the inputs in order (value boxes, menus, colour wells); Esc gives the keys back to the timeline.
       onKeyDown={(e) => {
@@ -207,7 +210,7 @@ function ClipId({ ids, host }: { ids: string[]; host: Host }) {
   const text = copiedIds(ids);
   return (
     <div className="mt-auto flex justify-center px-4 pt-6 pb-3">
-      <button
+      <button type="button"
         data-clip-id
         title={ids.length > 1 ? "Copy ids for an agent" : "Copy id for an agent"}
         className="max-w-full truncate rounded-md bg-control px-2 py-0.5 font-mono text-label text-text-faint hover:text-text-muted"
@@ -315,7 +318,7 @@ function ClipSpeed({ clip, selected, fps, host }: { clip: Clip; selected: Clip[]
       <Row label="Speed">
         <div className="flex-1" />
         <NumberBox value={speed} unit="x" digits={2} step={0.1} min={0.1} max={10} onCommit={set} />
-        <button title="Reset to 1x" className={`ml-1 text-text-muted hover:text-text-strong ${speed === 1 ? "invisible" : ""}`} onClick={() => set(null)}>
+        <button type="button" title="Reset to 1x" className={`ml-1 text-text-muted hover:text-text-strong ${speed === 1 ? "invisible" : ""}`} onClick={() => set(null)}>
           ↺
         </button>
       </Row>
@@ -385,7 +388,7 @@ function useFonts(host: Host): Fonts {
     let mounted = true;
     void preloadFonts(host).then(() => mounted && setGoogle(fontLists.google));
     return () => void (mounted = false);
-  }, []);
+  }, [host]);
   return { installed: live ?? fontLists.installed, google, sample: (family) => host.appQuery("callout.fontSample", { family }) as Promise<string | undefined> };
 }
 
@@ -649,7 +652,8 @@ function CaptionProps({ clip, selected, project, host }: { clip: Clip; selected:
         <div className="mt-2 mb-1 text-caption text-text-faint">Click a word to make it a keyword</div>
         <div className="flex flex-wrap gap-1" data-caption-words>
           {words.map((w, i) => (
-            <button
+            <button type="button"
+              // oxlint-disable-next-line react/no-array-index-key -- a caption's words are known by their place (emphasize takes it)
               key={`${w.start}-${i}`}
               data-caption-word={i}
               data-em={w.em ? "" : undefined}

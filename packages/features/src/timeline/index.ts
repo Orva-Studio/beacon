@@ -13,7 +13,6 @@ import {
   rationalToNumber,
   roundSeconds,
   secondsToTicks,
-  snapSeconds,
   ticksToSeconds,
   trackName,
   type Clip,

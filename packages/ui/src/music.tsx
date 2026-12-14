@@ -81,6 +81,7 @@ export function MusicPanel({ project, session, host, popIns }: { project: Projec
   // Asked again when the tab changes, and when Settings closes (the key may just have been added there).
   useEffect(() => {
     if (!settingsOpen && review.tab !== "popins" && review.tab !== "suggest") void search();
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- on [review.tab, settingsOpen] alone
   }, [review.tab, settingsOpen]);
   useEffect(() => () => audio.current?.pause(), []);
 
@@ -171,7 +172,9 @@ export function MusicPanel({ project, session, host, popIns }: { project: Projec
                     key={item.id}
                     role="option"
                     aria-selected={picked}
+                    tabIndex={0}
                     onClick={() => pick(item)}
+                    onKeyDown={(e) => e.target === e.currentTarget && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), pick(item))}
                     className={`mb-1 flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 ${picked ? "bg-accent/20 ring-1 ring-accent" : "hover:bg-chip"}`}
                     data-music-item={item.id}
                   >
@@ -302,7 +305,7 @@ function Suggest({ review, host, listen, playing, loading }: { review: MusicRevi
       <div key={key} className="mb-1 rounded-md px-2 py-1.5 hover:bg-chip" {...data}>
         <div className="flex items-center gap-2">
           <Check checked={on} onChange={toggle} title={on ? "Leave it out" : "Put it in"} />
-          <button className="min-w-0 flex-1 truncate text-left" title="Go to it" onClick={() => host.run("playhead.set", { time })}>
+          <button type="button" className="min-w-0 flex-1 truncate text-left" title="Go to it" onClick={() => host.run("playhead.set", { time })}>
             <span className="mr-2 text-text-faint">{clock(time)}</span>
             <span className={on ? "text-text-strong" : "text-text-faint"}>{label}</span>
           </button>
@@ -392,7 +395,7 @@ function PopIns({
         return (
           <div key={p.clip} className="mb-1 flex items-center gap-2 rounded-md px-2 py-1 hover:bg-chip" data-popin={p.clip}>
             <Check checked={!off} onChange={(on) => set({ popOff: { clip: p.clip, off: !on } })} title={off ? "Give it a sound" : "Leave it without"} />
-            <button className="min-w-0 flex-1 truncate text-left" title="Go to it" onClick={() => host.run("playhead.set", { time: p.time })}>
+            <button type="button" className="min-w-0 flex-1 truncate text-left" title="Go to it" onClick={() => host.run("playhead.set", { time: p.time })}>
               <span className="mr-2 text-text-faint">{clock(p.time)}</span>
               <span className={off ? "text-text-faint" : "text-text-strong"}>{p.name}</span>
             </button>
@@ -437,6 +440,7 @@ function PopSound({
   };
   useEffect(() => {
     void search(term).then((items) => !pick && items[0] && choose({ id: items[0].id, title: items[0].title, ms: items[0].ms }));
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, when it opens
   }, []);
   const shown = Array.isArray(found) ? found.find((f) => f.id === pick?.id) : undefined;
   return (
@@ -480,7 +484,9 @@ function PopSound({
                 key={f.id}
                 role="option"
                 aria-selected={f.id === pick?.id}
+                tabIndex={0}
                 onClick={() => choose({ id: f.id, title: f.title, ms: f.ms })}
+                onKeyDown={(e) => e.target === e.currentTarget && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), choose({ id: f.id, title: f.title, ms: f.ms }))}
                 className={`mb-1 flex cursor-default items-center gap-2 rounded-md px-2 py-1 ${f.id === pick?.id ? "bg-accent/20 ring-1 ring-accent" : "hover:bg-chip"}`}
                 data-pop-option={f.id}
               >

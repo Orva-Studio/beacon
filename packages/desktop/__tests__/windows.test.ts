@@ -127,7 +127,7 @@ test.skipIf(!existsSync(VIDEO))("each project opens in a window of its own; one 
     expect(windows[1]!.current).toBeUndefined();
     expect(core.doc(B).tracks.some((t) => t.name === "Unsaved")).toBe(true);
     const told = windows[0]!.messages.find(([t]) => t === "notice");
-    expect((told?.[1] as { title: string }).title).toBe("“B” couldn't be saved");
+    expect((told?.[1] as { title: string } | undefined)?.title).toBe("“B” couldn't be saved");
   } finally {
     chmodSync(B, 0o755);
   }

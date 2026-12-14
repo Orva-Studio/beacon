@@ -154,7 +154,7 @@ export function App({ host }: { host: Host }) {
     if (!hasProject) return;
     const t = setTimeout(() => void preloadFonts(host), 2000);
     return () => clearTimeout(t);
-  }, [hasProject]);
+  }, [hasProject, host]);
 
   // A click anywhere but a text field ends typing in one, so the shortcuts (arrows nudge, , and . step) work again.
   useEffect(() => {

@@ -101,7 +101,7 @@ export function SafeAreaPicker({ host, project, session, layouts }: { host: Quer
   return (
     <div className="flex items-center gap-2" data-safe-areas>
       {!!issues.length && first && (
-        <button
+        <button type="button"
           className="cursor-pointer rounded-md bg-chip px-2 py-0.5 text-label text-warning hover:bg-control"
           title={issues.map((i) => `${clock(i.from)} “${i.text}”: ${i.label}`).join("\n")}
           onClick={() => {
@@ -131,7 +131,7 @@ function SafeAreaKey({ host, hidden }: { host: QueryHost; hidden: SafePart[] }) 
   const item = (part: SafePart, swatch: string, label: string, title: string) => {
     const off = hidden.includes(part);
     return (
-      <button className={`flex cursor-pointer items-center gap-1 rounded-sm px-1 hover:bg-chip hover:text-text-strong ${off ? "opacity-40" : ""}`} title={`${title} (click to ${off ? "show" : "hide"} it)`} onClick={() => host.run("safeAreas.toggle", { part })} aria-pressed={!off} data-safe-key-part={part}>
+      <button type="button" className={`flex cursor-pointer items-center gap-1 rounded-sm px-1 hover:bg-chip hover:text-text-strong ${off ? "opacity-40" : ""}`} title={`${title} (click to ${off ? "show" : "hide"} it)`} onClick={() => host.run("safeAreas.toggle", { part })} aria-pressed={!off} data-safe-key-part={part}>
         <span className={swatch} />
         {label}
       </button>

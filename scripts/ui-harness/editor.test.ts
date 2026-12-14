@@ -2219,7 +2219,6 @@ test.skipIf(skip)("the leader key: : shows the keys that can follow; : c r label
 
 test.skipIf(skip)(": u unlinks the selected recording (the user found it doing nothing), as ⌘L does; undone it is linked again", async () => {
   const audio = clips().find((c) => c.type === "audio" && c.linkId)!;
-  const linked = clips().filter((c) => c.linkId === audio.linkId).map((c) => c.id);
   await select([audio.id]);
   const steps = (await ui.core.history(ui.handle)).undo.length;
   await page.key(":", "Semicolon", ["shift"]);
@@ -7404,43 +7403,43 @@ test.skipIf(skip)("Transitions: a panel of tiles previewed on hover, in Simple a
 
   // Another kind from the tab: the same clip, now a Flash in white.
   await page.evaluate(`(() => { const s = document.querySelector('[data-transition-kind]'); s.value = 'flash'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  await arrived(() => (transitions()[0]?.props.transition as { kind: string }).kind === "flash");
+  await arrived(() => (transitions()[0]?.props.transition as { kind: string } | undefined)?.kind === "flash");
   expect(transitions().map((c) => c.id)).toEqual([t.id]);
   expect(transitions()[0]).toMatchObject({ start: t.start, duration: t.duration });
   expect((transitions()[0]!.props.transition as { color: number[] }).color).toEqual([1, 1, 1, 1]);
 
   // Ink, then one of its styles from the Style list (each option its own rendered preview), then its own control.
   await page.evaluate(`(() => { const s = document.querySelector('[data-transition-kind]'); s.value = 'ink'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  await arrived(() => (transitions()[0]?.props.transition as { kind: string }).kind === "ink");
+  await arrived(() => (transitions()[0]?.props.transition as { kind: string } | undefined)?.kind === "ink");
   await page.until("!!document.querySelector('[data-transition-style]') && !!document.querySelector('[data-transition-knob=\"wobble\"]')");
   await page.click(...(await centre("[data-transition-style]")));
   await page.until(`!!document.querySelector('[data-option="splash"] .tr-ink--splash')`);
   await page.click(...(await centre('[data-option="splash"]')));
-  await arrived(() => (transitions()[0]?.props.transition as { style?: string }).style === "splash");
+  await arrived(() => (transitions()[0]?.props.transition as { style?: string } | undefined)?.style === "splash");
   // Chosen, the list closes (it sat in a <label>, which clicked its button again and reopened it).
   await page.until("!document.querySelector('[data-transition-tab] [data-option]')");
   // Drips have no blob: Ink's blob controls go.
   await page.click(...(await centre("[data-transition-style]")));
   await page.until(`!!document.querySelector('[data-option="drips"]')`);
   await page.click(...(await centre('[data-option="drips"]')));
-  await arrived(() => (transitions()[0]?.props.transition as { style?: string }).style === "drips");
+  await arrived(() => (transitions()[0]?.props.transition as { style?: string } | undefined)?.style === "drips");
   await page.until("!document.querySelector('[data-transition-knob=\"wobble\"]')");
   await run("panel.show", { tool: "transitions" });
   await stylised();
   await page.click(...(await centre('[data-transition-tabs] button:first-child')));
   await page.evaluate(`(() => { const s = document.querySelector('[data-transition-kind]'); s.value = 'flash'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  await arrived(() => (transitions()[0]?.props.transition as { kind: string }).kind === "flash");
+  await arrived(() => (transitions()[0]?.props.transition as { kind: string } | undefined)?.kind === "flash");
   expect((transitions()[0]!.props.transition as { style?: string }).style).toBeUndefined();
 
   // A style can bring its own controls: Cube turned from outside has none, from inside a direction and a colour.
   await page.evaluate(`(() => { const s = document.querySelector('[data-transition-kind]'); s.value = 'cube'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  await arrived(() => (transitions()[0]?.props.transition as { kind: string }).kind === "cube");
+  await arrived(() => (transitions()[0]?.props.transition as { kind: string } | undefined)?.kind === "cube");
   await page.until("!!document.querySelector('[data-transition-style]')");
   expect(await page.evaluate<boolean>("!!document.querySelector('[data-transition-direction]')")).toBe(false);
   await run("clip.set", { clip: t.id, props: { transition: { style: "inside" } } });
   await page.until("!!document.querySelector('[data-transition-direction]')");
   await page.evaluate(`(() => { const s = document.querySelector('[data-transition-kind]'); s.value = 'flash'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  await arrived(() => (transitions()[0]?.props.transition as { kind: string }).kind === "flash");
+  await arrived(() => (transitions()[0]?.props.transition as { kind: string } | undefined)?.kind === "flash");
 
   // Apply to All: the cut at 4 s gets it too (and any other where every track cuts), as one undo step.
   await page.click(...(await centre("[data-transition-all]")));

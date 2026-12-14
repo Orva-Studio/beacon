@@ -13,6 +13,7 @@ export function useQuery<T>(host: { query(name: string, args?: unknown): Promise
     );
     return () => void (live = false);
     // `args` is compared by value through `key`.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- on [host, name, key, again] alone
   }, [host, name, key, again]);
   return value;
 }

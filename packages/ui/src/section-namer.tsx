@@ -24,6 +24,7 @@ export function SectionNamer({ value, style, onDone }: { value: { name: string }
     const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && save();
     window.addEventListener("pointerdown", away, true);
     return () => window.removeEventListener("pointerdown", away, true);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, when it opens
   }, []);
   const keys = (e: React.KeyboardEvent<HTMLInputElement>) => {
     e.stopPropagation();

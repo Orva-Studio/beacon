@@ -1,4 +1,4 @@
-import { projectDuration, ticksToSeconds, type Project, type Session } from "@beacon/model";
+import type { Project, Session } from "@beacon/model";
 import { Button, Progress, Slider, Under } from "./controls";
 import { useShortcutTip } from "./keymap";
 import { Learned, useReviewed, useTranscribing } from "./review";
@@ -50,7 +50,6 @@ export function SilenceReviewPanel({ project, session, host, found }: { project:
   };
   const progress = useTranscribing();
   const tip = useShortcutTip();
-  const length = ticksToSeconds(projectDuration(project));
   const items = found?.silences ?? [];
   const picked = items.filter((s) => s.selected).length;
   const usable = !!found && !found.waiting.length && !found.stacked && items.length > 0;
