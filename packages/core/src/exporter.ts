@@ -120,19 +120,23 @@ export class Exporter {
     // Clips on their own: nothing behind them, so what they draw has an edge to cut to.
     const project = clipsOnly ? { ...doc, settings: { ...doc.settings, background: "#00000000" } } : doc;
     const data = new DerivedData(registry, cacheDir, () => project, this.config.pref);
-    const needed = this.analyses.effectJobs(p, true, { from: secondsToTicks(at), to: secondsToTicks(at) + 1 });
+    // The frame drawn: the one showing at `at`, never past `to` (a one-frame clip's middle is in its only frame).
+    const frame = ticksPerFrame(doc.settings.fps);
+    const last = opts.to === undefined ? Infinity : Math.ceil(secondsToTicks(opts.to) / frame) * frame - frame;
+    const from = Math.max(opts.from === undefined ? 0 : secondsToTicks(opts.from), Math.min(last, Math.floor(secondsToTicks(at) / frame) * frame));
+    // Padded as a video's is: across a transition the clip on the other side is drawn too.
+    const needed = this.analyses.effectJobs(p, true, { from: Math.max(0, from - secondsToTicks(5)), to: from + secondsToTicks(5) });
     mkdirSync(dirname(output), { recursive: true });
     return this.parts.startJob(p, "export", `Export ${basename(output)}`, async (progress) => {
       await Promise.all(needed.map((j) => j.done));
       progress(0, "Exporting");
       const dir = mkdtempSync(join(cacheDir, "still-"));
       try {
-        const from = secondsToTicks(at);
-        await renderProject(project, registry, { output: { kind: "png", dir }, from, to: from + ticksPerFrame(project.settings.fps), cacheDir, data: data.get });
-        const frame = readdirSync(dir).find((f) => f.endsWith(".png"));
-        if (!frame) throw new Error("the frame wasn't drawn");
-        const { width, height } = await writeStill(join(dir, frame), output, { crop: clipsOnly, background, ...(opts.quality ? { quality: opts.quality } : {}) });
-        return { output, frames: 1, seconds: 0, width, height, at };
+        await renderProject(project, registry, { output: { kind: "png", dir }, from, to: from + frame, cacheDir, data: data.get });
+        const drawn = readdirSync(dir).find((f) => f.endsWith(".png"));
+        if (!drawn) throw new Error("the frame wasn't drawn");
+        const { width, height } = await writeStill(join(dir, drawn), output, { crop: clipsOnly, background, ...(opts.quality ? { quality: opts.quality } : {}) });
+        return { output, frames: 1, seconds: 0, width, height, at: ticksToSeconds(from) };
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }

@@ -105,20 +105,18 @@ export function ensureFont(family: string): Promise<boolean> {
     if (complete || (!existsSync(folder) && fontFamilies().some((n) => n.toLowerCase() === key.toLowerCase()))) return false;
     mkdirSync(folder, { recursive: true });
     const base = process.env.BEACON_GOOGLE_FONTS_FILES ?? FILES;
-    const fetched: string[] = [];
     for (const [file, , , blob] of f[2]) {
       const path = join(folder, file);
       if (existsSync(path)) continue;
-      fetched.push(path);
       const r = await fetch(`${base}/${list.commit}/${f[1]}/${encodeURIComponent(file)}`, { signal: AbortSignal.timeout(60_000) });
       if (!r.ok) throw new Error(`Google Fonts: ${key} couldn't be downloaded (${r.status})`);
       const bytes = new Uint8Array(await r.arrayBuffer());
       if (blobHash(bytes) !== blob) throw new Error(`Google Fonts: ${file} isn't the file Google Fonts lists`);
       writeFileSync(`${path}.tmp`, bytes);
       renameSync(`${path}.tmp`, path);
+      // Each as it lands: one already there was registered at launch, or when it landed before a later face failed.
+      registerFont(path);
     }
-    // Those already there were registered at launch.
-    for (const path of fetched) registerFont(path);
     return true;
   })().finally(() => pending.delete(key));
   pending.set(key, job);

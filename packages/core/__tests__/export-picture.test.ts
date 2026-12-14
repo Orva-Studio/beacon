@@ -64,6 +64,11 @@ test.skipIf(!existsSync(IMAGE))(
     expect([frame.width, frame.height]).toEqual([1920, 1080]);
     expect(frame.at(2, 2).slice(0, 3)).toEqual([0x20, 0x40, 0x60]);
 
+    // A clip one frame long: its middle is inside its only frame.
+    const short = (await core.import(h, [IMAGE], { at: 3 })).clips[0]!;
+    await core.run(h, "clip.trim", { clip: short, end: 3 + 1 / 30 });
+    expect((await picture("one-frame.png", { clips: [short] })).width).toBeGreaterThan(100);
+
     await expect(core.export(h, { output: join(dir, "late.png"), at: 9999 })).rejects.toThrow("past the end");
     await core.close(h);
   },
