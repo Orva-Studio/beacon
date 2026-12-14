@@ -378,21 +378,25 @@ function FontSelect({ value, installed, onChange, onPreview, none, ...rest }: { 
   );
 }
 
-/** Font and Weight rows; the font menu previews each font on the canvas (`preview`). */
-function FontRows({ font, weight, installed, set, preview, label }: { font: string; weight: number; installed?: string[]; set: (fields: { font?: string; weight?: number }, label: string) => void; preview: (font: string | null) => void; label: string }) {
+/** Font and Weight rows; moving over a font or a weight previews it on the canvas (`preview`, null to go back). */
+function FontRows({ font, weight, installed, set, preview, label }: { font: string; weight: number; installed?: string[]; set: (fields: { font?: string; weight?: number }, label: string) => void; preview: (fields: { font?: string; weight?: number } | null) => void; label: string }) {
+  const weights = WEIGHTS.some(([w]) => w === weight) ? WEIGHTS : [...WEIGHTS, [weight, String(weight)] as [number, string]];
   return (
     <>
       <Row label="Font">
-        <FontSelect value={font} installed={installed} onChange={(f) => set({ font: f }, label)} onPreview={preview} data-font />
+        <FontSelect value={font} installed={installed} onChange={(f) => set({ font: f }, label)} onPreview={(f) => preview(f === null ? null : { font: f })} data-font />
       </Row>
       <Row label="Weight">
-        <Select value={weight} onChange={(e) => set({ weight: Number(e.target.value) }, label)}>
-          {(WEIGHTS.some(([w]) => w === weight) ? WEIGHTS : [...WEIGHTS, [weight, String(weight)] as [number, string]]).map(([w, name]) => (
-            <option key={w} value={w}>
-              {name}
-            </option>
-          ))}
-        </Select>
+        <ListSelect
+          value={String(weight)}
+          options={weights.map(([w, name]) => ({ id: String(w), label: name, style: { fontFamily: `"${font}", system-ui`, fontWeight: w } }))}
+          onPreview={(w) => preview(w === null ? null : { weight: Number(w) })}
+          onChange={(w) => {
+            if (Number(w) !== weight) set({ weight: Number(w) }, label);
+            preview(null);
+          }}
+          data-weight
+        />
       </Row>
     </>
   );
@@ -430,7 +434,7 @@ function CalloutProps({ clip, edit, host, at }: { clip: Clip; edit: Edit; host: 
             weight={text.weight}
             installed={installed}
             set={setText}
-            preview={(font) => host.previewEffect(font === null ? null : { command: "clip.set", args: { clips: [clip.id], props: { callout: { text: { ...text, font } } }, at } })}
+            preview={(fields) => host.previewEffect(fields === null ? null : { command: "clip.set", args: { clips: [clip.id], props: { callout: { text: { ...text, ...fields } } }, at } })}
             label="Font"
           />
           <Slider unit="" label="Size" value={text.size} min={8} max={400} onChange={(v, key) => setText({ size: Math.max(8, v) }, "Font Size", key)} />
@@ -573,7 +577,7 @@ function CaptionProps({ clip, selected, project, host }: { clip: Clip; selected:
           />
         </Row>
         <div className="mb-3 text-label text-text-faint">{style.layout === "headline" ? "Every headline" : "Every caption"}</div>
-        <FontRows font={style.font} weight={style.weight} installed={installed} set={set} preview={(font) => host.previewEffect(font === null ? null : { command: "captions.style", args: { style: { font }, track: track.id } })} label="Caption Font" />
+        <FontRows font={style.font} weight={style.weight} installed={installed} set={set} preview={(fields) => host.previewEffect(fields === null ? null : { command: "captions.style", args: { style: fields, track: track.id } })} label="Caption Font" />
         <Slider unit="" label="Size" value={style.size} min={12} max={200} onChange={(v, key) => set({ size: Math.max(12, v) }, "Caption Size", key)} />
         <ColorRow label="Color" color={style.color} onChange={(color, key) => set({ color }, "Caption Color", key)} />
         <Slider unit="" label="Line Spacing" wrap title="Space added between lines, in pixels (below 0 closes them up)" value={style.lineSpacing} min={-100} max={200} onChange={(v, key) => set({ lineSpacing: Math.min(400, Math.max(-200, v)) }, "Caption Line Spacing", key)} />

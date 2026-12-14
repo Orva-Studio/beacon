@@ -391,7 +391,7 @@ test.skipIf(skip)("a counting text callout shows its number counting from From t
   for (let n = (await ui.core.history(ui.handle)).undo.length - steps; n > 0; n--) await ui.core.undo(ui.handle);
 });
 
-test.skipIf(skip)("a text callout's Font menu shows each font in its own face, narrows as you type, previews the font under the pointer on the canvas with no edit, and a click sets it in one step", async () => {
+test.skipIf(skip)("a text callout's Font menu shows each font in its own face, narrows as you type, previews the font under the pointer on the canvas with no edit, and a click sets it in one step; its Weight menu the same", async () => {
   await select([callout.id]);
   await run("inspector.tab", { tab: "callout" });
   await page.until("!!document.querySelector('[data-font]')");
@@ -446,6 +446,28 @@ test.skipIf(skip)("a text callout's Font menu shows each font in its own face, n
     await page.until("/Menlo/.test(document.querySelector('[data-font] span').style.fontFamily)");
     await Bun.sleep(200);
     expect(pixels().equals(menlo)).toBe(true);
+    await ui.core.undo(ui.handle);
+    await shown(menlo);
+
+    // Weight, the same: each weight in its own, previewed under the pointer with no edit, set by a click in one step.
+    const weight = () => (clip(callout.id).props.callout as { text: { weight: number } }).text.weight;
+    const was = weight();
+    const now = pixels();
+    await page.click(...(await centre("[data-weight]")));
+    await page.until("!!document.querySelector('[data-option=\"300\"]')");
+    expect(await page.evaluate<string>(`document.querySelector('[data-option="300"]').style.fontWeight`)).toBe("300");
+    const other = was === 300 ? "700" : "300";
+    await page.hover(...(await centre(`[data-option="${other}"]`)));
+    await shown(now);
+    expect(weight()).toBe(was);
+    expect((await ui.core.history(ui.handle)).undo.length).toBe(steps);
+    await page.key("Escape", "Escape");
+    await shown(now, true);
+    await page.click(...(await centre("[data-weight]")));
+    await page.until(`!!document.querySelector('[data-option="${other}"]')`);
+    await page.click(...(await centre(`[data-option="${other}"]`)));
+    await arrived(() => weight() === Number(other));
+    expect((await ui.core.history(ui.handle)).undo.length - steps).toBe(1);
     await ui.core.undo(ui.handle);
   } finally {
     ui.core.detachView(ui.handle);
