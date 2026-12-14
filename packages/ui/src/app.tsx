@@ -7,7 +7,7 @@ import { Palette } from "./palette";
 import { acceptFiles, BEACON_CLIPS, droppedFiles, pastedImage } from "./drop";
 import type { DroppedFile, EffectPreview, Narrating, RunReply, TileMenu } from "./rpc";
 import { replica, useView } from "./store";
-import { Properties } from "./properties";
+import { preloadFonts, Properties } from "./properties";
 import { ToolPanel, ToolRail } from "./sidebar";
 import { Timeline } from "./timeline";
 import { NO_NESTED } from "./timeline-draw";
@@ -45,6 +45,8 @@ export interface Host extends ActionHost, ExportHost, RecordHost, SettingsHost, 
   run(command: string, args?: unknown, label?: string, coalesce?: string): void;
   /** A read-only query of the open project (`callout.textLayout`, `callout.fonts`…), as agents run them. */
   query(name: string, args?: unknown): Promise<unknown>;
+  /** A query about the app (Beacon Cloud's account), with or without a project open. */
+  appQuery(name: string, args?: unknown): Promise<unknown>;
   undo(): void;
   redo(): void;
   undoAgents(): void;
@@ -146,6 +148,13 @@ export function App({ host }: { host: Host }) {
     };
   }, [host]);
   const keymap = useKeymap();
+  // The font menus' lists (and the featured Google faces) read once the project has settled, so the first menu opens at once.
+  const hasProject = !!project;
+  useEffect(() => {
+    if (!hasProject) return;
+    const t = setTimeout(() => void preloadFonts(host), 2000);
+    return () => clearTimeout(t);
+  }, [hasProject]);
 
   // A click anywhere but a text field ends typing in one, so the shortcuts (arrows nudge, , and . step) work again.
   useEffect(() => {
@@ -173,7 +182,11 @@ export function App({ host }: { host: Host }) {
           e.preventDefault();
           e.stopPropagation();
           replica.leader(next.pending);
-          if (next.binding) runAction(host, next.binding);
+          if (next.binding) {
+            // A learned one counts through its item; Beacon's and the user's by action, so the unused can be asked about.
+            if (next.binding.action && !next.binding.action.startsWith("learned:")) host.memoryChange({ leader: { used: next.binding.action } });
+            runAction(host, next.binding);
+          }
           return;
         }
       }

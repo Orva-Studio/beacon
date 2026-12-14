@@ -27,7 +27,7 @@ import {
   type RGBA,
   textPad,
 } from "@beacon/model";
-import { textLayout, type TextLine } from "@beacon/media";
+import { fontsGeneration, textLayout, type TextLine } from "@beacon/media";
 import { timelineWords, type TimelineWord } from "../transcript";
 import { dynamicDefaults, dynamicFields, dynamicGeometry, emphasisSchema, evaluateDynamic, isDynamic, WordSchema, type CaptionWord } from "./dynamic";
 import { PRESETS } from "./presets";
@@ -126,8 +126,13 @@ const shownTexts = (words: CaptionWord[], style: CaptionStyle) => words.map((w) 
 const captionText = (words: CaptionWord[], style: CaptionStyle) => shownTexts(words, style).join(" ");
 
 /** Laid out once per text and style: evaluated every frame, the same caption shows for seconds. */
+let layoutsFonts = 0;
 const layouts = new Map<string, TextLine[]>();
 function layout(spec: TextSpec): TextLine[] {
+  if (layoutsFonts !== fontsGeneration()) {
+    layouts.clear();
+    layoutsFonts = fontsGeneration();
+  }
   const key = JSON.stringify(spec);
   let lines = layouts.get(key);
   if (!lines) {

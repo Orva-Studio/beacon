@@ -398,6 +398,8 @@ export interface CommandContext {
   data<T>(assetId: string, key: string): T | undefined;
   /** The user's decisions, for a command's settings not given to default to their habit as its query's do. */
   memory?: Memory;
+  /** The user's values for prop groups (Settings › Recording's cursor size, `{ cursor: { scale } }`), under what a command is given, on each clip it makes. */
+  clipDefaults?: () => Record<string, Record<string, unknown>>;
 }
 
 export interface CommandDef<A = any, R = unknown> {
@@ -453,6 +455,8 @@ export interface QueryContext {
   session?: Session;
   /** A secret's value (an API key), undefined when it isn't set; only for queries about an open project. */
   secret?: (id: string) => Promise<string | undefined>;
+  /** Saves or removes (null) a secret the feature keeps itself, not one the user types (a sign-in's tokens, refreshed). */
+  saveSecret?: (id: string, value: string | null) => Promise<void>;
 }
 
 /** A read of the document or derived data (PLAN §7), exposed to agents like commands. */
@@ -466,6 +470,11 @@ export interface QueryDef<A = any> {
   resource?: { uri: string; name: string; mimeType: "text/plain" | "application/json" };
   /** The plain-text overview shown when a project is opened. */
   summary?: boolean;
+  /**
+   * About the app, not a project (an account): read with or without a project open (`LocalCore.appQuery`), its
+   * context's project an empty one. May change only what its feature keeps itself (a sign-in, through saveSecret).
+   */
+  app?: boolean;
 }
 
 /** A file written beside an export (captions as `.srt`), from what the exported range shows. */
@@ -519,6 +528,8 @@ export interface TaskEnv {
   /** 0–1, with what it is doing ("Uploading"). */
   progress: (fraction: number, stage?: string) => void;
   secret: (id: string) => Promise<string | undefined>;
+  /** As `QueryContext.saveSecret`. */
+  saveSecret: (id: string, value: string | null) => Promise<void>;
   pref: Preferences;
   /** The project's media folder: files the task makes are kept there, with the project. */
   mediaDir: string;

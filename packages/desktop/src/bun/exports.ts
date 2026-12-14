@@ -1,12 +1,12 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
-import { isAudioFormat, nestedOf, type JobInfo } from "@beacon/core";
+import { isAudioFormat, isImageFormat, nestedOf, type JobInfo } from "@beacon/core";
 import { DEFAULT_EXPORT, exportFileChoices, exportOptions, exportSheetFor, type ExportSettings } from "@beacon/ui";
 import type { App } from "./app";
 
-/** The Export dialog's last folder and settings, offered next time, and the last audio format an audio-only selection starts on. */
-type ExportPrefs = { folder: string; settings: ExportSettings; audioFormat?: ExportSettings["format"] };
+/** The Export dialog's last folder and settings, offered next time, and the last audio and picture formats a selection of sounds or stills starts on. */
+type ExportPrefs = { folder: string; settings: ExportSettings; audioFormat?: ExportSettings["format"]; imageFormat?: ExportSettings["format"] };
 
 /** File > Export… and Export Selection…: the window's Export dialog, the exports it starts, and every export's progress. */
 export function createExports(app: App) {
@@ -18,7 +18,9 @@ export function createExports(app: App) {
       const settings = { ...DEFAULT_EXPORT, ...saved.settings };
       // 6000 was the default before Automatic (0.6): saved by every export, so almost never chosen.
       if (settings.bitrate === 6000) settings.bitrate = null;
-      return { folder: saved.folder && existsSync(saved.folder) ? saved.folder : join(homedir(), "Movies"), settings, ...(saved.audioFormat ? { audioFormat: saved.audioFormat } : {}) };
+      // A picture is only ever a selection's format, never the whole project's.
+      if (isImageFormat(settings.format)) settings.format = DEFAULT_EXPORT.format;
+      return { folder: saved.folder && existsSync(saved.folder) ? saved.folder : join(homedir(), "Movies"), settings, ...(saved.audioFormat ? { audioFormat: saved.audioFormat } : {}), ...(saved.imageFormat ? { imageFormat: saved.imageFormat } : {}) };
     } catch {
       return { folder: join(homedir(), "Movies"), settings: DEFAULT_EXPORT };
     }
@@ -55,7 +57,14 @@ export function createExports(app: App) {
     try {
       // A selection's format follows what was picked (audio, no audio track): the usual settings stay as they were.
       const prefs = exportPrefs();
-      core.writeConfig("export.json", { ...prefs, folder, ...(clips ? {} : { settings }), ...(isAudioFormat(settings.format) ? { audioFormat: settings.format } : {}) });
+      const image = isImageFormat(settings.format);
+      core.writeConfig("export.json", {
+        ...prefs,
+        folder,
+        ...(clips ? (image ? { settings: { ...prefs.settings, quality: settings.quality } } : {}) : { settings }),
+        ...(isAudioFormat(settings.format) ? { audioFormat: settings.format } : {}),
+        ...(image ? { imageFormat: settings.format } : {}),
+      });
     } catch {}
     const job = await core.export(current.path, { output, overwrite: true, ...exportOptions(settings), ...(clips ? { clips } : range ? { from: range.in, to: range.out } : {}) });
     exports.set(job.id, output);

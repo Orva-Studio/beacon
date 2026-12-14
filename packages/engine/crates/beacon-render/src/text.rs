@@ -112,20 +112,32 @@ fn fonts_dir() -> PathBuf {
     if bundled.is_dir() { bundled } else { PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../fonts")) }
 }
 
-/// Makes Beacon's own fonts usable in this process, once, before any font is looked up or listed.
+fn register_file(path: &std::path::Path) -> bool {
+    let Some(url) = core_foundation::url::CFURL::from_path(path, false) else { return false };
+    // A font already registered (another engine in the process) fails harmlessly.
+    unsafe { CTFontManagerRegisterFontsForURL(url.as_concrete_TypeRef(), SCOPE_PROCESS, std::ptr::null_mut()) }
+}
+
+/// Makes Beacon's own fonts, and those downloaded before (crate::downloaded_fonts), usable in this process, once,
+/// before any font is looked up or listed.
 fn register_bundled() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
-        let Ok(entries) = std::fs::read_dir(fonts_dir()) else { return };
-        for path in entries.flatten().map(|e| e.path()) {
-            if !matches!(path.extension().and_then(|e| e.to_str()), Some("ttf" | "otf")) {
-                continue;
+        let bundled = std::fs::read_dir(fonts_dir()).into_iter().flatten().flatten().map(|e| e.path());
+        for path in bundled.chain(crate::downloaded_fonts()) {
+            if matches!(path.extension().and_then(|e| e.to_str()), Some("ttf" | "otf")) {
+                register_file(&path);
             }
-            let Some(url) = core_foundation::url::CFURL::from_path(&path, false) else { continue };
-            // A font already registered (another engine in the process) fails harmlessly.
-            unsafe { CTFontManagerRegisterFontsForURL(url.as_concrete_TypeRef(), SCOPE_PROCESS, std::ptr::null_mut()) };
         }
     });
+}
+
+/// A font file fetched while Beacon runs, usable from now on; text drawn before is drawn again.
+pub fn register_font(path: &std::path::Path) -> bool {
+    register_bundled();
+    let ok = register_file(path);
+    crate::FONTS_EPOCH.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    ok
 }
 
 /// The family member closest to the wanted weight and slant.
@@ -396,6 +408,23 @@ mod tests {
         // Between the stems both letters' outlines cover the same pixels; the outline is still 50%, not 75%.
         let outline: Vec<u8> = row[gap[0] + 1..gap[1]].iter().filter(|p| p[0] < 10).map(|p| p[3]).collect();
         assert!(outline.len() >= 4 && outline.iter().all(|a| (120..=136).contains(a)), "{:?} between the stems", &row[gap[0]..=gap[1]]);
+    }
+
+    /// Beacon ships Inter (fonts/): listed and drawn on a Mac without it, each weight of its one variable file its own.
+    #[test]
+    fn inter_ships_with_beacon_and_its_weights_differ() {
+        assert!(families().iter().any(|f| f == "Inter"), "Inter isn't among the fonts");
+        let ink = |font: &str, weight: f64| {
+            let mut s = spec(None);
+            s.text = "Wag".into();
+            s.font = font.into();
+            s.weight = weight;
+            s.width = 400.0;
+            render(&s).unwrap().data.chunks(4).map(|p| p[3] as u64).sum::<u64>()
+        };
+        let (regular, bold) = (ink("Inter", 400.0), ink("Inter", 700.0));
+        assert!(bold as f64 > regular as f64 * 1.2, "Inter Bold {bold} against Regular {regular}");
+        assert_ne!(regular, ink("Helvetica Neue", 400.0), "Inter drew as the fallback");
     }
 
     #[test]

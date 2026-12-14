@@ -2313,7 +2313,7 @@ font, drop shadow with colour, motion blur) but the pieces used none of them.
   needs a backdrop blur the renderer doesn't have: later, as are gradients.
 - **Icons from icons.computer** (the user, 2026-10-26): app icons (3,062, PNG),
   searched through Firecrawl's Alexandria (`icons-computer/icons/search`, 5
-  credits a search, on the user's Firecrawl key in Settings › AI). A piece can
+  credits a search: needs a Firecrawl key, removed 2026-12-12). A piece can
   carry an app's icon (beside a lower third's name, a list item, a title); the
   PNG is kept in the project's media. Its rights notice: icons belong to their
   owners, no licence granted; Beacon says so where an icon is picked.
@@ -2490,8 +2490,8 @@ AI backgrounds (an OpenAI image or a B-roll loop), Exit (Fade, Cut).
 - **The web, through Firecrawl (the user, 2026-10-26, built):** the user
   asked for the real Firecrawl logo and got a lookalike. The author (OpenAI
   or Claude) now has three tools, run by Beacon through Firecrawl's REST API
-  (keyless, about 1,000 credits a month per IP; an optional Firecrawl key in
-  Settings › AI): `web_search` (pages, and images when asked), `brand` (the
+  (keyless, about 1,000 credits a month per IP; the optional key was removed
+  2026-12-12, unused): `web_search` (pages, and images when asked), `brand` (the
   branding format: name, logo, colours, fonts; the logo downloaded) and
   `image` (a download, up to 1.5 MB). A downloaded image is an asset the
   page uses as `asset:ID`, put in as `data:` when the answer comes back, so
@@ -4368,6 +4368,143 @@ valid project; the rules can't drift from the app's.
   where; the server's instructions point to it away from a Mac.
 - **Later:** Windows (asset paths must start with `/` today, and nothing tests it there); transcripts passed in
   (or made on the server) so rough cuts and captions work in the cloud; renders on Linux.
+- **Renders on Linux, spike (2026-12-01, `spike/linux-engine`).** For Beacon Cloud (a hosted Beacon editing uploads on Linux workers): the engine built in
+  `docker/linux-engine` (Debian trixie, arm64 in Colima, 8 vCPU; Debian's FFmpeg 7.1 through
+  `BEACON_FFMPEG_LIB`/`_INCLUDE`), and `scripts/linux-export-spike.ts` drove the MCP server from source over
+  stdio (`BEACON_WORKER_PATH` set): a standalone project, a 20 s 1080p clip imported, Film Look, an H.264
+  export. What it took: VideoToolbox in `shim.c` and CoreVideo in `beacon-decode` behind `__APPLE__` /
+  `target_os` (frames always come from libavcodec there); stand-ins in `beacon-render/src/linux/` for cursor
+  art (the recording's bitmap), zero-copy surfaces (none), the native encoder (an error: export goes through
+  ffmpeg) and Remove Background's matte (an error); the `CAMetalLayer` preview macOS only; `render.ts`
+  encoding with libx264/libx265/prores_ks off a Mac. Results, against the Mac (M5 Pro):
+  - Plain export: 10.8 s for the 20 s clip (about 2× real time) on llvmpipe (software Vulkan), CPU only.
+  - Film Look: 163 s (8× slower than real time) against the Mac's 2.6–4.2 s. The software GPU is the cost:
+    a server exporting with Film Look needs a real GPU (Vulkan), or the look is dropped there.
+  - The frames match the Mac's (PSNR 53 dB over the clip, the encoders' difference).
+  - Not done: text (`linux/text.rs` errors, so captions and callouts fail; cosmic-text next), whisper.cpp
+    for Linux in `build-tools.ts`, Beacon's own LGPL FFmpeg for Linux, `.trec` media (beacon-ffi's cdylib
+    isn't built for Linux), a GPU run, x86.
+
+### Beacon Cloud: hosted editing on Linux workers (the user, 2026-12-01; spike on Modal working 2026-12-08)
+A hosted service, invite-only at first: a user uploads raw recordings (or a Google Drive / Dropbox link), picks
+a preset ("Talking head"; "Screen + camera" later), and is emailed a link to the edited video. Later, comments
+in a web UI that an agent works through, as comments in the app are today. Payments, templates, social
+publishing and mobile apps are out of scope for the first stage.
+- **Stage 1 scope (the user's brief):** magic-link sign-in with invite codes; resumable uploads up to ~10 GB
+  straight to object storage by signed URL; a job list (queued, processing, done, failed); the pipeline
+  (transcribe, remove silences and retakes, captions, clean sound, Film Look, H.264 1080p); an email with an
+  expiring link; files deleted after 14 days; per-user monthly limits (videos, minutes) and maximum size and
+  length; an admin page (users, jobs, time and estimated API cost per job); and, for pricing, every job's input
+  length, processing time, CPU/GPU and each API's cost logged. Deliverables: code, a deploy README, and a report
+  on 10, 30 and ~55-minute test runs (the user's past projects' raw takes, on copies).
+- **Shape (decided 2026-12-01):** the worker is a Docker image (the `beacon` CLI, the engine, FFmpeg,
+  whisper.cpp and its model), one job per container, scaled by adding containers. The engine is ported to
+  Linux natively; WASM only if editing in the browser with no server is ever wanted (a web editor can be
+  `packages/ui` over a remote core first, as `scripts/ui-harness` already serves it). The web app, storage and
+  queue can live on Cloudflare (Workers, R2 for free downloads, Queues); the service's code goes in its own
+  private repo (`beacon-cloud`), pinning a Beacon release, and the port stays here.
+- **Signing in from the app (the user, 2026-12-12; built):** Settings › AI has Beacon Cloud and Your Keys (BYOK)
+  tabs. Beacon Cloud signs in through the browser with the remote MCP's OAuth (Google, then a Sign In page for scope
+  `app`, answered on a port of this Mac, PKCE), keeps the tokens in the Keychain (`beacon-cloud-sign-in`, refreshed),
+  then shows who, the plan and credits left, and each edit's latest version, a click opening it on
+  app.beaconedit.com. The Worker serves the app's calls under `/desktop/*` to tokens of scope `app` only, as `/api/*`
+  serves the web app's session. The beta's access token in Your Keys still works when nobody is signed in.
+- **Hosting (decided 2026-12-07): Modal**, one GPU container per job, billed by the second, nothing when idle,
+  parallel jobs as parallel calls. Compared from the providers' pages that day, all near $1 an hour for an L4 with
+  4 CPUs and 16 GB: Modal ($1.06, starts in seconds, $30 a month free), Cloud Run jobs ($1.05, ~5 s starts, but
+  no Vulkan without installing the driver's libraries in the image), AWS Batch on `g6.xlarge` ($1.02 in London,
+  Vulkan certain, 5–15 min starts from zero). Hetzner's GPU servers (GEX45, €0.34/h or €214/month) charge a €209
+  setup fee per server: only as one always-on worker. Lambda and Fargate have no GPU; RunPod serverless had no
+  Vulkan driver. The image is the same Docker image anywhere, so the host can change.
+- **Transcription (decided 2026-12-07):** whisper.cpp with CUDA in the image, the app's version and model, not a
+  cloud API: the same word timings as the app, so cuts match, for about a cent per 20 minutes.
+- **Measured on Modal (2026-12-07/08, L4, 4 CPUs; `docker/modal/spike.py`):** Vulkan sees the L4 with no
+  setup (Modal mounts NVIDIA's graphics libraries and ICD), NVENC is there. The 20 s clip: Film Look 9.4 s
+  (163 s on CPU). A 20-minute 4K HEVC camera take to 1080p with Film Look: 732 s, then 461 s once 4K sources
+  in a 1080p export are decoded at half size off a Mac (`decode_factor`): about $0.14, so ~$0.40 per hour of
+  video. Per minute of 4K, after that: decode 3–5 s, upload 2 s, draw and read back 11–14 s (the next cost; Film
+  Look itself adds nothing measurable). NVENC instead of x264 changed nothing on time (the encoder isn't the
+  limit) but makes smaller files and frees the CPUs; `BEACON_ENCODE_CPU=1` forces x264. The take's 20-minute
+  microphone through Beacon's transcript job: 33 s, 1,128 words (the M5 Pro: 24 s, 1,132 words). Image build:
+  ~4 min for the CUDA and whisper.cpp layer, cached; Beacon's own layer ~1.5 min when its code changes.
+- **Next speed-ups:** convert to YUV on the GPU and read back less (or hand frames to NVENC on the GPU);
+  NVDEC decoding into Vulkan, as VideoToolbox feeds Metal on the Mac.
+- **Order:** ~~the GPU export test → whisper.cpp on Linux~~ (done in the spike) → ~~captions on Linux~~ (cosmic-text and tiny-skia, 2026-12-10)
+  → Beacon's LGPL FFmpeg for Linux and `.trec` on Linux → `beacon-cloud`: auth, uploads, queue,
+  worker, email, limits, admin, metrics → the three-video report.
+- **Beacon changes it needs:** API usage (tokens, audio minutes, Auphonic credits) returned by the jobs that
+  call OpenAI or Auphonic, so a job's cost is measured rather than guessed; presets as files.
+
+**The cloud agent, slice 2 (the user, 2026-12-08: "should it use an LLM?" yes, for judgement).** Slice 1 uses no
+language model, only Whisper for the transcript. Decided shape: the fixed recipe stays underneath (transcribe, silences,
+look, export) and is what a job delivers when the model fails; a model does what needs judgement: retakes and false
+starts (keep the last full take), the user's instructions from `cloud_submit`, music chosen for the content. It drives
+Beacon's own MCP tools (`worker/pipeline.ts` is already an MCP client) and follows the user's memory. A job returns the
+`.beproj` with the MP4, so the edit opens in Beacon to review and undo (agents prepare, the user applies). Model by
+bake-off first: one of the user's takes, the same instructions, OpenAI against SubQ Savant 1.4 (OpenAI-compatible, so
+one agent loop serves both; the user, 2026-12-08: OpenAI rather than Claude, Beacon's default provider already); compared on retakes caught against the user's own cut, time, tokens and cost (estimate $1-5 a
+20-minute video on a top model). Keys: the user's own, passed per job like Epidemic's, until Beacon provides them.
+Cheapest step before the agent: Beacon's Remove Retakes (its judge is already an AI call) as a recipe step.
+Done 2026-12-08: retakes in the recipe, judged by OpenAI on the user's key (live: 4 groups judged, 90 s → 33.8 s).
+**Bake-off, first run (2026-12-08, `beacon-cloud/eval/bakeoff.py`):** one long video (5 takes, 2,551 words; the finished
+video 1,139 words), each model given the script, the rough-cut skill's rules and the takes' words in one call, graded by
+word alignment with the finished video's transcript. Keeping everything: F1 0.60. gpt-5-mini 0.65. **gpt-6.1-sol 0.92
+twice** (precision 0.94, recall 0.90-0.91; about 60 s, 7.8k tokens in, 4k out). SubQ Savant 1.4: 0.89 once (precision
+0.93, recall 0.86; 288 s, 36.5k reasoning tokens out), timed out after 20 minutes the second time. Leaning gpt-6.1-sol;
+still to try: more videos, Savant's reasoning effort low, and the edit applied in Beacon (cuts on word edges) and watched.
+Same day: gpt-6.2-sol 0.87, 0.85 (worse than 6.1). **Gemini 4 Neon (OpenRouter) 0.96 twice, the same edit both times**
+(precision 0.95, recall 0.97; about 320 s, 46k tokens, $0.58 a run). The user picked gpt-6.1-sol before Gemini ran:
+the choice between them (Gemini closer to the user's cut, gpt-6.1-sol 5x faster and cheaper) is the user's.
+**Decided (the user, 2026-12-08): Gemini 4 Neon.** On Google's Flex tier (half price, may queue; OpenRouter
+`provider.order: ["google-ai-studio/flex"]`): 0.955, 206 s, $0.27 a video. Cloud jobs run unattended, so Flex suits them.
+**Projects sent whole (the user, 2026-12-08), built:** a standalone `.beproj` goes up whole and is edited in place;
+the edit comes back as `<name>_cloud.beproj` beside it (project.json only, its media paths into the original), so the
+user's own project never clashes with it. Uploads are kept by SHA-256 per account (sent once); a job's files and uploads
+unused for 14 days are deleted daily. Not yet: music on a whole project (its file would only be in the cloud's copy),
+projects with media outside their folder, a Beacon in the cloud older than the user's (it must read their project's
+data versions).
+**Web app (the user, 2026-12-08), first version built (`beacon-cloud/web`, React + Vite, agent-harness):** send a
+`.beproj` folder from the browser (hashed there, files already up skipped), follow jobs, scrub and download the result,
+time-stamped comments (the service keeps them on the job). Runs locally with no login: its Bun server reads the token and
+keys from the Keychain where Beacon keeps them, so nothing is pasted. Next: `cloud_download` turning the comments into
+Beacon comments in the `_cloud` project; then hosted on Cloudflare with **Sign in with Google**, and the Beacon app
+linked to that account (sign in once in the app, through the browser, so its token and the cloud's account are one: no
+key copied anywhere).
+**Fix rounds, built (2026-12-09):** open comments sent back make the next version (v2, v3…) from the last one's edited
+project on the same files; Gemini acts on them by cutting (not yet restoring what an earlier round cut) and each is
+resolved with what was done. The result email links the edit's page in the web app, not the file. **Hosting decided
+(the user, 2026-12-09): app.beaconedit.com**, its own Worker beside the site (beaconedit.com/cloud stays the marketing
+page), deployed together with Sign in with Google, not before: today's app has no login and reads the token from the
+Mac's Keychain.
+**Motion graphics in the cloud, built (2026-12-09):** pages drawn by headless Chromium off a Mac (html-chromium.ts),
+open stand-in fonts by name in the worker image; fix rounds make them (motion_add + motion_make). **Gemini as a motion
+graphics maker** (through OpenRouter, Settings › AI › Made by), **bake-off** on four kinds (title, number, list, lower
+third): Gemini's designs richer (badges, icons, cards, a logo), OpenAI's (gpt-6.1-sol) plainer; Gemini $0.22-0.41 and
+78-193 s a Make on the standard tier against OpenAI's $0.03-0.09 and 37-52 s. The user to judge the looks
+(scratchpad sheet); OpenAI stays the default until then. **Decided (the user, 2026-12-09):** Gemini for Beacon Cloud's
+AI where it can (locally the user picks); the Cloud panel lives in Settings; **Settings › AI has two tabs, Beacon
+Cloud first, then Your Keys (BYOK)**, Cloud "coming soon" linking to beaconedit.com/cloud/ for now, pushed as much as
+possible; opened to add a key, AI shows Your Keys.
+**Credits (the user, 2026-12-09), first iteration built; design in `beacon-cloud/docs/credits.md`:** one currency
+priced per action from its real cost (the edit by minutes of footage; motion graphics, B-roll, music, sound effects per
+item, since their costs don't follow footage), held then settled, a server-side price list the apps estimate from.
+While testing every account is unlimited and every version is metered (credits by action and the real cost), so plan
+sizes and the B-roll and music prices come from data. Web app: a credits pill, Account, estimates in New edit and on
+the fix button, Credits in Info. Music and sound effects wait on the Epidemic Sound partner program (the user).
+**Hosted, accounts and payments (2026-12-10), built and live at app.beaconedit.com:** Sign in with Google in the Worker
+(an allowlist while testing); plans and top-ups on Stripe (test mode, `beacon-cloud/billing.py`), an Upgrade page, the
+menu's credits as used / left; Your account with a profile (a name you set over Google's), how you sign in, plan and
+usage (prices moved to Upgrade); a test onboarding screen (get Beacon, connect an agent to the remote MCP, connect
+Cloud in the app). **Still to do (the user, 2026-12-10):** sign-in with an emailed link (a magic link, no password)
+beside Google, the user to decide when; accounts per person on Modal (each signed-in person their own edits and
+credits, not one shared token); the remote MCP (`mcp.beaconedit.com`: v1 Cloud jobs as tools behind OAuth backed by
+Google sign-in, v2 live editing sessions); the Mac app signing in to Cloud (device link) for onboarding's step 3;
+holding credits and refusing an edit past them; new accounts opening on onboarding.
+**Later, its own phase: cloud projects (the user, 2026-12-08).** Watch and edit on a phone: the project's media kept in
+the cloud while the project is in use (deleted some time after its last use, a quota per account), 720p proxies made
+there for phones, the project.json edited there and synced to the Mac as `_cloud`, exports from the originals, and a
+web or phone editor. Long-term storage in an S3-compatible bucket (R2: cheap, no download fees; Modal can mount it)
+rather than the Modal Volume, revisiting "Modal only" for storage alone.
 
 ### Permissions made easier (the user, 2026-11-27; candidate)
 
@@ -4390,6 +4527,30 @@ valid project; the rules can't drift from the app's.
   optional screenshot of the window (off: it can show their footage). The screenshot was removed 2026-12-03 (the user):
   Better Stack drops Sentry attachments; it can come back with Beacon's own storage (Beacon Cloud).
 - No fresh-Mac checklist for now.
+
+### B-roll's models from a list in this repo (the user, 2026-12-12; built)
+B-roll stays, on Replicate; what goes stale is the video models, not the planning. The models are
+`data/broll-models.json` (`data/README.md` says how to edit it), read from GitHub's `main` at launch and every six
+hours, cached for offline launches, the released file built in: a model added, repriced or made the default is an
+edit (or a contributor's pull request) to that file, no release. One default; the list checked each quarter or when a
+big model lands. No Higgsfield or other partner for now: an agent can use their MCP and import the clips; in Beacon
+Cloud Orva picks the model behind credits.
+
+### Exporting a selected still as a picture (the user, 2026-12-14; built for 0.27.0)
+⌘E with only stills selected (clip types with the `still` trait: images, text callouts, held frames) offers PNG, JPEG
+and WebP instead of video. The default is the clips alone (the user's choice), cut to what they draw with transparency
+around; JPEG is flattened over the project's background. The frame is the middle of their span. Encoded with Bun.Image
+(Beacon's FFmpeg has no JPEG or WebP encoder), cut and un-premultiplied in `@beacon/render`'s `writeStill`.
+
+### Fonts: Inter shipped, Google Fonts on demand (the user, 2026-12-14; built)
+Beacon reads the Mac's installed fonts and ships Inter and Instrument Serif. Any Google Fonts family can be used by
+name: the list is `data/google-fonts.json` in this repo (made from google/fonts by `scripts/google-fonts.ts`, a weekly
+workflow opening a pull request; read from GitHub daily, built in as released), so no API key is in the app. A family
+is downloaded quietly when previewed, picked or named by a project made elsewhere (also on Beacon Cloud), checked
+against google/fonts' git blob hash, kept in the cache's `fonts`; the project keeps only the name, so nothing in its
+format changed. The menus show Featured (about 10, in the list file) and Google Fonts, names in their own face (Google's
+subset of the name). Motion graphics embed Beacon's and downloaded Google fonts their CSS names. The Weight menu
+previews each weight on the canvas, as Font does. Not bundled: 20 fonts would add 15–30 MB and still miss the 21st.
 
 ### Beacon's user docs bundled into the MCP server (the user, 2026-12-03; when an agent without web access needs them)
 

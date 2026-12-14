@@ -52,13 +52,15 @@ export interface SheetOptions {
 
 /** Export options: codec, data rates, keyframes, profile, frame rate, size, audio. */
 export interface ExportOptions extends VideoEncoding {
-  /** A `.mp4`, `.mov`, `.gif` or `.webm` path, or a directory ending in `/` for PNG frames. */
+  /** A `.mp4`, `.mov`, `.gif` or `.webm` path (`.wav`, `.m4a`, `.mp3`: the sound alone; `.png`, `.jpg`, `.webp`: one frame), or a directory ending in `/` for PNG frames. */
   output: string;
   /** Replace an existing file (or a non-empty frames folder). */
   overwrite?: boolean;
   /** Timeline seconds; defaults to the whole project, or with `clips` their span. */
   from?: number;
   to?: number;
+  /** A picture's frame, timeline seconds; default the middle of `from`–`to` (with `clips`, of their span). */
+  at?: number;
   /** Only these timeline clips (an export of the selection): the others are left out of the picture and the sound. */
   clips?: string[];
   /** Files features write beside a video from the same range, by id (`captions`: the captions as .srt); none unless named. */

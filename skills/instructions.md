@@ -58,5 +58,7 @@ https://beaconedit.com/llms-full.txt has them all in one file.
 ## More
 Resources: `beacon://docs/guide` (the full guide: sections, media, recording,
 reviews, B-roll, captions, export), `beacon://docs/house-style` (layout),
+`beacon://docs/motion-graphics` (writing a motion graphic's page for
+`motion_code`: seekable animation, GSAP and three.js),
 `beacon://reference/commands` (every command's arguments), and workflows
 `beacon://workflows/rough-cut`, `zoom-pass`, `review`, `export`.

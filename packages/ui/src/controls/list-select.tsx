@@ -13,14 +13,17 @@ export interface ListOption {
   artClass?: string;
   /** How the option's name is drawn, in the list and on the button (a font in its own face). */
   style?: CSSProperties;
+  /** What draws it is on its way (a font's face): a spinner beside the name. */
+  busy?: boolean;
 }
 
 /**
  * A choice from a list drawn by Beacon rather than the system (whose menus tell the page nothing while open), so
  * moving over an option can preview it: `onPreview` with the option under the pointer or keys, and null when the
  * pointer leaves the list or it closes without a choice. ↑↓ move, ↩ chooses, Esc closes. With `search` (its
- * placeholder), typing narrows the list to the names containing what's typed. The button carries `data-value`, and
- * each option `data-option`.
+ * placeholder), typing narrows the list to the names containing what's typed. `onSeen` hears of options as they
+ * come near view, a screen ahead (to load what draws them); `loading` is said under them while more are on their way.
+ * The button carries `data-value`, and each option `data-option`.
  */
 export function ListSelect({
   options,
@@ -29,8 +32,10 @@ export function ListSelect({
   onPreview,
   title,
   search,
+  onSeen,
+  loading,
   ...rest
-}: { options: ListOption[]; value: string; onChange: (id: string) => void; onPreview?: (id: string | null) => void; title?: string; search?: string } & Omit<HTMLAttributes<HTMLButtonElement>, "onChange">) {
+}: { options: ListOption[]; value: string; onChange: (id: string) => void; onPreview?: (id: string | null) => void; title?: string; search?: string; onSeen?: (ids: string[]) => void; loading?: string } & Omit<HTMLAttributes<HTMLButtonElement>, "onChange">) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const [query, setQuery] = useState("");
@@ -78,6 +83,21 @@ export function ListSelect({
     document.addEventListener("pointerdown", away, true);
     return () => document.removeEventListener("pointerdown", away, true);
   }, [open]);
+
+  const onSeenNow = useRef(onSeen);
+  onSeenNow.current = onSeen;
+  useEffect(() => {
+    if (!open || !onSeenNow.current || !list.current) return;
+    const watch = new IntersectionObserver(
+      (entries) => {
+        const ids = entries.filter((e) => e.isIntersecting).map((e) => (e.target as HTMLElement).dataset.option!);
+        if (ids.length) onSeenNow.current?.(ids);
+      },
+      { root: list.current, rootMargin: "100% 0px" },
+    );
+    for (const row of list.current.querySelectorAll("[data-option]")) watch.observe(row);
+    return () => watch.disconnect();
+  }, [open, needle, options.length]);
 
   // Unmounted while open (the effect removed, another clip selected): the canvas goes back to what it is.
   useEffect(() => () => preview(null), []);
@@ -177,8 +197,10 @@ export function ListSelect({
               {o.art && <img src={o.art} alt="" className="h-[54px] w-24 shrink-0 rounded-sm" draggable={false} />}
               {o.artClass && <span className={`h-16 w-24 shrink-0 rounded-sm bg-cover bg-center ${o.artClass}`} data-option-art />}
               {o.label}
+              {o.busy && <span className="ml-2 inline-block size-2.5 animate-spin rounded-full border-[1.5px] border-text-faint border-t-transparent align-middle" data-option-busy />}
             </div>,
           ])}
+          {loading && <div className="flex items-center gap-2 px-2 py-1.5 text-text-faint" data-list-loading><span className="inline-block size-3 animate-spin rounded-full border-2 border-text-faint border-t-transparent" />{loading}</div>}
           </div>
         </div>
       )}

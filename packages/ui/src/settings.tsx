@@ -12,10 +12,13 @@ import { MemorySettings, type MemoryHost } from "./memory-settings";
 
 export interface SettingsHost extends SyncCheckHost, TranscriptsHost, ShortcutsHost, MemoryHost {
   run(command: string, args?: unknown, label?: string): void;
+  appQuery(name: string, args?: unknown): Promise<unknown>;
   setAppSettings(patch: SettingsPatch): void;
   proxySpace(): Promise<number>;
   deleteAllProxies(): Promise<number>;
   chooseFolder(start: string): Promise<string | null>;
+  /** Opens a web page in the user's browser (Beacon Cloud's page). */
+  openUrl(url: string): void;
 }
 
 const space = (bytes: number) =>
@@ -80,7 +83,7 @@ function SettingsWindow({ app: { tab: opening, devices, resources, preferences, 
             </button>
           ))}
         </nav>
-        <div className={`min-w-0 flex-1 pr-1 ${tab === "shortcuts" ? "flex flex-col" : "overflow-y-auto"}`} data-settings-section={tab}>
+        <div className={`min-w-0 flex-1 pr-1 ${tab === "shortcuts" ? "flex flex-col" : "overflow-y-auto [scrollbar-gutter:stable]"}`} data-settings-section={tab}>
           {tab === "general" && (
             <div className="flex flex-col gap-3">
               <Row label="Export Color Space" hint="BT.709 is standard. sRGB matches the editor in QuickTime.">
@@ -176,7 +179,16 @@ function SettingsWindow({ app: { tab: opening, devices, resources, preferences, 
             </div>
           )}
           {tab === "ai" && prefs && keys && (
-            <AiSettings prefs={prefs} secrets={keys} host={host} changed={setPrefs} keySet={(id, set) => setKeys((all) => all?.map((k) => (k.id === id ? { ...k, set } : k)))} waiting={waiting} />
+            <AiSettings
+              prefs={prefs}
+              secrets={keys}
+              host={host}
+              changed={setPrefs}
+              keySet={(id, set) => setKeys((all) => all?.map((k) => (k.id === id ? { ...k, set } : k)))}
+              waiting={waiting}
+              // Opened straight to AI (a missing key's Open Settings…, an agent): Your Keys; browsed to: Beacon Cloud.
+              start={opening === "ai" ? "keys" : "cloud"}
+            />
           )}
           {tab === "memory" && <MemorySettings host={host} />}
           {tab === "shortcuts" && <ShortcutsSettings host={host} />}

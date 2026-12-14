@@ -8,6 +8,7 @@ const symbols = {
   beacon_last_error: { args: [], returns: FFIType.ptr },
   beacon_string_free: { args: [FFIType.ptr], returns: FFIType.void },
   beacon_font_families: { args: [], returns: FFIType.ptr },
+  beacon_register_font: { args: [FFIType.ptr], returns: FFIType.i32 },
   beacon_text_layout: { args: [FFIType.ptr], returns: FFIType.ptr },
   beacon_trec_open: { args: [FFIType.ptr], returns: FFIType.ptr },
   beacon_trec_close: { args: [FFIType.ptr], returns: FFIType.void },
@@ -80,7 +81,7 @@ export async function runWorker<T>(args: string[]): Promise<T> {
 
 /** `BEACON_FFI_PATH` overrides the dylib location (e.g. inside the app bundle). */
 function libraryPath(): string {
-  const path = process.env.BEACON_FFI_PATH ?? enginePath("libbeacon_ffi.dylib");
+  const path = process.env.BEACON_FFI_PATH ?? enginePath(ON_MAC ? "libbeacon_ffi.dylib" : "libbeacon_ffi.so");
   if (!existsSync(path)) {
     throw ON_MAC ? new Error(`beacon-ffi library not found at ${path}; run \`bun run build:engine\``) : needsMac("Drawing frames, text and effects");
   }

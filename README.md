@@ -91,7 +91,7 @@ ffmpeg`, or `BEACON_TOOLS_DIR`). Its guide is the server's `beacon://docs/cloud`
 
 ```sh
 gh release download -R Orva-Studio/beacon -p 'beacon-linux-x64.tar.gz'
-tar -xzf beacon-linux-x64.tar.gz      # ./beacon
+tar -xzf beacon-linux-x64.tar.gz      # ./beacon, and ./fonts beside it (Beacon's own)
 claude mcp add beacon -- "$PWD/beacon"
 ./beacon validate Project.beproj      # before handing a project over
 ```

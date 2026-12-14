@@ -7,6 +7,8 @@ import { DerivedData } from "@beacon/render";
 import { assetName, EASINGS, ease, evaluate, keysLabel, mediaBounds, projectDuration, secondsToTicks, ticksToSeconds, trimBounds, type Clip, type SourceDef } from "@beacon/model";
 import { openPage } from "./browser";
 import { serveUi } from "./serve";
+import { setOpenPage } from "../../packages/features/src/cloud/auth";
+import { signInStandIn } from "../../packages/core/__tests__/helpers/cloud-sign-in";
 import { tool } from "@beacon/media";
 import { regionOfClip } from "@beacon/features";
 import { BAND, clipBox, COMMENTS_TOP, cornerButtons, DEFAULT_EXPORT, exportFileChoices, exportOptions, headerIcons, headerWidth, LANE, recordingTitle, RULER, TRACKS_TOP } from "@beacon/ui";
@@ -389,7 +391,7 @@ test.skipIf(skip)("a counting text callout shows its number counting from From t
   for (let n = (await ui.core.history(ui.handle)).undo.length - steps; n > 0; n--) await ui.core.undo(ui.handle);
 });
 
-test.skipIf(skip)("a text callout's Font menu shows each font in its own face, narrows as you type, previews the font under the pointer on the canvas with no edit, and a click sets it in one step", async () => {
+test.skipIf(skip)("a text callout's Font menu shows each font in its own face, narrows as you type, previews the font under the pointer on the canvas with no edit, and a click sets it in one step; its Weight menu the same", async () => {
   await select([callout.id]);
   await run("inspector.tab", { tab: "callout" });
   await page.until("!!document.querySelector('[data-font]')");
@@ -414,7 +416,10 @@ test.skipIf(skip)("a text callout's Font menu shows each font in its own face, n
     await page.click(...(await centre("[data-font]")));
     await page.until("document.querySelectorAll('[data-option]').length > 5");
     expect(await page.evaluate<string>(`document.querySelector('[data-option="Montserrat"]').style.fontFamily`)).toMatch(/Montserrat/);
-    expect(await page.evaluate<string[]>("[...document.querySelectorAll('[data-option-group]')].map((g) => g.textContent)")).toEqual(["Your fonts", "All fonts"]);
+    expect(await page.evaluate<string[]>("[...document.querySelectorAll('[data-option-group]')].map((g) => g.textContent)")).toEqual(["Your fonts", "Featured", "All fonts", "Google Fonts"]);
+    // Google's whole list is there to search, after the fonts installed.
+    expect(await page.evaluate<boolean>(`!!document.querySelector('[data-option="Pacifico"]')`)).toBe(true);
+    expect(await page.evaluate<string>(`document.querySelector('[data-option="Bebas Neue"]').previousElementSibling?.textContent ?? ""`)).not.toBe("All fonts");
     expect(await page.evaluate<boolean>("document.activeElement?.hasAttribute('data-list-search')")).toBe(true);
 
     await type("menl");
@@ -444,6 +449,28 @@ test.skipIf(skip)("a text callout's Font menu shows each font in its own face, n
     await page.until("/Menlo/.test(document.querySelector('[data-font] span').style.fontFamily)");
     await Bun.sleep(200);
     expect(pixels().equals(menlo)).toBe(true);
+    await ui.core.undo(ui.handle);
+    await shown(menlo);
+
+    // Weight, the same: each weight in its own, previewed under the pointer with no edit, set by a click in one step.
+    const weight = () => (clip(callout.id).props.callout as { text: { weight: number } }).text.weight;
+    const was = weight();
+    const now = pixels();
+    await page.click(...(await centre("[data-weight]")));
+    await page.until("!!document.querySelector('[data-option=\"300\"]')");
+    expect(await page.evaluate<string>(`document.querySelector('[data-option="300"]').style.fontWeight`)).toBe("300");
+    const other = was === 300 ? "700" : "300";
+    await page.hover(...(await centre(`[data-option="${other}"]`)));
+    await shown(now);
+    expect(weight()).toBe(was);
+    expect((await ui.core.history(ui.handle)).undo.length).toBe(steps);
+    await page.key("Escape", "Escape");
+    await shown(now, true);
+    await page.click(...(await centre("[data-weight]")));
+    await page.until(`!!document.querySelector('[data-option="${other}"]')`);
+    await page.click(...(await centre(`[data-option="${other}"]`)));
+    await arrived(() => weight() === Number(other));
+    expect((await ui.core.history(ui.handle)).undo.length - steps).toBe(1);
     await ui.core.undo(ui.handle);
   } finally {
     ui.core.detachView(ui.handle);
@@ -893,6 +920,68 @@ test.skipIf(skip)("the speech model is downloaded only when the user agrees, wit
   await page.until("!document.querySelector('[data-resource]')");
 });
 
+test.skipIf(skip)("Settings › AI opens on Beacon Cloud: Sign In goes through the browser, then it shows who, the credits left and each edit, opened on the web; Sign Out; Your Keys has the keys, Use in Beacon Cloud and model choices; opened to add a key, it's on Your Keys", async () => {
+  const button = (label: string) => `[...document.querySelectorAll('button')].find((b) => b.textContent === '${label}')`;
+  const sheet = async (tab: string) => ({ exportColorSpace: "bt709", autoProxy: { recording: true, video: true }, proxyMode: "quiet", resources: [], preferences: await ui.core.preferences(), secrets: await ui.core.secrets(), tab });
+  const { server, browse } = signInStandIn();
+  process.env.BEACON_CLOUD_AUTH = `http://localhost:${server.port}`;
+  setOpenPage((url) => void browse(url));
+  const opened: string[] = [];
+  const openUrl = ui.core.openUrl;
+  ui.core.openUrl = async (url) => void opened.push(url);
+  try {
+    // Browsed to from General: Beacon Cloud first, signed out.
+    ui.send("settingsSheet", await sheet("general"));
+    await page.until("!!document.querySelector('[data-section=\"ai\"]')");
+    await page.evaluate("document.querySelector('[data-section=\"ai\"]').click()");
+    await page.until("!!document.querySelector('[data-cloud-sign-in]')");
+    expect(await has('[data-secret="openai-api-key"]')).toBe(false);
+    expect(await has('[data-secret="firecrawl-api-key"]')).toBe(false);
+    await page.evaluate("document.querySelector('[data-cloud-open]').click()");
+    await arrived(() => opened.length === 1);
+    // Signed out, it opens what Beacon Cloud is, not the web app's sign-in.
+    expect(opened).toEqual(["https://beaconedit.com/cloud/"]);
+    // Sign In: the browser answers, and the tab shows the account.
+    await page.evaluate("document.querySelector('[data-cloud-sign-in]').click()");
+    await page.until("document.querySelector('[data-cloud-email]')?.textContent === 'ada@example.com'", 10000);
+    expect(await page.evaluate<string>("document.querySelector('[data-cloud-credits]').textContent")).toContain("412 left");
+    expect(await page.evaluate<string[]>("[...document.querySelectorAll('[data-cloud-edit]')].map((e) => e.textContent)")).toEqual([expect.stringContaining("Launch video"), expect.stringContaining("Short")]);
+    await page.evaluate("document.querySelector('[data-cloud-edit=\"job-c\"]').click()");
+    await arrived(() => opened.length === 2);
+    expect(opened[1]).toBe("https://app.beaconedit.com/?edit=job-a");
+    await page.evaluate("document.querySelector('[data-cloud-account]').click()");
+    await arrived(() => opened.length === 3);
+    expect(opened[2]).toBe("https://app.beaconedit.com/?page=account");
+    // Sign Out: signed out again.
+    // Your Keys and back: the account shows at once, read again behind it; the beta's access token isn't offered.
+    const toTab = (id: string) => page.evaluate(`document.querySelector('[data-ai-tab] [data-option="${id}"]').click()`);
+    await toTab("keys");
+    await page.until("!document.querySelector('[data-ai-cloud]')");
+    expect(await has('[data-secret="beacon-cloud-token"]')).toBe(false);
+    await toTab("cloud");
+    expect(await page.evaluate<string | null>("document.querySelector('[data-cloud-email]')?.textContent ?? null")).toBe("ada@example.com");
+    await page.until("!document.querySelector('[data-cloud-updating]')");
+    await page.evaluate("document.querySelector('[data-cloud-sign-out]').click()");
+    await page.until("!!document.querySelector('[data-cloud-sign-in]')");
+  } finally {
+    ui.core.openUrl = openUrl;
+    delete process.env.BEACON_CLOUD_AUTH;
+    server.stop(true);
+  }
+  await expect(ui.core.openUrl("file:///etc/hosts")).rejects.toThrow("only https pages");
+  // Your Keys: the keys, and who makes motion graphics (Gemini one of them).
+  await page.evaluate("document.querySelector('[data-ai-tab] [data-option=\"keys\"]').click()");
+  await page.until(`!!document.querySelector('[data-secret="openai-api-key"] input')`);
+  expect(await page.evaluate<string[]>("[...document.querySelectorAll('[data-preference=motionPlanner] option')].map((o) => o.textContent)")).toContain("Gemini");
+  // Whether the keys go with a cloud job: shown, and on unless turned off.
+  expect(await page.evaluate<string>("document.querySelector('[data-preference=cloudKeys]').value")).toBe("on");
+  await page.evaluate(`${button("Close")}?.click()`);
+  // Opened straight to AI (an Open Settings… for a missing key): Your Keys.
+  ui.send("settingsSheet", await sheet("ai"));
+  await page.until(`!!document.querySelector('[data-secret="openai-api-key"] input')`);
+  expect(await has("[data-ai-cloud]")).toBe(false);
+});
+
 test.skipIf(skip)("Settings › Transcripts picks the transcriber; OpenAI's waits for a key, says the audio is uploaded, and removing the key goes back to Whisper", async () => {
   const model = { id: "whisper-model", title: "Whisper large-v3-turbo speech model", description: "", bytes: 574_041_195, present: false };
   const button = (label: string) => `[...document.querySelectorAll('button')].find((b) => b.textContent === '${label}')`;
@@ -917,6 +1006,9 @@ test.skipIf(skip)("Settings › Transcripts picks the transcriber; OpenAI's wait
   // Every key is in Settings › AI: added there, OpenAI's is chosen and Settings comes back here.
   await page.evaluate(`${button("Add Key in AI…")}.click()`);
   await page.until(`!!document.querySelector('[data-secret="openai-api-key"] input')`);
+  // Beacon Cloud is signed in to, not given a token here.
+  expect(await page.evaluate<boolean>(`!!document.querySelector('[data-secret="beacon-cloud-token"]')`)).toBe(false);
+  expect(await page.evaluate<boolean>(`!!document.querySelector('[data-secret="openrouter-api-key"] input')`)).toBe(true);
   await page.click(...(await centre('[data-secret="openai-api-key"] input')));
   await type("sk-test-123");
   await page.key("Enter", "Enter");
@@ -926,6 +1018,9 @@ test.skipIf(skip)("Settings › Transcripts picks the transcriber; OpenAI's wait
   expect(await has('[data-api-key="set"]')).toBe(true);
   // An agent can't choose an option whose key is missing; without its key, OpenAI's goes back to Whisper.
   await page.evaluate(`document.querySelector('[data-section="ai"]').click()`);
+  // Browsed to, AI opens on Beacon Cloud: the keys are on Your Keys.
+  await page.until("!!document.querySelector('[data-ai-tab]')");
+  await page.evaluate(`document.querySelector('[data-ai-tab] [data-option="keys"]').click()`);
   await page.until(`document.querySelector('[data-secret="openai-api-key"]')?.dataset.apiKey === 'set'`);
   await page.evaluate(`[...document.querySelectorAll('[data-secret="openai-api-key"] button')].find((b) => b.textContent === 'Remove').click()`);
   await arrived(() => ui.menus.includes("setSecret:openai-api-key=removed"));
@@ -964,6 +1059,9 @@ test.skipIf(skip)("Settings › Best Take picks who keeps the best of a retake: 
   await pick("transcriber", "whisper");
   await arrived(() => ui.menus.includes("setPreference:transcriber=whisper"));
   await page.evaluate(`document.querySelector('[data-section="ai"]').click()`);
+  // Browsed to, AI opens on Beacon Cloud: the keys are on Your Keys.
+  await page.until("!!document.querySelector('[data-ai-tab]')");
+  await page.evaluate(`document.querySelector('[data-ai-tab] [data-option="keys"]').click()`);
   await page.until(`document.querySelector('[data-secret="openai-api-key"]')?.dataset.apiKey === 'set'`);
   await page.evaluate(`[...document.querySelectorAll('[data-secret="openai-api-key"] button')].find((b) => b.textContent === 'Remove').click()`);
   await page.until(`document.querySelector('[data-secret="openai-api-key"]')?.dataset.apiKey === 'unset'`);
@@ -1300,6 +1398,37 @@ test.skipIf(skip)("⌘E with clips selected exports only those: just audio clips
   expect(await page.evaluate<string | null>(label("Audio only"))).toBe("false");
   expect(await disabled("Audio only")).toBe(false);
   await page.key("Escape", "Escape");
+}, 90_000);
+
+test.skipIf(skip)("⌘E with a still selected (text, an image) offers it as a picture: PNG, JPEG or WebP, Quality for the last two, cut to its edges; Whole Video goes back to video", async () => {
+  const text = { text: "Picture", font: "Helvetica Neue", weight: 700, italic: false, size: 96, color: [1, 1, 1, 1], tracking: 0, lineSpacing: 0, align: "center", valign: "center" };
+  const id = (await run("edit.addAnnotation", { type: "callout", time: 1, duration: 2, props: { callout: { shape: "text", width: 600, height: 200, cornerRadius: 8, text } } })).results[0] as string;
+  await select([id]);
+  await page.key("e", "KeyE", ["meta"]);
+  await page.until("!!document.querySelector('[data-export-picture]')");
+  const formats = () => page.evaluate<string[]>("[...document.querySelectorAll('[data-export-format] option')].map((o) => o.value)");
+  expect(await formats()).toEqual(["png", "jpg", "webp"]);
+  // A picture has no time or sound: no Audio only, Speed or Options.
+  expect(await page.evaluate<boolean>("document.body.innerText.includes('Audio only') || [...document.querySelectorAll('button')].some((b) => /^Options/.test(b.textContent ?? ''))")).toBe(false);
+  expect(await has("input[name=export-quality], [data-name=export-quality]")).toBe(false);
+  await page.evaluate(`(() => { const s = document.querySelector('[data-export-format]'); s.value = 'jpg'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await page.until("document.body.innerText.includes('Quality')");
+  await page.key("Enter", "Enter");
+  const out = join(tmpdir(), "project selection.jpg");
+  await arrived(() => existsSync(out), 60_000);
+  const probe = Bun.spawnSync([tool("ffprobe"), "-v", "error", "-show_entries", "stream=width,height,codec_name", "-of", "csv=p=0", out]).stdout.toString().trim().split(",");
+  expect(probe[0]).toBe("mjpeg");
+  expect(Number(probe[1])).toBeLessThan(600);
+  rmSync(out, { force: true });
+  // Whole Video: the video formats and their options again.
+  await page.key("e", "KeyE", ["meta"]);
+  await page.until("!!document.querySelector('[data-export-picture]')");
+  await page.evaluate("document.querySelector('[data-export-whole]').click()");
+  await page.until("!document.querySelector('[data-export-picture]')");
+  expect(await formats()).toEqual(["mp4", "mov", "gif", "webm"]);
+  await page.key("Escape", "Escape");
+  await page.until("!document.querySelector('[data-export-only]')");
+  await ui.core.undo(ui.handle);
 }, 90_000);
 
 test.skipIf(skip)("Export's data rate is Automatic by default, by the output's size and rate", async () => {
@@ -6024,6 +6153,39 @@ test.skipIf(skip)("learned shortcuts: an effect used 5 times over 2 days is offe
     await select([]);
   }
 }, 30_000);
+
+test.skipIf(skip)("a leader shortcut's keys count its use; one of Beacon's unused for two weeks of editing is asked about in a toast, and Remove takes it off the leader, its action staying", async () => {
+  const saved = ui.core.readConfig("learned.json");
+  const onLeader = (keys: { key: string; then?: unknown[] }[]) => keys.some((k) => k.key === ":" && k.then?.length);
+  const prev = (await ui.core.shortcuts()).find((s) => s.keys.some((k) => keysLabel(k) === ": ["))!;
+  let removed: string[] = [];
+  try {
+    // : [ used: counted by its action, today.
+    await page.key(":", "Semicolon", ["shift"]);
+    await page.until("!!document.querySelector('[data-leader]')");
+    await page.key("[", "BracketLeft");
+    await arrived(() => !!((ui.core.readConfig("learned.json") as { used?: Record<string, string> }).used ?? {})[prev.id]);
+    expect(Object.keys((ui.core.readConfig("learned.json") as { used: Record<string, string> }).used)).toContain(prev.id);
+    // Twenty days of editing since uses were first counted, and nothing else used: asked about, one at a time.
+    const day = (n: number) => { const d = new Date(Date.now() - n * 24 * 3600 * 1000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+    const file = ui.core.readConfig("learned.json") as Record<string, unknown>;
+    ui.core.writeConfig("learned.json", { ...file, since: day(20), days: Array.from({ length: 20 }, (_, n) => day(20 - n)) });
+    await ui.core.memoryChange({ leader: { used: prev.id } });
+    await page.until("!!document.querySelector('[data-leader-ask]')");
+    expect(await page.evaluate<string>("document.querySelector('[data-leader-ask]').textContent")).toMatch(/^You haven't used : .+ in two weeks of editing\. Remove it from the : menu\?It stays in the Command Palette/);
+    removed = (await page.evaluate<string>("document.querySelector('[data-leader-ask]').dataset.leaderAsk")).split(" ");
+    expect(removed).not.toContain(prev.id);
+    await page.evaluate("document.querySelector('[data-leader-remove]').click()");
+    for (let i = 0; i < 100 && (await ui.core.shortcuts()).some((s) => removed.includes(s.id) && onLeader(s.keys)); i++) await Bun.sleep(20);
+    const after = (await ui.core.shortcuts()).filter((s) => removed.includes(s.id));
+    expect(after).toHaveLength(removed.length);
+    expect(after.some((s) => onLeader(s.keys))).toBe(false);
+  } finally {
+    await page.key("Escape", "Escape");
+    for (const id of removed) await ui.core.shortcutReset(id).catch(() => {});
+    ui.core.writeConfig("learned.json", saved ?? {});
+  }
+});
 
 test.skipIf(skip)("an effect folded on a clip stays folded after selecting something else and coming back", async () => {
   const steps = (await ui.core.history(ui.handle)).undo.length;

@@ -1,7 +1,7 @@
 import { closeSync, constants, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { z } from "zod";
-import { renderHtml } from "@beacon/media";
+import { ensureFonts, renderHtml } from "@beacon/media";
 import {
   clipEnd,
   defineAction,
@@ -30,7 +30,7 @@ import { heardWords, regionOfClip, timelineSpan, trackIndex } from "../broll";
 import { CustomStylesSchema, styleFromFile, type CustomStyle } from "../text-file";
 import { KIND_GUIDE, KINDS, PieceSchema, tidy } from "./blocks";
 import { compose, revise, writeIdea, type Said } from "./compose";
-import { css, page, template } from "./html";
+import { css, cssFamilies, page, template } from "./html";
 import { DEFAULT_LOOK, lookOf, LOOKS } from "./looks";
 
 export { KINDS, KIND_GUIDE, type Piece } from "./blocks";
@@ -40,9 +40,9 @@ export { CONTRACT as MOTION_CONTRACT, page as motionPage } from "./html";
 const TRACK = "Motion graphics";
 const OPENAI = "openai-api-key";
 const ANTHROPIC = "anthropic-api-key";
-const FIRECRAWL = "firecrawl-api-key";
+const OPENROUTER = "openrouter-api-key";
 /** Who writes it, as the user reads it. */
-const WHO: Record<string, string> = { openai: "OpenAI", claude: "Claude", apple: "Apple's on-device model" };
+const WHO: Record<string, string> = { openai: "OpenAI", claude: "Claude", gemini: "Gemini", apple: "Apple's on-device model" };
 /** Who writes motion graphics: its own choice, in Settings › AI, apart from B-roll's planner. */
 const PLANNER = "motionPlanner";
 /** A placeholder added at the playhead lasts this long. */
@@ -227,7 +227,9 @@ function saidUnder(clip: Clip, ctx: ActionContext): Said {
 const key = (env: { secret: (id: string) => Promise<string | undefined> }, planner: string) => async () =>
   planner === "claude"
     ? ((await env.secret(ANTHROPIC)) ?? fail("no Anthropic API key: add one in Settings › AI, or choose another maker in Settings › AI"))
-    : ((await env.secret(OPENAI)) ?? fail("no OpenAI API key: add one in Settings › AI, or choose another maker in Settings › AI"));
+    : planner === "gemini"
+      ? ((await env.secret(OPENROUTER)) ?? fail("no OpenRouter API key (Gemini): add one in Settings › AI, or choose another maker in Settings › AI"))
+      : ((await env.secret(OPENAI)) ?? fail("no OpenAI API key: add one in Settings › AI, or choose another maker in Settings › AI"));
 
 /** What drawing a clip needs, read from it when the action starts: its box (as it shows now), length and Look. */
 /**
@@ -258,6 +260,8 @@ async function draw(env: TaskEnv, html: string, d: ReturnType<typeof drawing>, n
       out = join(dir, `${stem} ${n}.mov`);
     }
   }
+  // A Google font the page names is downloaded first, so the page can embed it.
+  await ensureFonts([...cssFamilies(html), d.look.heading.font, d.look.body.font, d.fallbackFont]);
   const doc = page(html, d);
   writeFileSync(out.replace(/\.mov$/, ".html"), doc);
   await renderHtml({ html: doc, width: d.width, height: d.height, fps: FPS, seconds: d.length, out, progress });
@@ -511,7 +515,7 @@ const make = defineAction({
         run: async (env) => {
           env.progress(0.05, planner === "apple" ? "Apple's on-device model is picking the graphic" : `${WHO[planner] ?? planner} is designing the graphic`);
           const meter = { cost: 0 };
-          const web = { key: await env.secret(FIRECRAWL), progress: (stage: string) => env.progress(0.15, stage) };
+          const web = { progress: (stage: string) => env.progress(0.15, stage) };
           const html = await compose({ prompt, said, width: d.width, height: d.height, length: d.length, look: d.look, ...(reference ? { reference } : {}), ...(skill ? { skill } : {}) }, planner, key(env, planner), meter, web);
           env.progress(0.3, "Drawing it");
           const asset = await draw(env, html, d, prompt, (f) => env.progress(0.3 + f * 0.65, "Drawing it"));
@@ -560,7 +564,7 @@ const reviseAction = defineAction({
         run: async (env) => {
           env.progress(0.05, `${WHO[planner] ?? planner} is revising the graphic`);
           const meter = { cost: 0 };
-          const web = { key: await env.secret(FIRECRAWL), progress: (stage: string) => env.progress(0.15, stage) };
+          const web = { progress: (stage: string) => env.progress(0.15, stage) };
           const html = await revise({ prompt: brief, said, width: d.width, height: d.height, length: d.length, look: d.look, ...(skill ? { skill } : {}) }, take.html, note, planner, key(env, planner), meter, web);
           env.progress(0.3, "Drawing it");
           const name = `Revised: ${note}`;
@@ -577,7 +581,7 @@ const reviseAction = defineAction({
 const code = defineAction({
   id: "motion.code",
   description:
-    "Draw a motion graphic (`clip`, else the selected one) from `html` written by hand (the inside of its page's <body>, as the take it shows has it: motion.page gives the whole page) as a new take made by \"you\", no AI and no cost, one undo step; a clip not made yet gets it as its first take, named from its prompt. Runs as a job",
+    "Draw a motion graphic (`clip`, else the selected one) from `html` written by hand (the inside of its page's <body>, as the take it shows has it: motion.page gives the whole page; beacon://docs/motion-graphics says how to write one: seekable animation, GSAP and three.js by naming them) as a new take made by \"you\", no AI and no cost, one undo step; a clip not made yet gets it as its first take, named from its prompt. Runs as a job",
   args: z.strictObject({ clip: z.string().min(1).optional(), html: z.string().trim().min(1) }),
   resolve: ({ clip: id, html }, ctx) => {
     const clip = targets(ctx, id ? [id] : undefined)[0]!;
@@ -742,17 +746,18 @@ export const motion = defineFeature({
   actions: [add, refer, write, make, reviseAction, code, render],
   secrets: [
     { id: ANTHROPIC, title: "Anthropic API key" },
-    { id: FIRECRAWL, title: "Firecrawl API key" },
+    { id: OPENROUTER, title: "OpenRouter API key" },
   ],
   preferences: [
     {
       id: PLANNER,
       title: "Motion graphics made by",
-      description: "Who writes motion graphics (Make) and their Auto prompts: OpenAI (the default), Claude or Apple's model; picked in Settings › AI",
+      description: "Who writes motion graphics (Make) and their Auto prompts: OpenAI (the default), Claude, Gemini or Apple's model; picked in Settings › AI",
       options: [
         { id: "apple", title: "Apple, on this Mac", description: "Templates only: free, offline, plain" },
         { id: "openai", title: "OpenAI", description: "Designs anything. About $0.10–0.20 a Make, on your key", secret: OPENAI, online: true },
         { id: "claude", title: "Claude", description: "Designs anything. About $0.20–0.35 a Make, on your key", secret: ANTHROPIC, online: true },
+        { id: "gemini", title: "Gemini", description: "Designs anything, through OpenRouter, on your key", secret: OPENROUTER, online: true },
       ],
       default: "openai",
     },

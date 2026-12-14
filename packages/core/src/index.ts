@@ -17,6 +17,7 @@ export {
   jsonSchemaOf,
   keyOfCode,
   isAudioFormat,
+  isImageFormat,
   KeysSchema,
   keysLabel,
   locateTrack,

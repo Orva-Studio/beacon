@@ -11,7 +11,11 @@ use std::ptr;
 use beacon_media::Trec;
 
 mod audio;
+#[cfg(target_os = "macos")]
 mod drag;
+#[cfg(not(target_os = "macos"))]
+mod elsewhere;
+#[cfg(target_os = "macos")]
 mod focus;
 mod preview;
 mod render;
@@ -104,6 +108,13 @@ pub extern "C" fn beacon_font_families() -> *mut c_char {
         let json = serde_json::to_string(&beacon_render::text::families()).map_err(|e| e.to_string())?;
         c_string(json)
     })
+}
+
+/// Makes a font file fetched while Beacon runs (a Google font) usable; text already drawn is drawn again.
+/// 0 when registered, 1 when the system refused the file, -1 on a bad argument.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn beacon_register_font(path: *const c_char) -> i32 {
+    guard(-1, || Ok(if beacon_render::text::register_font(std::path::Path::new(str_arg(path)?)) { 0 } else { 1 }))
 }
 
 /// A callout's text laid out as the renderer draws it (`TextSpec` JSON in, line layouts JSON out), for

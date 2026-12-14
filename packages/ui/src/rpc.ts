@@ -195,6 +195,8 @@ export interface ExportSettings {
   files: string[];
   /** The whole file played faster, 1 to 2 (1.2 for a Short); remembered with the rest, for every project. */
   speed: number;
+  /** A .jpg or .webp picture's, 1 to 100. */
+  quality: number;
 }
 
 /** What File > Export opens the dialog with. */
@@ -205,7 +207,7 @@ export interface ExportSheet {
   /** Export Selection: the in/out range. */
   range?: { in: number; out: number };
   /** Export Selection with clips selected (it wins over the range): only those, over their span. */
-  clips?: { ids: string[]; in: number; out: number; silent?: boolean; usual?: Pick<ExportSettings, "format" | "audio"> };
+  clips?: { ids: string[]; in: number; out: number; silent?: boolean; still?: boolean; usual?: Pick<ExportSettings, "format" | "audio"> };
   canvas: { width: number; height: number; fps: number };
   /** The project's length in seconds, for the file's length at the chosen speed. */
   duration: number;
@@ -355,6 +357,10 @@ export type AppRPC = {
       binFrame: { params: { asset: string; time: number }; response: string | null };
       /** Show a file in the project's folder in Finder. */
       reveal: { params: { path: string }; response: { ok: boolean; error?: string } };
+      /** A query about the app (an account), with or without a project open. */
+      appQuery: { params: { name: string; args?: unknown }; response: { ok: boolean; result?: unknown; error?: string } };
+      /** Open a web page (https) in the user's browser. */
+      openUrl: { params: { url: string }; response: { ok: boolean; error?: string } };
       /** Starts a media item's background analysis unless it is running (Remove Silences' missing transcripts). */
       analyze: { params: { key: string; asset: string }; response: void };
       /** A folder picked in the Finder dialog, starting at `start`. */

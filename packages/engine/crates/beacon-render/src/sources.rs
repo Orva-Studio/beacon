@@ -328,8 +328,11 @@ const READ_AHEAD: usize = 3;
 /// The smallest power-of-two reduction that still has at least one source
 /// pixel per output pixel at `scale` (output pixels per source pixel).
 pub fn decode_factor(scale: f64) -> f64 {
+    // Away from a Mac every frame is converted on the CPU and uploaded at the decoded size, so exactly half
+    // (4K in a 1080p export) is decoded at half: a quarter of the pixels to convert and upload.
+    let margin = if cfg!(target_os = "macos") { 1.05 } else { 1.0 - 1e-6 };
     let mut f = 1.0;
-    while f / 2.0 >= scale * 1.05 && f > 1.0 / 16.0 {
+    while f / 2.0 >= scale * margin && f > 1.0 / 16.0 {
         f /= 2.0;
     }
     f

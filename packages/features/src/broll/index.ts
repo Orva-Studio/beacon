@@ -28,11 +28,11 @@ import {
 } from "@beacon/model";
 import { streamOf, visualSize } from "../media";
 import { timelineWords } from "../transcript";
-import { DEFAULT_MODEL, lengthFor, nearestAspect, resolutionOf, shotCost, VIDEO_MODELS, videoModel, type Resolution, type VideoModel } from "./models";
+import { defaultModel, lengthFor, nearestAspect, refreshModels, resolutionOf, shotCost, VIDEO_MODELS, videoModel, type Resolution, type VideoModel } from "./models";
 import { planOnDevice, planShots, tile, PLAN_MODEL, type PlanStage } from "./plan";
 import { generate, limits, type Limits, type MakeStage } from "./replicate";
 
-export { VIDEO_MODELS, videoModel, resolutionOf, shotCost, nearestAspect, lengthFor } from "./models";
+export { VIDEO_MODELS, videoModel, resolutionOf, shotCost, nearestAspect, lengthFor, refreshModels, readModels, resetModels, defaultModel } from "./models";
 
 const TOKEN = "replicate-api-token";
 const OPENAI = "openai-api-key";
@@ -846,13 +846,19 @@ export const broll = defineFeature({
       id: "brollModel",
       title: "B-roll model",
       description: "The text-to-video model B-roll's footage is made with, through Replicate on your token",
-      options: VIDEO_MODELS.map((m) => ({
-        id: m.id,
-        title: m.title,
-        description: `About $${(m.perSecond["1080p"] ?? m.perSecond["720p"])!.toFixed(2)}/s · ${m.aspects.length > 3 ? "most shapes" : m.aspects.join(", ")} · ${m.durations[0]}–${m.durations.at(-1)} s shots`,
-        online: true,
-      })),
-      default: DEFAULT_MODEL,
+      // Read when asked, so a list read since launch (data/broll-models.json) shows; asking reads it again when due.
+      get options() {
+        void refreshModels();
+        return VIDEO_MODELS.map((m) => ({
+          id: m.id,
+          title: m.title,
+          description: `About $${(m.perSecond["1080p"] ?? m.perSecond["720p"])!.toFixed(2)}/s · ${m.aspects.length > 3 ? "most shapes" : m.aspects.join(", ")} · ${m.durations[0]}–${m.durations.at(-1)} s shots`,
+          online: true,
+        }));
+      },
+      get default() {
+        return defaultModel();
+      },
     },
     {
       id: "brollResolution",

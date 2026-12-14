@@ -216,7 +216,9 @@ with the intent → fix → repeat.
 ## Export
 `export_start` renders in the background (H.264 by default, about real time
 for 4K sources); poll `job_status` with `wait`. Exports go wherever the user
-asks; default to `~/Movies/Beacon/<name>.mp4`.
+asks; default to `~/Movies/Beacon/<name>.mp4`. A `.png`, `.jpg` or `.webp`
+path writes one frame (`at`); with `clips`, just those clips cut to their
+edges, transparent around, as the Export sheet does for a selected image.
 
 ## Workflows
 `rough-cut`, `zoom-pass`, `review` and `export` walk through the common

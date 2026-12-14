@@ -117,6 +117,7 @@ export class Tasks {
       const finish = await task.run({
         progress,
         secret: (id) => this.config.secrets.get(id),
+        saveSecret: async (id, value) => void (await this.config.setSecret(id, value)),
         pref: p.data.pref,
         mediaDir,
         bounceAudio: (clips, range, path) => this.#bounceAudio(p, clips, range, scratch(path, mediaDir)),

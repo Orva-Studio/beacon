@@ -93,6 +93,7 @@ export interface StoreOptions {
   historyLimit?: number;
   data?: <T>(assetId: string, key: string) => T | undefined;
   memory?: Memory;
+  clipDefaults?: CommandContext["clipDefaults"];
   /** Who is making the change now (an agent's name), when a command doesn't say; none is the user. */
   author?: () => string | undefined;
   /** An author as people read it ("Claude Code"; none, "you"), for refusals. */
@@ -123,7 +124,7 @@ export class ProjectStore {
   constructor(readonly registry: FeatureRegistry, doc: Project, opts: StoreOptions = {}) {
     registry.validate(doc);
     this.#doc = freeze(structuredClone(doc), true);
-    this.#ctx = { registry, newId: opts.newId ?? randomId, data: opts.data ?? (() => undefined), ...(opts.memory ? { memory: opts.memory } : {}) };
+    this.#ctx = { registry, newId: opts.newId ?? randomId, data: opts.data ?? (() => undefined), ...(opts.memory ? { memory: opts.memory } : {}), ...(opts.clipDefaults ? { clipDefaults: opts.clipDefaults } : {}) };
     this.#historyLimit = opts.historyLimit ?? 500;
     this.#author = opts.author ?? (() => undefined);
     this.#name = opts.authorName ?? ((a) => a ?? "you");

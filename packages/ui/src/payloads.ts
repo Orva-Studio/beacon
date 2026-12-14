@@ -55,6 +55,8 @@ export function exportSheetFor(o: {
   folder: string;
   settings: ExportSettings;
   audioFormat?: ExportSettings["format"];
+  /** The last picture format a selection of stills was exported as. */
+  imageFormat?: ExportSettings["format"];
   selection?: boolean;
   /** A group's or stitched clip's own tracks, to find clips selected inside an open group. */
   nested: (c: Clip) => Track[] | undefined;
@@ -72,6 +74,11 @@ export function exportSheetFor(o: {
     const traits = chosen.map((c) => o.traits(c.type));
     const usual = { format: settings.format, audio: settings.audio };
     if (traits.every((t) => t.includes("audio") && !t.includes("visual"))) settings = { ...settings, format: o.audioFormat ?? "wav", audio: true };
+    // Pictures that don't move (images, text, held frames): exported as a picture, cut to what they draw.
+    else if (traits.every((t) => t.includes("still"))) {
+      clips.silent = clips.still = true;
+      settings = { ...settings, format: o.imageFormat ?? "png", audio: false };
+    }
     // A group or stitched clip may hold sound of its own.
     else if (traits.every((t) => !t.includes("audio") && !t.includes("group") && !t.includes("stitched"))) {
       clips.silent = true;

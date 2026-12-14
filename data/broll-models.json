@@ -1,0 +1,59 @@
+{
+  "default": "veo-3.1-fast",
+  "models": [
+    {
+      "id": "veo-3.1-fast",
+      "title": "Veo 3.1 Fast",
+      "slug": "google/veo-3.1-fast",
+      "aspects": ["16:9", "9:16"],
+      "durations": [4, 6, 8],
+      "resolutions": { "720p": { "resolution": "720p" }, "1080p": { "resolution": "1080p" } },
+      "perSecond": { "720p": 0.15, "1080p": 0.15 }
+    },
+    {
+      "id": "seedance-2.0",
+      "title": "Seedance 2.0",
+      "slug": "bytedance/seedance-2.0",
+      "aspects": ["16:9", "4:3", "1:1", "3:4", "9:16", "21:9"],
+      "durations": { "from": 4, "to": 12 },
+      "resolutions": { "720p": { "resolution": "720p" } },
+      "perSecond": { "720p": 0.18 }
+    },
+    {
+      "id": "flux-3",
+      "title": "FLUX 3",
+      "slug": "black-forest-labs/flux-3",
+      "aspects": ["21:9", "2:1", "16:9", "4:3", "1:1", "3:4", "9:16"],
+      "durations": { "from": 5, "to": 20 },
+      "resolutions": { "720p": { "resolution": "720p", "draft": false }, "1080p": { "resolution": "1080p", "draft": false } },
+      "perSecond": { "720p": 0.1, "1080p": 0.15 }
+    },
+    {
+      "id": "seedance-2.5",
+      "title": "Seedance 2.5",
+      "slug": "bytedance/seedance-2.5",
+      "aspects": ["16:9", "4:3", "1:1", "3:4", "9:16", "21:9"],
+      "durations": { "from": 4, "to": 30 },
+      "resolutions": { "720p": { "resolution": "720p" }, "1080p": { "resolution": "1080p" } },
+      "perSecond": { "720p": 0.15, "1080p": 0.22 }
+    },
+    {
+      "id": "kling-v3",
+      "title": "Kling 3.0 Pro",
+      "slug": "kwaivgi/kling-v3-video",
+      "aspects": ["16:9", "9:16", "1:1"],
+      "durations": { "from": 3, "to": 15 },
+      "resolutions": { "720p": { "mode": "standard" }, "1080p": { "mode": "pro" } },
+      "perSecond": { "720p": 0.15, "1080p": 0.22 }
+    },
+    {
+      "id": "kling-v4",
+      "title": "Kling 4.0",
+      "slug": "kwaivgi/kling-v4.0",
+      "aspects": ["16:9", "9:16", "1:1", "21:9"],
+      "durations": { "from": 3, "to": 30 },
+      "resolutions": { "720p": { "resolution": "720p" }, "1080p": { "resolution": "1080p" } },
+      "perSecond": { "720p": 0.157, "1080p": 0.235 }
+    }
+  ]
+}

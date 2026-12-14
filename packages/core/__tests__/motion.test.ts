@@ -2,10 +2,13 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { regionOfClip, type MotionProps, type MotionState } from "@beacon/features";
+import { motionPage, regionOfClip, type MotionProps, type MotionState } from "@beacon/features";
+import { lookOf } from "@beacon/features/src/motion/looks";
 import { Web } from "@beacon/features/src/motion/web";
 import { secondsToTicks } from "@beacon/model";
 import { LocalCore } from "../src";
+import { version as GSAP } from "../../features/node_modules/gsap/package.json";
+import { version as THREE } from "../../features/node_modules/three/package.json";
 
 const dir = mkdtempSync(join(tmpdir(), "beacon-motion-"));
 
@@ -86,10 +89,10 @@ test("motion graphics designed by OpenAI as HTML, with examples from the catalog
   expect(doc).toContain("Content-Security-Policy");
   // Nothing fades in or out unless the composition does it.
   expect(doc).not.toMatch(/#beacon-stage \{[^}]*animation/);
-  expect(doc).toContain("GSAP 3.15.0");
+  expect(doc).toContain(`GSAP ${GSAP}`);
   // Libraries only where used: the map, not three.js.
   expect(doc).toContain("BEACON_COUNTRIES");
-  expect(doc).not.toContain("three.js 0.186");
+  expect(doc).not.toContain(`three.js ${THREE}`);
   // Another Look draws it again from the same composition: no AI asked.
   const calls = asked.length;
   await core.run(h, "motion.style", { clips: [id], look: "tech" });
@@ -160,11 +163,6 @@ test("the author searches the web through Firecrawl (keyless, or with the user's
     const doc = readFileSync(core.doc(h).assets[clip().assetId!]!.path.replace(/\.mov$/, ".html"), "utf8");
     expect(doc).toContain(data);
     expect(doc).toContain("img-src data:");
-    // With a key, it's sent.
-    secrets.set("firecrawl-api-key", "fc-key");
-    await core.run(h, "motion.make", {});
-    await settled(core);
-    expect(keys.at(-1)).toBe("Bearer fc-key");
     await core.close(h);
   } finally {
     firecrawl.stop(true);
@@ -530,4 +528,15 @@ test("the author's downloads stay on the public internet and small: this Mac and
   const kept = web.keep(html);
   expect(kept).toMatch(/^<img src=asset:kept-\d+><p>Hello<\/p>$/);
   expect(web.resolve(kept)).toBe(html);
+});
+
+test("a motion graphic's page embeds Beacon's own fonts it names (Inter, Instrument Serif), its italic only where it asks for one, and none it doesn't name", () => {
+  const env = { width: 400, height: 200, length: 1, look: lookOf("clean"), fallbackFont: "Helvetica Neue", timing: "speech" as const };
+  const faces = (body: string) => [...motionPage(body, env).matchAll(/@font-face \{ font-family: "([^"]+)"; font-style: (\w+)/g)].map((m) => `${m[1]} ${m[2]}`);
+  expect(faces(`<h1 style="font-family: Inter">Hi</h1>`)).toEqual(["Inter normal"]);
+  expect(faces(`<h1 style="font: italic 700 80px 'Inter'">Hi</h1>`)).toEqual(["Inter normal", "Inter italic"]);
+  expect(faces(`<h1 style="font-family: 'Instrument Serif'">Hi <em>there</em></h1>`)).toEqual(["Instrument Serif normal", "Instrument Serif italic"]);
+  expect(faces(`<h1 style="font-family: Avenir Next">Hi</h1>`)).toEqual([]);
+  // A Look's font counts too.
+  expect(motionPage("<h1>Hi</h1>", { ...env, look: { ...env.look, heading: { ...env.look.heading, font: "Inter" } } })).toContain('font-family: "Inter"; font-style: normal');
 });

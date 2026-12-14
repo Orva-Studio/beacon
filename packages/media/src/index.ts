@@ -17,3 +17,4 @@ export * from "./html";
 export * from "./net";
 export { silent } from "./silent";
 export * from "./overlay";
+export * from "./google-fonts";

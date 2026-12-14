@@ -92,7 +92,6 @@ export class Importer {
     };
     await Promise.all(Array.from({ length: Math.min(4, todo.length) }, worker));
     let at = opts.at === undefined ? projectDuration(p.store.doc) : secondsToTicks(opts.at);
-    const cursorScale = this.config.settings().cursorScale ?? 1;
     const label = probed.length === 1 ? `Import ${basename(probed[0]!.file)}` : `Import ${probed.length} files`;
     const copied = probed.flatMap(({ asset, importer }, i) => (p.store.doc.settings.standalone || importer.copyIn ? [{ id: String(i), ...asset }] : []));
     const copies = copied.length ? await this.copyIn(p.path, copied) : [];
@@ -107,13 +106,6 @@ export class Importer {
             if (opts.place === false) continue;
             const placed = tx.run<string[]>("asset.place", { asset: id, time: ticksToSeconds(at), ...(opts.track ? { track: opts.track } : {}), ...(opts.duration !== undefined ? { duration: opts.duration } : {}) });
             result.clips.push(...placed);
-            // A recording's cursor starts at the size Settings › Recording gives (100% unset).
-            if (cursorScale !== 1 && importer.kind === "recording") {
-              // asset.place returns the clips in the importer's order.
-              const specs = importer.clips({ id, ...asset }, p.store.doc);
-              const cursors = placed.filter((_, i) => specs[i] && registry.group(specs[i]!.type, "cursor"));
-              if (cursors.length) tx.run("clip.set", { clips: cursors, props: { cursor: { scale: cursorScale } } });
-            }
             // From where asset.place put it, frame-snapped, so the next starts where this one ends.
             const { fps } = p.store.doc.settings;
             const lengths = opts.duration !== undefined ? [secondsToTicks(opts.duration)] : importer.clips({ id, ...asset }, p.store.doc).map((s) => s.duration);

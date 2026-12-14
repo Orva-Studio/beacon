@@ -1,3 +1,6 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { downloadedFaces, fontsDir } from "@beacon/media";
 import type { RGBA } from "@beacon/model";
 import type { Piece } from "./blocks";
 import type { Look } from "./looks";
@@ -47,17 +50,21 @@ const EASE: Record<Look["easing"], string> = {
  * What a composition may use, and what Beacon draws around it: told to the AI that writes one, and kept in step with
  * `page`'s style and runtime.
  */
+/** A vendored library's version, from its header, so the contract never names a stale one. */
+const version = (source: string, header: RegExp) => header.exec(source.slice(0, 300))?.[1] ?? "";
+
 export const CONTRACT = `The page is exactly the box, its background transparent: the video shows wherever nothing is drawn.
 Write only the inside of <body>: HTML, <style> and <script> blocks, inline SVG. Nothing loads from outside the page (no network, no external files, fonts or images): draw with CSS and SVG.
+Fonts: the computer's installed ones, Beacon's own by name, always there: Inter (weights 100–900, italic) and Instrument Serif (400, italic), and any Google Fonts family by its name in font-family (Beacon downloads it first).
 Design freely with any CSS: gradients, filters and blur, blend modes, masks, clip-path, SVG shapes and strokes. (backdrop-filter does nothing: the video isn't behind the page.)
 The Look is the default design, as variables: var(--heading) and var(--body) fonts with var(--heading-weight) and var(--body-weight), var(--text), var(--accent) and var(--card) colours, var(--shadow) for a text-shadow or box-shadow. When the brief asks for other colours, fonts or styles, the brief wins: use your own.
 Animate, every way seekable (Beacon seeks the page to each frame's time; there is no real time):
 - CSS @keyframes animations, their animation-delay in seconds from the clip's start.
-- GSAP 3 (the global gsap, core only, no plugins): tweens and timelines built when the page loads, positioned in seconds from the clip's start. Optionally register a paused timeline as window.__timelines = { main: tl }.
+- GSAP ${version(gsap, /GSAP (\d+\.\d+\.\d+)/)} (the global gsap, core only, no plugins): tweens and timelines built when the page loads, positioned in seconds from the clip's start. Optionally register a paused timeline as window.__timelines = { main: tl }.
 - window.__frame = (t) => { ... }: called with each frame's time in seconds, for anything drawn from the time: a <canvas> (2D or WebGL), particles, a shader.
 No requestAnimationFrame, timers, transitions, Date.now() or Math.random(): they don't follow the seek. Randomness comes from a seeded generator (e.g. mulberry32), and a particle's position is a function of t, not of the frame before.
 Libraries, used by naming them (each is there when the page uses it):
-- THREE: three.js 0.186 (core, no addons) for 3D: new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }), its canvas appended to the page, and renderer.render(scene, camera) inside window.__frame(t) after setting the scene for t. Shadows, lights, materials, CanvasTexture for text on meshes.
+- THREE: three.js ${version(three, /three\.js (\d+\.\d+\.\d+)/)} (core, no addons) for 3D: new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }), its canvas appended to the page, and renderer.render(scene, camera) inside window.__frame(t) after setting the scene for t. Shadows, lights, materials, CanvasTexture for text on meshes.
 - BeaconMap: real world geography (Natural Earth countries). const m = BeaconMap.create({ width, height, center: [lon, lat], zoom: 1, projection: "mercator" | "equirectangular" }) gives m.land, m.borders, m.country("Japan"), m.graticule(15) as SVG path data in page pixels, m.project([lon, lat]) → [x, y], and m.arc(from, to, bend) a curved route between two [lon, lat] as path data. zoom 1 fits 360° of longitude to the width; centre on the region the story is in (the Pacific for San Francisco → Tokyo: center [-170, 35]). To zoom in during the clip, scale a wrapper around the <svg> with transform-origin at the projected point and vector-effect: non-scaling-stroke on strokes. A non-scaling stroke measures stroke-dasharray and stroke-dashoffset in screen pixels, so a line drawn on with dashes inside a scaled group must multiply them by the scale (or skip non-scaling-stroke on it and divide its stroke-width instead).
 Optional helpers Beacon animates in the Look's entrance:
 - span.w: one word that comes in when it is said, data-t="<seconds from the clip's start>" (from the word times given). Keep a space between words; in a flex or grid row, give the row a gap.
@@ -77,6 +84,51 @@ const KITS = [
   { used: /\bTHREE\b/, scripts: [three] },
   { used: /\bBeaconMap\b/, scripts: [topojson, `const BEACON_COUNTRIES = ${countries};`, map] },
 ];
+
+/**
+ * Beacon's own fonts (packages/engine/fonts), embedded in a page that names one: WebKit and Chromium draw it in a
+ * process of their own, which sees only the fonts installed on the computer.
+ */
+const BUNDLED = [
+  { family: "Inter", used: /\bInter\b/i, faces: [{ file: "Inter.ttf", style: "normal", weight: "100 900" }, { file: "Inter-Italic.ttf", style: "italic", weight: "100 900" }] },
+  { family: "Instrument Serif", used: /\bInstrument Serif\b/i, faces: [{ file: "InstrumentSerif-Regular.ttf", style: "normal", weight: "400" }, { file: "InstrumentSerif-Italic.ttf", style: "italic", weight: "400" }] },
+];
+const encoded = new Map<string, string | undefined>();
+function fontData(file: string): string | undefined {
+  if (!encoded.has(file)) {
+    const path = join(fontsDir(), file);
+    encoded.set(file, existsSync(path) ? readFileSync(path).toString("base64") : undefined);
+  }
+  return encoded.get(file);
+}
+/**
+ * The font families a page's CSS names: `font-family` lists and the family part of `font` shorthands, unquoted.
+ * Generic families and variables are left out.
+ */
+export function cssFamilies(text: string): Set<string> {
+  const found = new Set<string>();
+  for (const m of text.matchAll(/\bfont(-family)?\s*:\s*([^;}<]+)/gi)) {
+    // The shorthand's family list follows its size (`700 80px/1.1 Inter, sans-serif`).
+    const list = m[1] ? m[2]! : (/[\d.]+(?:px|pt|em|rem|%|vw|vh)(?:\s*\/\s*[\d.]+\w*%?)?\s+(.+)$/.exec(m[2]!.trim())?.[1] ?? "");
+    for (const name of list.split(",")) {
+      const n = name.trim().replace(/^["']|["']$/g, "").replace(/\s*!important$/, "").trim();
+      if (n && !n.startsWith("var(") && !/^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-\w+|inherit|initial|unset)$/i.test(n)) found.add(n);
+    }
+  }
+  return found;
+}
+
+/** @font-face rules for Beacon's fonts and downloaded Google fonts `text` names; an italic face only where it asks for italics. */
+function bundledFaces(text: string, named: Set<string>): string {
+  const italic = /\bitalic\b|<(em|i)\b/i.test(text);
+  const own = BUNDLED.filter((b) => b.used.test(text)).flatMap((b) => b.faces.map((f) => ({ ...f, family: b.family, data: fontData(f.file) })));
+  const google = [...named].filter((n) => !BUNDLED.some((b) => b.family.toLowerCase() === n.toLowerCase())).flatMap((n) => downloadedFaces(n).map((f) => ({ family: f.family, style: f.style, weight: f.weight, data: readFileSync(f.path).toString("base64") })));
+  return [...own, ...google]
+    .filter((f) => f.style === "normal" || italic)
+    .filter((f) => f.data)
+    .map((f) => `@font-face { font-family: "${f.family}"; font-style: ${f.style}; font-weight: ${f.weight}; src: url(data:font/ttf;base64,${f.data}) format("truetype"); }`)
+    .join("\n");
+}
 
 /** Whether a brief asks for the video to show through: else a graphic has a background of its own. */
 export const wantsAlpha = (brief: string) => /\b(alpha|transparent|transparency|see-through|no background|without (a )?background|over the (video|footage|speaker|talk))\b/i.test(brief);
@@ -100,6 +152,7 @@ export function page(body: string, env: PageEnv): string {
 <html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:">
 <style>
+${bundledFaces(`${body}\n${look.heading.font}\n${look.body.font}\n${env.fallbackFont}`, new Set([...cssFamilies(body), look.heading.font, look.body.font, env.fallbackFont].filter(Boolean)))}
 :root { --heading: ${font(look.heading.font, env.fallbackFont)}; --body: ${font(look.body.font, env.fallbackFont)}; --heading-weight: ${look.heading.weight}; --body-weight: ${look.body.weight}; --text: ${css(look.text)}; --accent: ${css(look.accent)}; --card: ${css(look.card)}; --shadow: ${shadow}; --come: ${d}s; --ease: ${EASE[look.easing]}; }
 html, body { margin: 0; width: ${Math.round(env.width)}px; height: ${Math.round(env.height)}px; overflow: hidden; background: transparent; }
 body { position: relative; font-family: var(--body); font-weight: var(--body-weight); color: var(--text); -webkit-font-smoothing: antialiased; }

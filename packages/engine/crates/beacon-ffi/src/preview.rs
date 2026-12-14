@@ -2,7 +2,16 @@
 //! `Preview` and draws the latest submitted scene, so scrubbing never
 //! queues frames and the Bun main thread never waits on the GPU or decoders.
 
+#[cfg(target_os = "macos")]
 use core_foundation::base::{CFRelease, CFRetain};
+
+// No CAMetalLayer off a Mac (Preview::on_layer refuses there): nothing to keep alive.
+#[cfg(not(target_os = "macos"))]
+#[allow(non_snake_case)]
+unsafe fn CFRetain(_: *const c_void) {}
+#[cfg(not(target_os = "macos"))]
+#[allow(non_snake_case)]
+unsafe fn CFRelease(_: *const c_void) {}
 use std::ffi::{c_char, c_void};
 use std::ptr;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
