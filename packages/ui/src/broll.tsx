@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { assetName, ticksToSeconds, type Clip, type Project, type RGBA, type Session, type Track } from "@beacon/model";
 import type { BrollProps, BrollState, TakeInfo } from "@beacon/features";
-import { Button, Check, Section, Segmented, Select, TextArea } from "./controls";
+import { Button, Check, Section, Toggle, Select, TextArea, Heading } from "./controls";
 import { COLOR, line, type CanvasMark } from "./canvas-marks";
 import type { Placed } from "./canvas";
 import { useOnline } from "./online";
@@ -99,8 +99,8 @@ export function BrollTab({ clip, project, session, host }: { clip: Clip; project
     <Section>
       <div className="flex flex-col gap-3 py-1" data-broll-tab>
         <div className={`flex flex-col gap-1 ${planning ? "opacity-50" : ""}`}>
-          <span className="text-label font-medium text-text-muted">Prompt</span>
-          <Segmented
+          <Heading>Prompt</Heading>
+          <Toggle
             value={b.source}
             options={[
               { value: "auto", label: "Auto", icon: null },
@@ -142,7 +142,7 @@ export function BrollTab({ clip, project, session, host }: { clip: Clip; project
         )}
         {estimate && (
           <label className="flex flex-col gap-1">
-            <span className="text-label font-medium text-text-muted">Model</span>
+            <Heading>Model</Heading>
             <Select value={b.model} disabled={making} onChange={(e) => set({ model: e.target.value }, "B-roll Model")} data-broll-model>
               <option value="">Default · {estimate.models.find((m) => m.id === estimate.default)?.title} · {dollars(estimate.models.find((m) => m.id === estimate.default)?.cost ?? 0)}</option>
               {estimate.models.map((m) => (
@@ -155,7 +155,7 @@ export function BrollTab({ clip, project, session, host }: { clip: Clip; project
         )}
         {takes.length > 1 && (
           <label className="flex flex-col gap-1">
-            <span className="text-label font-medium text-text-muted">Footage</span>
+            <Heading>Footage</Heading>
             <Select value={clip.assetId ?? ""} onChange={(e) => host.run("broll.use", { clip: clip.id, asset: e.target.value }, "Pick B-roll Take")} data-broll-pick>
               {takes.map((id) => (
                 <option key={id} value={id}>

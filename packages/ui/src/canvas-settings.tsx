@@ -1,7 +1,7 @@
 import { formatColor } from "@beacon/model";
 import { useEffect, useState, type ReactNode } from "react";
 import type { CanvasValues } from "./canvas-values";
-import { Check, ColorSwatch, fromHex, Icon, Segmented, Select, SettingsRow, TextInput } from "./controls";
+import { Check, ColorSwatch, fromHex, Icon, Toggle, Select, SettingsRow, TextInput } from "./controls";
 
 /** Canvas size presets (Project Settings), by group. */
 const PRESETS: [string, [number, number, string][]][] = [
@@ -79,7 +79,7 @@ export function CanvasSettings({ value, onChange }: { value: CanvasValues; onCha
   return (
     <div className="flex flex-col gap-3" data-canvas-settings>
       <SettingsRow label="Shape">
-        <Segmented data-canvas-shape value={shape} options={SHAPES} onChange={(s) => s !== shape && size(...SHAPE_DEFAULT[s])} />
+        <Toggle data-canvas-shape value={shape} options={SHAPES} onChange={(s) => s !== shape && size(...SHAPE_DEFAULT[s])} />
       </SettingsRow>
       <SettingsRow label="Size">
         <div className="w-56">

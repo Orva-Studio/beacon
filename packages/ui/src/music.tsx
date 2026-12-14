@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ButtonHTMLAttributes } from "react";
 import { projectDuration, ticksToSeconds, type Project, type Session } from "@beacon/model";
 import type { MusicPage, MusicReview, MusicTrack, PopIn, SoundEffect, SuggestOption, Suggestion } from "@beacon/features";
 import { POP_TERMS, type PopKind } from "@beacon/features/ui";
-import { Button, Check, Icon, Segmented, Slider, TextInput } from "./controls";
+import { Button, Check, Icon, Toggle, Slider, TextInput, Heading } from "./controls";
 import { useShortcutTip } from "./keymap";
 import { useQuery } from "./query";
 import { useView } from "./store";
@@ -111,7 +111,7 @@ export function MusicPanel({ project, session, host, popIns }: { project: Projec
       <audio ref={audio} onEnded={() => setPlaying(undefined)} onPlaying={() => setLoading(undefined)} onError={() => (setPlaying(undefined), setLoading(undefined))} />
       <div className="mb-3 flex flex-col items-start gap-2">
         <span className="text-title font-semibold text-text-strong">{title}</span>
-        <Segmented
+        <Toggle
           value={review.tab === "popins" ? "sfx" : review.tab}
           onChange={(tab) => set({ tab })}
           options={[
@@ -175,17 +175,16 @@ export function MusicPanel({ project, session, host, popIns }: { project: Projec
                     className={`mb-1 flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 ${picked ? "bg-accent/20 ring-1 ring-accent" : "hover:bg-chip"}`}
                     data-music-item={item.id}
                   >
-                    <button
-                      className="shrink-0 rounded-full bg-control p-1.5 text-text-strong hover:bg-tile-hover"
-                      title={playing === item.id ? "Stop" : "Listen"}
+                    <ListenButton
+                      large
+                      on={playing === item.id}
+                      loading={loading === item.id}
                       onClick={(e) => {
                         e.stopPropagation();
                         listen(item);
                       }}
                       data-music-listen
-                    >
-                      <PlayIcon on={playing === item.id} loading={loading === item.id} size={14} />
-                    </button>
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-text-strong" title={item.title}>
                         {item.title}
@@ -310,9 +309,7 @@ function Suggest({ review, host, listen, playing, loading }: { review: MusicRevi
         </div>
         <div className="mt-1 flex items-center gap-2 pl-7">
           {pick && (
-            <button className="shrink-0 rounded-full bg-control p-1 text-text-strong hover:bg-tile-hover" title={playing === pick.id ? "Stop" : "Listen"} onClick={() => listen(pick)} data-suggest-listen>
-              <PlayIcon on={playing === pick.id} loading={loading === pick.id} size={12} />
-            </button>
+            <ListenButton on={playing === pick.id} loading={loading === pick.id} onClick={() => listen(pick)} data-suggest-listen />
           )}
           <span className="min-w-0 flex-1 truncate text-caption text-text-muted" title={detail}>
             {pick ? pick.title : "Nothing found"} <span className="text-text-faint">· {detail}</span>
@@ -336,11 +333,11 @@ function Suggest({ review, host, listen, playing, loading }: { review: MusicRevi
           {review.suggesting ? "Reading…" : "Again"}
         </Button>
       </div>
-      <div className="mb-1 text-label font-medium text-text-muted">Music</div>
+      <Heading className="mb-1">Music</Heading>
       {s.tracks.map((t, i) =>
         row(`t${i}`, !t.off, (on) => choose({ track: i, off: !on }), t.from, t.name, `${t.mood}: ${t.term}`, t.options, t.chosen, () => choose({ track: i, option: (t.chosen + 1) % t.options.length }), { "data-suggest-track": String(i) }),
       )}
-      {!!s.sounds.length && <div className="mt-3 mb-1 text-label font-medium text-text-muted">Sounds</div>}
+      {!!s.sounds.length && <Heading className="mt-3 mb-1">Sounds</Heading>}
       {s.sounds.map((x, i) =>
         row(`s${i}`, !x.off, (on) => choose({ sound: i, off: !on }), x.time, `${KIND_OF[x.kind] ?? x.kind}: ${x.why}`, x.term, x.options, x.chosen, () => choose({ sound: i, option: (x.chosen + 1) % x.options.length }), { "data-suggest-sound": String(i) }),
       )}
@@ -453,9 +450,7 @@ function PopSound({
       ) : (
         <div className="flex items-center gap-2">
           {shown && (
-            <button className="shrink-0 rounded-full bg-control p-1.5 text-text-strong hover:bg-tile-hover" title={playing === shown.id ? "Stop" : "Listen"} onClick={() => listen(shown)}>
-              <PlayIcon on={playing === shown.id} loading={loading === shown.id} size={12} />
-            </button>
+            <ListenButton on={playing === shown.id} loading={loading === shown.id} onClick={() => listen(shown)} />
           )}
           <span className="min-w-0 flex-1 truncate text-text-strong" data-pop-pick>
             {pick ? pick.title : "Finding a sound…"}
@@ -489,16 +484,14 @@ function PopSound({
                 className={`mb-1 flex cursor-default items-center gap-2 rounded-md px-2 py-1 ${f.id === pick?.id ? "bg-accent/20 ring-1 ring-accent" : "hover:bg-chip"}`}
                 data-pop-option={f.id}
               >
-                <button
-                  className="shrink-0 rounded-full bg-control p-1 text-text-strong hover:bg-tile-hover"
-                  title={playing === f.id ? "Stop" : "Listen"}
+                <ListenButton
+                  on={playing === f.id}
+                  loading={loading === f.id}
                   onClick={(e) => {
                     e.stopPropagation();
                     listen(f);
                   }}
-                >
-                  <PlayIcon on={playing === f.id} loading={loading === f.id} size={12} />
-                </button>
+                />
                 <span className="min-w-0 flex-1 truncate">{f.title}</span>
                 <span className="shrink-0 text-caption text-text-faint">{length(f.ms)}</span>
               </div>
@@ -510,6 +503,15 @@ function PopSound({
 }
 
 /** Listen's icon: play, pause while it sounds, a spinner while its sound is still on its way. */
+/** Listen to a track or sound, Stop while it plays; a spinner while it loads. `large` in a list of results. */
+function ListenButton({ on, loading, large, ...rest }: { on: boolean; loading: boolean; large?: boolean } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "title" | "children">) {
+  return (
+    <button {...rest} type="button" title={on ? "Stop" : "Listen"} className={`shrink-0 rounded-full bg-control text-text-strong hover:bg-tile-hover ${large ? "p-1.5" : "p-1"}`}>
+      <PlayIcon on={on} loading={loading} size={large ? 14 : 12} />
+    </button>
+  );
+}
+
 function PlayIcon({ on, loading, size }: { on: boolean; loading: boolean; size: number }) {
   if (loading) return <span className="block animate-spin rounded-full border-2 border-text-strong border-t-transparent" style={{ width: size, height: size }} data-music-loading />;
   return <Icon name={on ? "pause" : "play"} size={size} filled />;

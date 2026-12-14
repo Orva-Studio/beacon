@@ -75,7 +75,9 @@ function DataRate({ value, min, max, auto, autoLabel = "Automatic", onChange }: 
       <label className="flex items-center gap-1">
         <input type="radio" checked={value !== null} onChange={() => onChange(shown)} /> Custom
       </label>
-      <input type="range" className="w-40" min={min} max={max} value={shown} disabled={value === null} onChange={(e) => onChange(Number(e.target.value))} />
+      <div className={`flex w-40 ${value === null ? "opacity-40" : ""}`}>
+        <SliderTrack value={shown} min={min} max={max} name="export-rate" onChange={value === null ? undefined : (v) => onChange(Math.round(v))} />
+      </div>
       <TextInput
         type="number"
         className="w-24 text-right"

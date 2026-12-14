@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Clip, Project, Session } from "@beacon/model";
 import type { CustomStyle, Look, MotionProps, MotionState } from "@beacon/features";
-import { AiWorking, Button, Icon, Section, Segmented, Select, TextArea } from "./controls";
+import { AiWorking, Button, Icon, Section, Toggle, Select, TextArea, Heading } from "./controls";
 import { MotionCode } from "./motion-code";
 import { useOnline } from "./online";
 import { useQuery } from "./query";
@@ -117,7 +117,7 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
   const lookAndWords = (
     <>
       <label className="flex flex-col gap-1">
-        <span className="text-label font-medium text-text-muted">Look</span>
+        <Heading>Look</Heading>
         <div className="flex items-center gap-2">
           <Select
             className="flex-1"
@@ -140,8 +140,8 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
         {look && <span className="text-caption text-text-faint">{look.description}.</span>}
       </label>
       <div className="flex flex-col gap-1">
-        <span className="text-label font-medium text-text-muted">Words</span>
-        <Segmented
+        <Heading>Words</Heading>
+        <Toggle
           value={m.timing}
           options={[
             { value: "speech", label: "As Said", icon: null },
@@ -155,7 +155,7 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
   );
   const skillPicker = (
     <label className="flex flex-col gap-1">
-      <span className="text-label font-medium text-text-muted">Skill</span>
+      <Heading>Skill</Heading>
       <Select
         value={skill?.id ?? ""}
         title={skill ? skill.text.slice(0, 300) : undefined}
@@ -190,8 +190,8 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
   const prompt = (
     <>
       <div className={`flex flex-col gap-1 ${writing ? "opacity-50" : ""}`}>
-        <span className="text-label font-medium text-text-muted">Prompt</span>
-        <Segmented
+        <Heading>Prompt</Heading>
+        <Toggle
           value={m.source}
           options={[
             { value: "auto", label: "Auto", icon: null },
@@ -236,7 +236,7 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
   );
   const referencePicker = (
     <div className="flex flex-col gap-1">
-      <span className="text-label font-medium text-text-muted">Reference Image</span>
+      <Heading>Reference Image</Heading>
       {reference ? (
         <div className="flex items-center gap-2">
           <span className="min-w-0 flex-1 truncate text-caption text-text" title={reference.path} data-motion-reference>
@@ -277,7 +277,7 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
   );
   const revise = (
     <div className="flex flex-col gap-2" data-motion-edit>
-      <span className="text-label font-medium text-text-muted">What should change?</span>
+      <Heading>What should change?</Heading>
       <TextArea rows={3} placeholder='"Make the logo bigger", "slower", "a blue background"' value={note} onChange={(e) => setNote(e.target.value)} data-motion-note />
       <Button
         look="primary"
@@ -337,7 +337,7 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
         )}
         {m.takes.length > 1 && (
           <label className="flex flex-col gap-1">
-            <span className="text-label font-medium text-text-muted">Take</span>
+            <Heading>Take</Heading>
             <Select value={String(m.shown)} onChange={(e) => host.run("motion.use", { clip: clip.id, take: Number(e.target.value) }, "Pick Motion Graphics Take")} data-motion-pick>
               {m.takes.map((t, i) => (
                 <option key={i} value={i}>

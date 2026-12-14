@@ -7,7 +7,7 @@ import { boxGroup, cameraTurn, contentSize, valueAt } from "./canvas-clips";
 import type { Init } from "./rpc";
 import type { CaptionStyle, Recipe } from "@beacon/features";
 import { NO_NESTED, timelineView } from "./timeline-draw";
-import { Button, Check, clamp, isTyping, ColorRow, ColorSwatch, Fold, FoldSection, fromHex, ListSelect, NumberBox, Row, Section, Select, Slider, Stepper, Tab, TextArea, TextInput, Toggle, Under, TrashButton, Icon, Modal, type IconName, type RGBA, RotationGizmo } from "./controls";
+import { Button, Check, clamp, isTyping, ColorRow, ColorSwatch, Fold, FoldSection, fromHex, ListSelect, NumberBox, Row, Section, Select, Slider, Stepper, Tab, TextArea, TextInput, Toggle, Under, TrashButton, Icon, Modal, type IconName, type RGBA, RotationGizmo, Heading } from "./controls";
 import { replica, useView } from "./store";
 import { useQuery } from "./query";
 import { propsOf } from "./props";
@@ -259,7 +259,7 @@ function Visual({ clip, project, value, edit, picture, turn }: { clip: Clip; pro
       </Section>
       <Section>
         <div className="flex items-center justify-between">
-          <span className="text-label font-medium text-text-muted">Rotation</span>
+          <Heading>Rotation</Heading>
           <RotationGizmo
             value={{ x: (value("transform", "rotationX") * 180) / Math.PI, y: (value("transform", "rotationY") * 180) / Math.PI, z: degrees }}
             onChange={(axis, deg, key) => {
@@ -272,14 +272,14 @@ function Visual({ clip, project, value, edit, picture, turn }: { clip: Clip; pro
       </Section>
       <Section>
         <div className="flex items-start justify-between">
-          <span className="mt-1 text-label font-medium text-text-muted">Position</span>
+          <Heading className="mt-1">Position</Heading>
           <div className="flex flex-col gap-2">
             <Stepper axis="X" value={value("transform", "x")} onChange={(v) => edit("transform", { x: v }, "Position")} />
             <Stepper axis="Y" value={value("transform", "y")} onChange={(v) => edit("transform", { y: v }, "Position")} />
           </div>
         </div>
         <div className="mt-4 flex items-center justify-between">
-          <span className="text-label font-medium text-text-muted">Size</span>
+          <Heading>Size</Heading>
           <div className="flex flex-col gap-2">
             <Stepper axis="Width" value={cw === undefined ? undefined : cw * sx} onChange={cw ? (v) => edit("transform", { scaleX: Math.max(1, v) / cw }, "Size") : undefined} />
             <Stepper axis="Height" value={ch === undefined ? undefined : ch * sy} onChange={ch ? (v) => edit("transform", { scaleY: Math.max(1, v) / ch }, "Size") : undefined} />

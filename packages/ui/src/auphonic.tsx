@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { clipEnd, heardAudio, ticksToSeconds, type Project, type Session } from "@beacon/model";
 import type { AuphonicPreset, AuphonicReview } from "@beacon/features";
-import { Button, Check, Progress, Select, Slider, Toast } from "./controls";
+import { Button, Check, Progress, Select, Slider, Toast, Heading } from "./controls";
 import { useShortcutTip } from "./keymap";
 import { replica, useView } from "./store";
 import type { Host } from "./app";
@@ -63,7 +63,7 @@ export function AuphonicPanel({ project: full, session, host, init }: { project:
       )}
       {Array.isArray(presets) && (
         <label className="mb-3 flex flex-col gap-1">
-          <span className="text-label font-medium text-text-muted">Preset</span>
+          <Heading>Preset</Heading>
           <Select value={preset ?? ""} onChange={(e) => set({ preset: e.target.value })} data-auphonic-preset>
             {presets.map((p) => (
               <option key={p.uuid} value={p.uuid}>

@@ -128,42 +128,26 @@ export function MediaTile({ selected, className = "", ...props }: HTMLAttributes
   return <div {...props} className={`select-none rounded-lg bg-tile p-1.5 outline-none hover:bg-tile-hover ${selected ? "ring-2 ring-accent ring-inset" : ""} ${className}`} />;
 }
 
-/** A row of choices, one active (the canvas shape): each an icon over a short label. */
-export function Segmented<T extends string>({ value, options, onChange, ...props }: { value: T | undefined; options: { value: T; label: string; icon: ReactNode }[]; onChange: (v: T) => void } & Omit<HTMLAttributes<HTMLDivElement>, "onChange">) {
+/**
+ * A choice of a few side by side, one on: words filling the row (a screen's Matte or Glossy), or with icons, each
+ * icon over a short label (the canvas shape). Each option carries `data-option`; `onChange` hears only a change.
+ */
+export function Toggle<T extends string>({ value, options, onChange, ...props }: { value: T | undefined; options: { value: T; label: string; title?: string; icon?: ReactNode }[]; onChange: (v: T) => void } & Omit<HTMLAttributes<HTMLDivElement>, "onChange">) {
+  const icons = options.some((o) => o.icon);
   return (
-    <div {...props} role="radiogroup" className="inline-flex gap-1 rounded-lg bg-chip p-1">
-      {options.map((o) => (
-        <button
-          key={o.value}
-          role="radio"
-          aria-checked={value === o.value}
-          title={o.label}
-          className={`flex w-[76px] flex-col items-center gap-1 rounded-md py-1.5 text-caption ${value === o.value ? "bg-tile-hover text-accent" : "text-text-muted hover:text-text-strong"}`}
-          onClick={() => onChange(o.value)}
-        >
-          {o.icon}
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** A short choice of two side by side, one on (a screen's Matte or Glossy); each option carries `data-option`. */
-export function Toggle<T extends string>({ value, options, onChange, ...props }: { value: T | undefined; options: { value: T; label: string; title?: string }[]; onChange: (v: T) => void } & Omit<HTMLAttributes<HTMLDivElement>, "onChange">) {
-  return (
-    <div {...props} role="radiogroup" className="flex w-full gap-0.5 rounded-md bg-chip p-0.5">
+    <div {...props} role="radiogroup" className={icons ? "inline-flex gap-1 rounded-lg bg-chip p-1" : "flex w-full gap-0.5 rounded-md bg-chip p-0.5"}>
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
           role="radio"
           aria-checked={value === o.value}
-          title={o.title}
+          title={o.title ?? (icons ? o.label : undefined)}
           data-option={o.value}
-          className={`flex-1 rounded-sm py-1 text-center ${value === o.value ? "bg-tile-hover text-accent" : "text-text-muted hover:text-text-strong"}`}
+          className={`${icons ? "flex w-[76px] flex-col items-center gap-1 rounded-md py-1.5 text-caption" : "flex-1 rounded-sm py-1 text-center"} ${value === o.value ? "bg-tile-hover text-accent" : "text-text-muted hover:text-text-strong"}`}
           onClick={() => value !== o.value && onChange(o.value)}
         >
+          {o.icon}
           {o.label}
         </button>
       ))}

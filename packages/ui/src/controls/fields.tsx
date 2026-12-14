@@ -58,6 +58,11 @@ export function Row({ label, title, wrap, children }: { label: string; title?: s
   );
 }
 
+/** A group's heading in a panel or a Settings tab ("Prompt", "API Keys"). */
+export function Heading({ className = "", children }: { className?: string; children: ReactNode }) {
+  return <div className={`text-label font-medium text-text-muted ${className}`}>{children}</div>;
+}
+
 /** What goes under a row's control, in its column (a hint, tick boxes, a button): lined up with the controls whatever the labels. */
 export function Under({ className = "", children, ...rest }: { className?: string; children: ReactNode } & Record<`data-${string}`, unknown>) {
   return (

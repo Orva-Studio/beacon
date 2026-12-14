@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CloudAccount } from "@beacon/features";
 import type { PreferenceInfo, SecretInfo } from "@beacon/core";
-import { Button, NumberBox, Select, SettingsRow as Row, TextArea, TextInput, Toggle } from "./controls";
+import { Button, NumberBox, Select, SettingsRow as Row, TextArea, TextInput, Toggle, Heading } from "./controls";
 import { styleFromFile, type CustomStyle } from "@beacon/features/ui";
 import { SecretRow, type TranscriptsHost } from "./transcripts-settings";
 import { whenOpened } from "./start-screen";
@@ -102,12 +102,12 @@ function CloudTab({ host }: { host: CloudHost }) {
       {account.signedIn && (
         <>
           <div className="flex items-baseline gap-2" data-cloud-credits>
-            <span className="text-label font-medium text-text-muted">Credits</span>
+            <Heading>Credits</Heading>
             <span className="text-text-strong">{account.unlimited ? "Unlimited" : account.left !== undefined ? `${account.left} left` : "…"}</span>
             {account.plan && <span className="text-caption text-text-faint">{account.plan} plan{account.used !== undefined ? ` · ${account.used} used this month` : ""}</span>}
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="text-label font-medium text-text-muted">Your Edits</span>
+            <Heading>Your Edits</Heading>
             {updating && <span className="text-caption text-text-faint" data-cloud-updating>Updating…</span>}
           </div>
           {account.edits.length ? (
@@ -217,7 +217,7 @@ export function AiSettings({ prefs, secrets, host, changed, keySet, waiting, sta
   function keysTab() {
     return (
     <>
-      <div className="text-label font-medium text-text-muted">API Keys</div>
+      <Heading>API Keys</Heading>
       <div className="-mt-2 text-caption text-text-faint">All optional. Kept in your Keychain; each service bills your account.</div>
       {KEYS.map((k) => {
         const secret = secrets.find((s) => s.id === k.id);
@@ -226,7 +226,7 @@ export function AiSettings({ prefs, secrets, host, changed, keySet, waiting, sta
         return secret && <SecretRow key={k.id} secret={secret} label={k.label} use={k.use} placeholder={k.placeholder} host={host} saved={saved(k.id)} />;
       })}
       {pick("cloudKeys", "Use in Beacon Cloud")}
-      <div className="mt-2 text-label font-medium text-text-muted">Motion Graphics</div>
+      <Heading className="mt-2">Motion Graphics</Heading>
       {pick("motionPlanner", "Made by")}
       <StylesList
         kind="motion"
@@ -238,7 +238,7 @@ export function AiSettings({ prefs, secrets, host, changed, keySet, waiting, sta
         value={prefs.find((p) => p.id === "motionSkills")?.value ?? "[]"}
         save={(list) => void set("motionSkills", JSON.stringify(list))}
       />
-      <div className="mt-2 text-label font-medium text-text-muted">B-roll</div>
+      <Heading className="mt-2">B-roll</Heading>
       {pick("brollPlanner", "Planner")}
       {pick("brollModel", "Model")}
       {pick("brollResolution", "Resolution", false)}
@@ -248,7 +248,7 @@ export function AiSettings({ prefs, secrets, host, changed, keySet, waiting, sta
           <NumberBox value={limit} digits={2} step={1} min={0} max={1000} width={70} onCommit={(v) => void set("brollLimit", String(Math.round(v * 100) / 100))} />
         </div>
       </Row>
-      <div className="mt-2 text-label font-medium text-text-muted">Camera Angles</div>
+      <Heading className="mt-2">Camera Angles</Heading>
       {pick("angleModel", "Model")}
       {pick("angleResolution", "Upscaled to")}
       {error && <div className="text-danger">{error}</div>}
