@@ -83,7 +83,7 @@ export function createWindowMedia(app: App) {
     message("media", { proxies });
   }
 
-  /** Everything again, for a project just shown or a window that (re)loaded. */
+  /** Everything again, for a window that cleared it (a project just shown, a page that loaded). */
   function resend() {
     thumbs.clear();
     lastMissing = undefined;
@@ -92,11 +92,5 @@ export function createWindowMedia(app: App) {
     void sendThumbs();
   }
 
-  /** Thumbnails again, for a window that (re)loaded. */
-  function resendThumbs() {
-    thumbs.clear();
-    void sendThumbs();
-  }
-
-  return { sendThumbs, sendMissing, resend, resendThumbs };
+  return { sendThumbs, sendMissing, resend };
 }

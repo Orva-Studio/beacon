@@ -304,8 +304,6 @@ const projects = createProjects({
     w.win.setTitle(`${basename(h)} — Beacon`);
     w.message("opened", await openedPayload(w, h));
     if (canvas) await w.views.canvasView(canvas.id, canvas.rect, canvas.scale);
-    w.current?.bridge.sendWaveforms(true);
-    w.media.resend();
     if (w === focused) menus.setMenu();
   },
   recentChanged: () => {
@@ -496,11 +494,6 @@ function openWindow(): Win {
             errorReportsNotice: reportsAvailable && !(await core.settings()).errorReportsNoticed,
             ...(process.env.BEACON_CRASH_TEST === "window" ? { crashTest: true } : {}),
           };
-          // The webview may load after the project opened: its pictures again, once the reply they would follow is made.
-          setTimeout(() => {
-            w.current?.bridge.sendWaveforms(true);
-            w.media.resendThumbs();
-          }, 50);
           return payload;
         },
         openDialog: () => reply(projects.openDialog),
@@ -579,6 +572,11 @@ function openWindow(): Win {
       }),
       messages: counted({
         shown: (s) => void (w.shown = s),
+        pictures: ({ path }) => {
+          if (w.current?.path !== path) return;
+          w.current.bridge.sendWaveforms(true);
+          w.media.resend();
+        },
         keyLog: ({ line }) => keyLog && appendFileSync(keyLog, `${new Date().toISOString()} ${line}\n`),
         canvasMarks: ({ marks }) => w.views.marks(marks),
         windowError: ({ mechanism, type, message, stack }) => void reporter.report({ origin: "window", mechanism, type, message, ...(stack ? { stack } : {}) }),

@@ -7298,6 +7298,26 @@ test.skipIf(skip)("the project shown again (the reply to init) keeps the picture
   expect(await page.evaluate<boolean>(shown)).toBe(true);
 });
 
+// A project opened in a new window got no waveforms and only the later thumbnails: they came before the reply to
+// `init` cleared the window for it, and nothing sent them again (the user, 2026-12-15).
+test.skipIf(skip)("a window showing a project afresh asks for its pictures once it has cleared them, and gets them", async () => {
+  const waveforms = () => page.evaluate<number>("Object.keys(window.harness.replica.get().waveforms).length");
+  await page.until("Object.keys(window.harness.replica.get().waveforms).length > 0", 8000);
+  const doc = { project: ui.core.doc(ui.handle), session: await ui.core.session(ui.handle), rev: 0 };
+  ui.send("opened", { path: "/elsewhere.beproj", name: "elsewhere", ...doc });
+  await arrived(() => ui.menus.includes("pictures:/elsewhere.beproj"));
+  expect(await waveforms()).toBe(0);
+  ui.send("opened", { path: ui.handle, name: "project", ...doc });
+  await arrived(() => ui.menus.includes(`pictures:${ui.handle}`));
+  await page.until("Object.keys(window.harness.replica.get().waveforms).length > 0", 4000);
+  // The same project again keeps them and asks for nothing.
+  const asked = ui.menus.length;
+  ui.send("opened", { path: ui.handle, name: "project", ...doc });
+  await Bun.sleep(300);
+  expect(await waveforms()).toBeGreaterThan(0);
+  expect(ui.menus.slice(asked)).not.toContain(`pictures:${ui.handle}`);
+});
+
 test.skipIf(skip)("Yours: a transition an agent saved shows in the Transitions panel's Yours tab with its rendered preview, is placed by a double-click with its recipe copied in, is in the Kind menu, and its × deletes it from Yours (the placed one keeps its copy)", async () => {
   const steps = (await ui.core.history(ui.handle)).undo.length;
   await ui.core.setPreference("transitionRecipes", "[]");
