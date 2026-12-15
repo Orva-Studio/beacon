@@ -4342,6 +4342,12 @@ Apps for new runs (checked on the user's Mac 2026-12-15): Claude Code (`claude -
 `99d30cd`), OpenCode (`opencode run`, config passed at start: to check), Grok Build (`grok -p`; no flag for an MCP
 server, so Beacon must be in its own config: to check). Each first real run asks the user first (it spends tokens).
 
+Real runs (2026-12-15, the user's okay): Claude Code, Codex, OpenCode and Grok Build each did a comment and removed it.
+Grok needs `--trust` (it starts a folder's MCP servers only in a trusted folder, and records each folder it trusts in
+`~/.grok/trusted_folders.toml`), so its runs share one folder, `ai-runs/grok`: one line there, once. `--tools
+search_tool,use_tool` leaves it no shell or files; it can still reach the user's other MCP servers through `use_tool`
+(`--permission-mode dontAsk` stopped Beacon's too). Gemini CLI isn't listed: not installed here to check.
+
 Open: what a comment left undone shows (the app's note as a reply, or the claim just ending).
 
 ### Agents' feedback on Beacon's tools (the user, 2026-12-02; candidate, about a day)

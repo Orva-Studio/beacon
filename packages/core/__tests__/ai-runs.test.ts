@@ -81,6 +81,8 @@ test("Send to AI starts an app on the comments with Beacon's tools only, follows
   const failed = await core.aiRun(h, "grok", [logo]);
   const grok = await started("grok");
   expect(readFileSync(join(grok.cwd, ".grok/config.toml"), "utf8")).toContain("[mcp_servers.beacon]");
+  // Grok trusts a folder by writing it into its own settings: its runs share one, so that happens once.
+  expect(grok.cwd).toEndWith(join("ai-runs", "grok"));
   writeFileSync(join(dir, "grok.go"), "");
   await expect(failed.done).rejects.toThrow("Grok Build stopped (exit 3)");
   await expect(core.aiRun(h, "codex", [logo])).rejects.toThrow("Codex isn't installed");

@@ -42,6 +42,8 @@ repository's `main` at launch (and every few hours), so a new harness is a line 
 - `files`: files written into the run's own folder first, by path inside it (an app's config, for apps with no flag
   for an MCP server).
 - `resume`: arguments that open the run's session again interactively (Open in Terminal); needs `{session}` in `args`.
+- `sharedFolder`: every run of the app in one folder (`ai-runs/<id>`) instead of one each, for an app that records
+  each folder it trusts in its own settings (Grok, with `--trust`).
 
 Placeholders: `{prompt}`, `{session}` (a new UUID), `{mcpCommandJson}`, `{mcpArgsJson}`, `{mcpArgvJson}` (command and
 args as one array) and `{mcpServersJson}` (`{"mcpServers":{"beacon":{…}}}`). An entry whose arguments would turn a

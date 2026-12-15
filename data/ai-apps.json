@@ -59,11 +59,12 @@
       "args": [
         "-p",
         "{prompt}",
+        "--trust",
         "--session-id",
         "{session}",
         "--disable-web-search",
         "--tools",
-        "",
+        "search_tool,use_tool",
         "--allow",
         "mcp__beacon"
       ],
@@ -73,7 +74,8 @@
       "resume": [
         "--resume",
         "{session}"
-      ]
+      ],
+      "sharedFolder": true
     }
   ]
 }

@@ -25,6 +25,8 @@ export interface AiApp {
   files?: Record<string, string>;
   /** Arguments to the same command that open the run's session again, interactively (Open in Terminal). */
   resume?: string[];
+  /** Every run in one folder of the app's, for an app that trusts a folder once (Grok writes each it is told to trust into its settings). */
+  sharedFolder?: boolean;
 }
 
 /** A list from the web must not turn a run's safeguards off. */
@@ -37,6 +39,7 @@ const AppSchema = z
     args: z.array(z.string()),
     files: z.record(z.string().regex(/^(?!\/)(?!.*\.\.)[\w./-]+$/), z.string()).optional(),
     resume: z.array(z.string()).optional(),
+    sharedFolder: z.boolean().optional(),
   })
   .refine((a) => ![...a.args, ...(a.resume ?? [])].some((s) => UNSAFE.test(s)));
 
@@ -173,7 +176,8 @@ export class AiRuns {
   /** Each call of an agent's that the app sees: its session, unless it is one of Beacon's own runs, which reports progress instead. */
   seen(p: OpenProject, agent: string, text: string, session: { pid: number; cwd: string } | undefined): boolean {
     if (!session) return false;
-    const run = [...this.#runs.values()].find((r) => session.cwd === r.dir || session.cwd.startsWith(`${r.dir}/`));
+    // The newest still running: an app's runs can share a folder.
+    const run = [...this.#runs.values()].reverse().find((r) => r.progress && (session.cwd === r.dir || session.cwd.startsWith(`${r.dir}/`)));
     if (run) {
       const left = run.comments.filter((id) => p.store.doc.comments.some((c) => c.id === id)).length;
       run.progress?.((run.comments.length - left) / Math.max(1, run.comments.length), text);
@@ -214,9 +218,10 @@ export class AiRuns {
     if (!comments.length) throw new Error("no comments to send");
     this.#clean();
     const id = randomId("run", 8);
-    mkdirSync(join(this.opts.dir, id), { recursive: true });
+    const folder = join(this.opts.dir, app.sharedFolder ? app.id : id);
+    mkdirSync(folder, { recursive: true });
     // As the run's MCP server will report its folder: resolved (/var is /private/var).
-    const dir = realpathSync(join(this.opts.dir, id));
+    const dir = realpathSync(folder);
     const mcp = mcpCommand();
     const session = crypto.randomUUID();
     const vars = {
@@ -237,15 +242,19 @@ export class AiRuns {
     const job = this.parts.startJob(p, "task", `${app.name}: ${n} comment${n === 1 ? "" : "s"}`, async (progress) => {
       run.progress = progress;
       progress(0, "Starting");
-      const proc = spawn([cli, ...app.args.map((a) => fill(a, vars))], {
-        cwd: dir,
-        stdin: "ignore",
-        stdout: "pipe",
-        stderr: "pipe",
-        env: { ...process.env, PATH: this.#shellPath() },
-      });
-      const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
-      run.progress = undefined;
+      let out: string, err: string, code: number;
+      try {
+        const proc = spawn([cli, ...app.args.map((a) => fill(a, vars))], {
+          cwd: dir,
+          stdin: "ignore",
+          stdout: "pipe",
+          stderr: "pipe",
+          env: { ...process.env, PATH: this.#shellPath() },
+        });
+        [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+      } finally {
+        run.progress = undefined;
+      }
       const left = run.comments.filter((c) => p.store.doc.comments.some((x) => x.id === c));
       progress(1, left.length ? `${run.comments.length - left.length} done, ${left.length} left` : `${run.comments.length} of ${run.comments.length} done`);
       if (code !== 0) throw new Error(`${app.name} stopped (exit ${code}): ${(err.trim() || out.trim()).split("\n").slice(-2).join(" | ").slice(0, 300)}`);
@@ -271,7 +280,7 @@ export class AiRuns {
     for (const name of readdirSync(this.opts.dir)) {
       const path = join(this.opts.dir, name);
       try {
-        if (Date.now() - statSync(path).mtimeMs > KEEP_RUNS_MS && ![...this.#runs.values()].some((r) => r.dir === path)) rmSync(path, { recursive: true, force: true });
+        if (Date.now() - statSync(path).mtimeMs > KEEP_RUNS_MS && name.startsWith("run-") && ![...this.#runs.values()].some((r) => r.dir === realpathSync(path))) rmSync(path, { recursive: true, force: true });
       } catch {}
     }
   }
