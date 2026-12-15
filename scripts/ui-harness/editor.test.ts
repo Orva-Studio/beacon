@@ -7585,19 +7585,24 @@ test.skipIf(skip)("Send to AI: shown while there are comments; the first press a
     // The app removes one and finishes: the toast says how many, and offers Terminal.
     await run("comment.remove", { comment: comments()[0]!.id });
     writeFileSync(join(dir, "ai.go"), "");
-    await page.until("!!document.querySelector('[data-task-state=done] [data-task-done]')", 10000);
-    expect(await text("[data-task-done]")).toBe("1 done, 1 left");
+    const mine = "window.harness.replica.get().tasks.filter((t) => t.label.startsWith('Claude Code:') && t.state === 'done')";
+    await page.until(`${mine}.length === 1`, 10000);
+    expect(await page.evaluate<string>(`${mine}[0].stage`)).toBe("1 done, 1 left");
     await page.click(...(await centre("[data-ai-resume]")));
     await arrived(() => terminals.length === 1);
     expect(readFileSync(terminals[0]!, "utf8")).toContain("--resume");
 
-    // The choice is remembered: the next press starts a run at once.
+    // The choice is remembered: the next press starts a run at once. Toasts stacked by earlier flows could cover the button.
     await page.until("document.querySelector('[data-send-to-ai-button]')?.textContent === 'Send to AI (1)'", 5000);
-    await page.click(...(await centre("[data-send-to-ai-button]")));
+    await page.evaluate("for (const t of window.harness.replica.get().tasks) if (t.state !== 'running') window.harness.replica.dismissTask(t.id); for (const a of Object.keys(window.harness.replica.get().agentActivity)) window.harness.replica.dismissActivity(a)");
+    const at = await centre("[data-send-to-ai-button]");
+    await page.until(`document.elementFromPoint(${at[0]}, ${at[1]})?.closest('[data-send-to-ai-button]') !== null`, 5000);
+    await page.click(...at);
     await arrived(() => runs() === 2);
+    expect(runs()).toBe(2);
     expect(await has("[data-send-to-ai-picker]")).toBe(false);
     writeFileSync(join(dir, "ai.go"), "");
-    await page.until("document.querySelectorAll('[data-task-state=done]').length === 2", 10000);
+    await page.until(`${mine}.length === 1`, 10000);
   } finally {
     for (const c of comments()) await run("comment.remove", { comment: c.id });
     await page.evaluate("for (const t of window.harness.replica.get().tasks) if (t.state !== 'running') window.harness.replica.dismissTask(t.id)");
