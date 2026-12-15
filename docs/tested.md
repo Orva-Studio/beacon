@@ -5,6 +5,20 @@ the real app; **headless** is an agent (UI-harness flows, renders, core queries)
 window. A change to something after its check moves it back to *Not checked yet*. Update this file when a
 feature lands and when it is checked.
 
+## Send to AI (`feat/send-to-ai`)
+
+### Checked headless only
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **Send to AI** in the timeline toolbar while the project has comments; the first press (or ▾) asks where they go: open sessions that have worked on this project (labelled by app, folder and last action; choosing one copies instructions to paste there), or a new run of an installed AI app; the choice is remembered and used on the next press | 2026-12-15 | (this branch) | UI flow (`editor.test.ts`, a stand-in app); picker screenshot looked at by the agent |
+| **A run**: started in its own folder with Beacon's MCP server attached for that run only and Beacon's tools only (Claude Code's flags; Grok's and OpenCode's config files in the run's folder); its comments fade on the timeline and the toolbar says who is on it; its task toast shows its last action and how many comments are done, Cancel stops it, and it ends with "N of N done" or "N done, M left"; Open in Terminal resumes its session; a run's own calls aren't offered as a session; a list from the web can't add flags that turn safeguards off | 2026-12-15 | (this branch) | core test (`ai-runs.test.ts`, stand-in apps); UI flow |
+
+### Not checked yet
+
+- A real run of each app on the user's Mac: Claude Code, Codex, OpenCode, Grok Build (each spends that app's tokens: asked first).
+- By hand in the app: the button, the picker, a real session listed while it works on the project, Open in Terminal.
+
 ## Overlay transitions (`feat/transition-overlays`, Phase 16d)
 ## Beacon Cloud, beta slice 1 (`feat/beacon-cloud`; service in `Orva-Studio/beacon-cloud`)
 

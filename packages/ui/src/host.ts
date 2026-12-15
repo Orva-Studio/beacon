@@ -63,6 +63,17 @@ export function createHost(request: Request, extras: Partial<Host> = {}): Host {
     openUrl: (url) => void request("openUrl", { url }),
     analyze: (key, asset) => void request("analyze", { key, asset }),
     itemUsed: (item) => void used(request("itemUsed", { item })),
+    aiTargets: async () => {
+      const r = await request("aiTargets", {});
+      if (!r.ok || !r.result) throw new Error(r.error ?? "no answer");
+      return r.result;
+    },
+    aiRun: async (app, comments) => {
+      const r = await request("aiRun", { app, comments });
+      if (!r.ok || !r.result) throw new Error(r.error ?? "it didn't start");
+      return r.result;
+    },
+    aiResume: (job) => void report(request("aiResume", { job })),
     shortcutSet: (action, keys, replace) => void shortcuts(request("shortcutSet", { action, keys, ...(replace ? { replace } : {}) })),
     shortcutReset: (action) => void shortcuts(request("shortcutReset", action ? { action } : {})),
     memoryChange: (change) => void memory(request("memoryChange", change)),

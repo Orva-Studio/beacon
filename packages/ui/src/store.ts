@@ -90,6 +90,10 @@ export interface ViewState {
   exportJob?: ExportJob;
   /** Features' background jobs, running or finished, until dismissed. */
   tasks: TaskJob[];
+  /** Send to AI's runs started from this window, by job id: the app, the comments sent, and whether Terminal can open it again. */
+  aiRuns: Record<string, { app: string; comments: string[]; resumable: boolean }>;
+  /** Send to AI's picker, while open. */
+  aiPicker?: boolean;
   /** The keys of a sequence pressed so far (the leader key, :), its next keys shown until one is pressed. */
   leader?: string;
   /** Imports under way or just finished, by id, until their panel is dismissed. */
@@ -132,7 +136,7 @@ const NO_DIALOG: Partial<ViewState> = { feedback: false, settings: undefined, pr
 const opening = (opens: boolean, changes: Partial<ViewState>): Partial<ViewState> => (opens ? { ...NO_DIALOG, ...changes } : changes);
 
 const AGENT_FAILURE_MS = 4000;
-let state: ViewState = { status: "", usedItems: [], shortcuts: [], preferences: [], waveforms: {}, thumbs: {}, preparing: {}, transcribing: {}, judging: {}, judgeFailed: {}, analyzing: {}, analysisFailed: {}, jobFailed: {}, prepared: 0, proxies: {}, missing: [], binSelected: [], binSort: { by: "added", desc: false }, bin: { query: "", kind: "all", view: "grid" }, tasks: [], agentActivity: {}, previewClock: { time: 0, playing: false }, imports: {}, importsHidden: [] };
+let state: ViewState = { status: "", usedItems: [], shortcuts: [], preferences: [], waveforms: {}, thumbs: {}, preparing: {}, transcribing: {}, judging: {}, judgeFailed: {}, analyzing: {}, analysisFailed: {}, jobFailed: {}, prepared: 0, proxies: {}, missing: [], binSelected: [], binSort: { by: "added", desc: false }, bin: { query: "", kind: "all", view: "grid" }, tasks: [], aiRuns: {}, agentActivity: {}, previewClock: { time: 0, playing: false }, imports: {}, importsHidden: [] };
 const listeners = new Set<() => void>();
 let statusTimer: ReturnType<typeof setTimeout> | undefined;
 /** Long enough to read: 5 s, more for a long message, at most 10. */
@@ -302,6 +306,12 @@ export const replica = {
   },
   leader(leader: string | undefined) {
     if (leader !== state.leader) set({ leader });
+  },
+  aiRun(job: string, run: { app: string; comments: string[]; resumable: boolean }) {
+    set({ aiRuns: { ...state.aiRuns, [job]: run } });
+  },
+  aiPicker(open: boolean) {
+    set({ aiPicker: open });
   },
   dismissTask(id: string) {
     set({ tasks: state.tasks.filter((t) => t.id !== id) });

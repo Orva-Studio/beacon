@@ -251,7 +251,7 @@ export function clipLabel(project: Project, clip: Clip, nested: Record<string, s
 /** What drawing the timeline reads: the component's latest render, its refs and its hit tests. */
 export interface TimelineDrawing {
   canvas: RefObject<HTMLCanvasElement | null>;
-  latest: RefObject<{ project: Project; session: Session; waveforms: Record<string, Record<number, number[]>>; thumbs: Record<string, string>; dragging: ViewState["dragging"]; marks?: TimelineMark[]; section?: string; naming?: ViewState["namingSection"]; comment?: string; editing?: ViewState["editingComment"] }>;
+  latest: RefObject<{ project: Project; session: Session; waveforms: Record<string, Record<number, number[]>>; thumbs: Record<string, string>; dragging: ViewState["dragging"]; marks?: TimelineMark[]; section?: string; naming?: ViewState["namingSection"]; comment?: string; editing?: ViewState["editingComment"]; claimed?: string }>;
   size: RefObject<{ w: number; h: number }>;
   staticLayer: RefObject<{ canvas?: HTMLCanvasElement; key: unknown[] }>;
   dragState: RefObject<Drag | null>;
@@ -306,7 +306,7 @@ export function drawTimeline(t: TimelineDrawing) {
     // a playback tick then costs a copy and the playhead.
     const now = performance.now();
     for (const [id, at] of flashes.current) if (now - at > FLASH_MS) flashes.current.delete(id);
-    const key = [project, waveforms, thumbs, latest.current.dragging, dragState.current, settling.current, loaded.current, w, h, dpr, session.selection, session.range, session.timeline, session.animation, session.group, session.track, latest.current.section, latest.current.naming, latest.current.comment, latest.current.editing, flashes.current.size ? now : 0];
+    const key = [project, waveforms, thumbs, latest.current.dragging, dragState.current, settling.current, loaded.current, w, h, dpr, session.selection, session.range, session.timeline, session.animation, session.group, session.track, latest.current.section, latest.current.naming, latest.current.comment, latest.current.editing, latest.current.claimed, flashes.current.size ? now : 0];
     const layer = staticLayer.current;
     if (!layer.canvas || layer.canvas.width !== c.width || layer.canvas.height !== c.height) {
       layer.canvas = document.createElement("canvas");
@@ -896,7 +896,9 @@ export function drawTimeline(t: TimelineDrawing) {
     for (const c of [...items.filter((i) => i.b !== undefined), ...items.filter((i) => i.b === undefined)]) {
       const a = x(c.a);
       const picked = !!c.id && c.id === latest.current.comment;
-      ctx.globalAlpha = c.fresh ? 0.5 : 1;
+      // Sent to an AI that is working on it: faded until it is done (and removed) or the run ends.
+      const claimed = !!c.id && !!latest.current.claimed?.split(" ").includes(c.id);
+      ctx.globalAlpha = c.fresh || claimed ? 0.5 : 1;
       if (c.b !== undefined) {
         const b = x(c.b);
         if (b < HEADER || a > w) continue;

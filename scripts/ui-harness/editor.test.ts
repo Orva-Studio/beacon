@@ -73,6 +73,9 @@ const arrived = async (ok: () => boolean, ms = 5000) => {
 };
 let screen: Clip;
 let callout: Clip;
+/** Send to AI's stand-in app: counts its runs, and finishes each when the test writes its go file. */
+let aiStandIn = "";
+const terminals: string[] = [];
 
 beforeAll(async () => {
   if (skip) return;
@@ -83,7 +86,13 @@ beforeAll(async () => {
   await core.run(h, "edit.addAnnotation", { preset: "text" });
   await core.captureFrame(h, 1);
   await core.close(h);
-  ui = await serveUi(join(dir, "e2e.beproj"));
+  aiStandIn = join(dir, "ai-stand-in");
+  writeFileSync(
+    aiStandIn,
+    `#!${process.execPath}\nimport { appendFileSync, existsSync, rmSync } from "node:fs";\nappendFileSync(${JSON.stringify(join(dir, "ai-runs.txt"))}, process.argv.slice(2).join(" ").slice(0, 60) + "\\n");\nconst go = ${JSON.stringify(join(dir, "ai.go"))};\nwhile (!existsSync(go)) await Bun.sleep(20);\nrmSync(go);\nconsole.log("done");\n`,
+    { mode: 0o755 },
+  );
+  ui = await serveUi(join(dir, "e2e.beproj"), { ai: { clis: { claude: aiStandIn }, openInTerminal: (f) => terminals.push(f) } });
   page = await openPage(ui.url);
   await page.until("document.querySelectorAll('[data-asset]').length >= 2", 15000);
   screen = clips().find((c) => c.type === "screen")!;
@@ -7540,4 +7549,56 @@ test.skipIf(skip)("Transitions: a panel of tiles previewed on hover, in Simple a
   await run("timeline.scroll", { top: 0 });
   while ((await ui.core.history(ui.handle)).undo.length > steps) await ui.core.undo(ui.handle);
   expect(transitions().length).toBe(0);
+}, 30_000);
+
+test.skipIf(skip)("Send to AI: shown while there are comments; the first press asks where they go (open sessions that worked on this project copy instructions to paste, or a new run of an AI app), and the choice is used after; a run fades its comments, says who is on it, ends with how many were done, and opens again in Terminal", async () => {
+  const runs = () => (existsSync(join(dir, "ai-runs.txt")) ? readFileSync(join(dir, "ai-runs.txt"), "utf8").trim().split("\n").length : 0);
+  const comments = () => ui.core.doc(ui.handle).comments;
+  const text = (selector: string) => page.evaluate<string>(`document.querySelector(${JSON.stringify(selector)})?.textContent ?? ""`);
+  try {
+    expect(await has("[data-send-to-ai-button]")).toBe(false);
+    await run("comment.add", { start: 1, text: "zoom in on the menu" });
+    await run("comment.add", { start: 2, end: 3, text: "add the logo" });
+    await page.until("document.querySelector('[data-send-to-ai-button]')?.textContent === 'Send to AI (2)'", 5000);
+
+    // A session that has worked on this project is offered; one that hasn't isn't (it never called a tool on it).
+    await asAuthor("claude-code", () => ui.core.agentStatus(ui.handle, "Removing silences", { pid: process.pid, cwd: "/Users/someone/client-site" }));
+    await page.click(...(await centre("[data-send-to-ai-button]")));
+    await page.until("!!document.querySelector('[data-send-to-ai-app=claude]')", 5000);
+    expect(await text("[data-send-to-ai-picker]")).toContain("Claude Code · ~/client-site");
+    await page.screenshot(join(dir, "send-to-ai-picker.png"));
+    await page.click(...(await centre(`[data-send-to-ai-session="${process.pid}"]`)));
+    await arrived(() => ui.copied.at(-1)?.includes("project_open") ?? false);
+    expect(ui.copied.at(-1)).toContain(join(dir, "e2e.beproj"));
+    expect(ui.menus).toContain(`setAppSettings:${JSON.stringify({ sendToAi: { app: "Claude Code", cwd: "/Users/someone/client-site" } })}`);
+
+    // ▾ chooses again: a new run. It takes the comments, fades them, and says who is on it.
+    await page.click(...(await centre("[data-send-to-ai-choose]")));
+    await page.until("!!document.querySelector('[data-send-to-ai-app=claude]')", 5000);
+    await page.click(...(await centre("[data-send-to-ai-app=claude]")));
+    await page.until("document.querySelector('[data-send-to-ai-working]')?.textContent === 'Claude Code is on it'", 5000);
+    await arrived(() => runs() === 1);
+    expect(await has("[data-send-to-ai-button]")).toBe(false);
+    expect(await page.evaluate<string>("[...document.querySelectorAll('[data-task]')].map((t) => t.closest('[data-toast]')?.textContent ?? '').join()")).toContain("Claude Code: 2 comments");
+
+    // The app removes one and finishes: the toast says how many, and offers Terminal.
+    await run("comment.remove", { comment: comments()[0]!.id });
+    writeFileSync(join(dir, "ai.go"), "");
+    await page.until("!!document.querySelector('[data-task-state=done] [data-task-done]')", 10000);
+    expect(await text("[data-task-done]")).toBe("1 done, 1 left");
+    await page.click(...(await centre("[data-ai-resume]")));
+    await arrived(() => terminals.length === 1);
+    expect(readFileSync(terminals[0]!, "utf8")).toContain("--resume");
+
+    // The choice is remembered: the next press starts a run at once.
+    await page.until("document.querySelector('[data-send-to-ai-button]')?.textContent === 'Send to AI (1)'", 5000);
+    await page.click(...(await centre("[data-send-to-ai-button]")));
+    await arrived(() => runs() === 2);
+    expect(await has("[data-send-to-ai-picker]")).toBe(false);
+    writeFileSync(join(dir, "ai.go"), "");
+    await page.until("document.querySelectorAll('[data-task-state=done]').length === 2", 10000);
+  } finally {
+    for (const c of comments()) await run("comment.remove", { comment: c.id });
+    await page.evaluate("for (const t of window.harness.replica.get().tasks) if (t.state !== 'running') window.harness.replica.dismissTask(t.id)");
+  }
 }, 30_000);

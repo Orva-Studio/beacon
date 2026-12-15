@@ -365,7 +365,7 @@ export function createServer(local: BeaconCore, version: string, opts: ServerOpt
     description:
       "Tell the user, in the Beacon app's window, what you are doing outside Beacon's tools (capturing a page, rendering frames, reading files) and how long it may take, in a few plain words: \"Capturing hackertube.org, about a minute\". Beacon's own tools say what they do there by themselves. Only with the project open in the app",
     schema: z.strictObject({ text: z.string().trim().min(1).max(120) }),
-    run: async ({ text: t }) => (await core.agentStatus(project(), t), "shown"),
+    run: async ({ text: t }) => (await core.agentStatus(project(), t, { pid: process.pid, cwd: process.cwd() }), "shown"),
   });
   add("frame_at", {
     description: "Render the canvas at a timeline time, as the export will look. Returns the image",
@@ -675,7 +675,7 @@ export function createServer(local: BeaconCore, version: string, opts: ServerOpt
     if (core !== local && current && !QUIET.has(req.params.name)) {
       // What the agent is doing, shown in the app's window; it must never hold up or fail the call.
       const said = doing(req.params.name, commandSchemas.get(req.params.name)?.description ?? def.description);
-      void asAuthor(server.getClientVersion()?.name ?? "agent", () => core.agentStatus(current!, said)).catch(() => {});
+      void asAuthor(server.getClientVersion()?.name ?? "agent", () => core.agentStatus(current!, said, { pid: process.pid, cwd: process.cwd() })).catch(() => {});
     }
     try {
       const args = def.schema instanceof z.ZodUnknown ? (req.params.arguments ?? {}) : def.schema.parse(req.params.arguments ?? {});

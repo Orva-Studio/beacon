@@ -190,6 +190,26 @@ export interface Job {
   done: Promise<unknown>;
 }
 
+/** An open agent session that has worked on a project, as Send to AI lists it. */
+export interface AiSession {
+  key: string;
+  /** The app, as people read it ("Claude Code"). */
+  app: string;
+  /** Its working folder. */
+  cwd: string;
+  /** What it did last, and when (ms since the epoch). */
+  text: string;
+  at: number;
+}
+
+export interface AiTargets {
+  sessions: AiSession[];
+  /** Installed AI apps Beacon can start a run of; `resumable`: a run can be opened again in Terminal. */
+  apps: { id: string; name: string; resumable: boolean }[];
+  /** The choice remembered from last time (Settings `sendToAi`). */
+  chosen?: AppSettings["sendToAi"];
+}
+
 export type { UiDialog } from "@beacon/model";
 
 export interface CommandInfo {
@@ -315,8 +335,17 @@ export interface BeaconCore {
   close(h: ProjectHandle): Promise<void>;
   run(h: ProjectHandle, command: string, args: unknown, opts?: RunOptions): Promise<CommandResult>;
   transaction(h: ProjectHandle, label: string, steps: TransactionStep[], opts?: { dryRun?: boolean }): Promise<CommandResult>;
-  /** Tells the project's window what the calling agent is doing now (a few words); nothing without a window. */
-  agentStatus(h: ProjectHandle, text: string): Promise<void>;
+  /**
+   * Tells the project's window what the calling agent is doing now (a few words); nothing without a window. `session`
+   * (its MCP server's process and working folder) lists it among the sessions Send to AI offers.
+   */
+  agentStatus(h: ProjectHandle, text: string, session?: { pid: number; cwd: string }): Promise<void>;
+  /** Send to AI's choices: open sessions that have worked on this project, newest first, and the AI apps Beacon can start a run of. */
+  aiTargets(h: ProjectHandle): Promise<AiTargets>;
+  /** Starts a run of an AI app (`aiTargets().apps`) on these comments, with Beacon's tools only: a job in the Tasks list. */
+  aiRun(h: ProjectHandle, app: string, comments: string[]): Promise<Job>;
+  /** Opens a run's session again in Terminal (`aiTargets().apps[].resumable`), to carry on talking to it. */
+  aiResume(job: string): Promise<void>;
   /** Runs an agent's JavaScript against the project in a sandbox (`script.ts`): its edits one undo step, all or nothing. */
   script(h: ProjectHandle, code: string, opts?: { label?: string; dryRun?: boolean; seconds?: number }): Promise<ScriptResult>;
   /** Undoes the caller's own last step: the user's, skipping the agents' (refused when someone else's later step changed the same thing), or an agent's own. */
