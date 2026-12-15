@@ -97,6 +97,9 @@ afterEach(async () => {
     await page.evaluate("document.querySelector('[data-modal]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
     await Bun.sleep(100);
   }
+  // A finished task's toast waits while hovered, and the page's pointer stays where a flow left it: one that came up
+  // under it stayed over the inspector, and the Monitor flow's click on Focus landed on it.
+  await page.evaluate("for (const t of window.harness.replica.get().tasks) if (t.state !== 'running') window.harness.replica.dismissTask(t.id)").catch(() => {});
 });
 
 afterAll(async () => {
