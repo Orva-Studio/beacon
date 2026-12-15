@@ -23,17 +23,20 @@ let polls = 0;
 /** FFmpeg without blocking: this server shares the test's event loop, and a blocked loop reads to Beacon as a stalled request. */
 const ffmpeg = async (args: string[]) => new Uint8Array(await new Response(Bun.spawn([tool("ffmpeg"), "-v", "error", ...args]).stdout).arrayBuffer());
 
-/** What Auphonic makes of the upload for a preset, made as the production is: a real download serves a file ready. */
-async function produce(production: string) {
-  const cut = production === "prod-p-cut" ? ["-ss", "1"] : [];
-  let source = join(dir, "uploaded.wav");
-  if (production === "prod-p-snip") {
+/**
+ * What Auphonic makes of the upload for a preset, made as the production is: a real download serves a file ready.
+ * Each production's files its own, as Auphonic's are: two cleans at once once read each other's half-written file.
+ */
+async function produce(production: string, preset: string) {
+  const cut = preset === "p-cut" ? ["-ss", "1"] : [];
+  let source = join(dir, `${production}.uploaded.wav`);
+  if (preset === "p-snip") {
     // 0.3 s from 100 s out, by the samples (Beacon's FFmpeg has no filter for it).
     const raw = await ffmpeg(["-i", source, "-ac", "1", "-ar", "48000", "-f", "s16le", "-"]);
     const pcm = new Int16Array(raw.buffer, raw.byteOffset, raw.byteLength / 2);
-    await Bun.write(join(dir, "snip.pcm"), new Int16Array([...pcm.subarray(0, 100 * 48000), ...pcm.subarray(100.3 * 48000)]));
-    await ffmpeg(["-y", "-f", "s16le", "-ar", "48000", "-ac", "1", "-i", join(dir, "snip.pcm"), join(dir, "snip.wav")]);
-    source = join(dir, "snip.wav");
+    await Bun.write(join(dir, `${production}.snip.pcm`), new Int16Array([...pcm.subarray(0, 100 * 48000), ...pcm.subarray(100.3 * 48000)]));
+    await ffmpeg(["-y", "-f", "s16le", "-ar", "48000", "-ac", "1", "-i", join(dir, `${production}.snip.pcm`), join(dir, `${production}.snip.wav`)]);
+    source = join(dir, `${production}.snip.wav`);
   }
   await ffmpeg(["-y", "-i", source, ...cut, "-af", "adelay=46:all=1,apad=pad_dur=0.1", "-ar", "44100", "-ac", "2", join(dir, `${production}.m4a`)]);
 }
@@ -51,18 +54,19 @@ const server = Bun.serve({
       // As Auphonic does: whatever is sent (an M4A) comes back as a WAV.
       const sent = form.get("input_file") as File;
       uploadedNames.push(sent.name);
-      await Bun.write(join(dir, "uploaded.m4a"), sent);
-      await ffmpeg(["-y", "-i", join(dir, "uploaded.m4a"), join(dir, "uploaded.wav")]);
-      await produce(`prod-${preset}`);
+      const production = `prod-${preset}-${uploads.length + 1}`;
       uploads.push({ preset, key });
-      return Response.json({ data: { uuid: `prod-${preset}` } });
+      await Bun.write(join(dir, `${production}.uploaded.m4a`), sent);
+      await ffmpeg(["-y", "-i", join(dir, `${production}.uploaded.m4a`), join(dir, `${production}.uploaded.wav`)]);
+      await produce(production, preset);
+      return Response.json({ data: { uuid: production } });
     }
     const m = url.pathname.match(/^\/production\/(prod-[\w-]+)(\/status|\/start)?\.json$/);
     if (m?.[2] === "/start") return Response.json({ data: {} });
     if (m?.[2] === "/status") return Response.json({ data: (polls++ % 2 ? { status: 3, status_string: "Done" } : { status: 1, status_string: "Audio Processing" }) });
     // As a real preset can: several formats, WAV listed first; Beacon takes the M4A.
     if (m) return Response.json({ data: { output_files: ["wav", "mp3", "m4a"].map((ext) => ({ format: ext, filename: `out.${ext}`, download_url: `${url.origin}/download/${m[1]}.${ext}` })) } });
-    const got = url.pathname.match(/^\/download\/(prod-p-(?:echo|cut|snip))\.(\w+)$/);
+    const got = url.pathname.match(/^\/download\/(prod-p-(?:echo|cut|snip)-\d+)\.(\w+)$/);
     // The first download starts, then nothing more arrives, as a dropped connection didn't for the user: it's tried again.
     if (got && !stalled) {
       stalled = true;
