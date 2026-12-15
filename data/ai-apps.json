@@ -7,6 +7,8 @@
       "args": [
         "-p",
         "{prompt}",
+        "--tools",
+        "",
         "--mcp-config",
         "{mcpServersJson}",
         "--strict-mcp-config",
@@ -27,6 +29,17 @@
       "args": [
         "exec",
         "--skip-git-repo-check",
+        "--ignore-user-config",
+        "--disable",
+        "apps",
+        "--disable",
+        "plugins",
+        "--disable",
+        "browser_use",
+        "--disable",
+        "computer_use",
+        "--disable",
+        "image_generation",
         "-s",
         "read-only",
         "-c",
@@ -49,7 +62,7 @@
         "{prompt}"
       ],
       "files": {
-        "opencode.json": "{\"mcp\":{\"beacon\":{\"type\":\"local\",\"command\":{mcpArgvJson},\"enabled\":true}},\"permission\":{\"edit\":\"deny\",\"bash\":\"deny\",\"webfetch\":\"deny\"}}"
+        "opencode.json": "{\"mcp\":{\"beacon\":{\"type\":\"local\",\"command\":{mcpArgvJson},\"enabled\":true}},\"tools\":{\"*\":false,\"beacon_*\":true},\"permission\":{\"edit\":\"deny\",\"bash\":\"deny\",\"webfetch\":\"deny\"}}"
       }
     },
     {

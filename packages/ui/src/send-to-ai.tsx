@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { AiSession, AiTargets } from "@beacon/core";
-import type { Project } from "@beacon/model";
+import type { Comment, Project } from "@beacon/model";
 import type { Host } from "./app";
 import { AiWorking, Button, Icon, Modal } from "./controls";
 import { replica, useView, type ViewState } from "./store";
@@ -21,13 +21,17 @@ const ago = (at: number) => {
   return m < 1 ? "just now" : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
 };
 
-/** What an open session is given to paste: Beacon can't send into it. */
-export const pasteText = (project: string) =>
-  `Do the comments I left in Beacon on ${project}: open it with project_open, do what each comment says, then remove it with comment_remove. Leave any you can't do.`;
+/** What an open session is given to paste (Beacon can't send into it): only these comments, so it leaves those a run has. */
+export const pasteText = (project: string, comments: Comment[]) =>
+  [
+    `Do these comments I left in Beacon on ${project} (open it with project_open). For each, do what it says, then remove it with comment_remove; leave any you can't do, and leave other comments alone.`,
+    ...comments.map((c) => `- [${c.id}] ${c.text}`),
+  ].join("\n");
 
-function toSession(host: SendHost, s: AiSession) {
+function toSession(host: SendHost, s: AiSession, project: Project) {
   const path = replica.get().opened?.path ?? "";
-  host.copyText(pasteText(path));
+  const ids = unclaimed(project);
+  host.copyText(pasteText(path, project.comments.filter((c) => ids.includes(c.id))));
   replica.status(`Copied: paste it into ${s.app} in ${tilde(s.cwd)}`);
 }
 
@@ -58,7 +62,7 @@ export function SendToAi({ project, host }: { project: Project; host: SendHost }
     const app = chosen && "run" in chosen ? targets.apps.find((a) => a.id === chosen.run) : undefined;
     if (app) return toRun(host, app, unclaimed(project));
     const session = chosen && "cwd" in chosen ? targets.sessions.find((s) => s.app === chosen.app && s.cwd === chosen.cwd) : undefined;
-    if (session) return toSession(host, session);
+    if (session) return toSession(host, session, project);
     replica.aiPicker(true);
   };
   return (
@@ -120,7 +124,7 @@ export function SendToAiPicker({ project, host }: { project: Project | undefined
                   row(s.key, `${s.app} · ${tilde(s.cwd)}`, `Last: ${s.text} · ${ago(s.at)} · copies instructions to paste there`, () => {
                     close();
                     host.setAppSettings({ sendToAi: { app: s.app, cwd: s.cwd } });
-                    toSession(host, s);
+                    toSession(host, s, project);
                   }, { "data-send-to-ai-session": s.key }),
                 )}
               </section>

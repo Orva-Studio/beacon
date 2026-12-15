@@ -7570,6 +7570,7 @@ test.skipIf(skip)("Send to AI: shown while there are comments; the first press a
     await page.click(...(await centre(`[data-send-to-ai-session="${process.pid}"]`)));
     await arrived(() => ui.copied.at(-1)?.includes("project_open") ?? false);
     expect(ui.copied.at(-1)).toContain(join(dir, "e2e.beproj"));
+    expect(ui.copied.at(-1)).toContain(`[${comments()[1]!.id}] add the logo`);
     expect(ui.menus).toContain(`setAppSettings:${JSON.stringify({ sendToAi: { app: "Claude Code", cwd: "/Users/someone/client-site" } })}`);
 
     // ▾ chooses again: a new run. It takes the comments, fades them, and says who is on it.

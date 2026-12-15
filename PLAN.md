@@ -4346,7 +4346,9 @@ Real runs (2026-12-15, the user's okay): Claude Code, Codex, OpenCode and Grok B
 Grok needs `--trust` (it starts a folder's MCP servers only in a trusted folder, and records each folder it trusts in
 `~/.grok/trusted_folders.toml`), so its runs share one folder, `ai-runs/grok`: one line there, once. `--tools
 search_tool,use_tool` leaves it no shell or files; it can still reach the user's other MCP servers through `use_tool`
-(`--permission-mode dontAsk` stopped Beacon's too). Gemini CLI isn't listed: not installed here to check.
+(`--permission-mode dontAsk` stopped Beacon's too). Codex has no switch for its shell: a run keeps a read-only one
+(it can read files); it ignores the user's Codex config, so none of their other MCP servers. Claude Code's runs have
+no built-in tools, OpenCode's only Beacon's. Gemini CLI isn't listed: not installed here to check.
 
 Open: what a comment left undone shows (the app's note as a reply, or the claim just ending).
 

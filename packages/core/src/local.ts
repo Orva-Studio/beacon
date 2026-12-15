@@ -59,6 +59,7 @@ import type {
   ImportResult,
   Job,
   AiTargets,
+  AgentSessionInfo,
   JobInfo,
   NewProjectOptions,
   BeaconCore,
@@ -1329,7 +1330,7 @@ export class LocalCore implements BeaconCore {
     return this.#config.itemUsed(item);
   }
 
-  async agentStatus(h: ProjectHandle, text: string, session?: { pid: number; cwd: string }): Promise<void> {
+  async agentStatus(h: ProjectHandle, text: string, session?: AgentSessionInfo): Promise<void> {
     const p = this.#get(h);
     const agent = currentAuthor() ?? "agent";
     // A run Beacon started shows in its task's toast instead.

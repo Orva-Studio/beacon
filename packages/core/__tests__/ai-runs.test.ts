@@ -58,14 +58,18 @@ test("Send to AI starts an app on the comments with Beacon's tools only, follows
   const flag = (f: string) => run.argv[run.argv.indexOf(f) + 1];
   expect(flag("--allowedTools")).toBe("mcp__beacon");
   expect(run.argv).toContain("--strict-mcp-config");
-  expect(JSON.parse(flag("--mcp-config")!).mcpServers.beacon.command).toBeString();
+  expect(flag("--tools")).toBe("");
+  const server = JSON.parse(flag("--mcp-config")!).mcpServers.beacon as { command: string; args: string[] };
+  const runId = server.args[server.args.indexOf("--ai-run") + 1]!;
+  expect(runId).toStartWith("run-");
   expect(flag("-p")).toContain(`[${zoom}] at 0:02–0:08: zoom in`);
   expect(flag("-p")).toContain(join(dir, "p.beproj"));
   expect(run.cwd).toContain(join("config", "ai-runs", "run-"));
 
-  // The run's own calls are its progress, not a session to offer.
+  // The run's own calls are its progress, told by the run its server names, not a session to offer; another run's aren't.
   await core.run(h, "comment.remove", { comment: zoom });
-  await core.agentStatus(h, "Adding a zoom", { pid: process.pid + 1, cwd: run.cwd });
+  await core.agentStatus(h, "Adding a zoom", { pid: process.pid + 1, cwd: run.cwd, run: runId });
+  await core.agentStatus(h, "Someone else's", { pid: process.pid + 2, cwd: run.cwd, run: "run-other" });
   expect((await core.job(job.id)).stage).toBe("Adding a zoom");
   expect((await core.job(job.id)).progress).toBe(0.5);
   expect((await core.aiTargets(h)).sessions).toHaveLength(1);

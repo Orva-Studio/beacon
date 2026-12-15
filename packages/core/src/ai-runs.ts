@@ -5,7 +5,7 @@ import { spawn, toolsDir } from "@beacon/media";
 import { agentName, randomId, ticksToSeconds, type Comment } from "@beacon/model";
 import { z } from "zod";
 import builtIn from "../../../data/ai-apps.json";
-import type { AiSession, AiTargets, Job } from "./api";
+import type { AgentSessionInfo, AiSession, AiTargets, Job } from "./api";
 import type { CoreParts, OpenProject } from "./project";
 
 /**
@@ -174,13 +174,14 @@ export class AiRuns {
   }
 
   /** Each call of an agent's that the app sees: its session, unless it is one of Beacon's own runs, which reports progress instead. */
-  seen(p: OpenProject, agent: string, text: string, session: { pid: number; cwd: string } | undefined): boolean {
+  seen(p: OpenProject, agent: string, text: string, session: AgentSessionInfo | undefined): boolean {
     if (!session) return false;
-    // The newest still running: an app's runs can share a folder.
-    const run = [...this.#runs.values()].reverse().find((r) => r.progress && (session.cwd === r.dir || session.cwd.startsWith(`${r.dir}/`)));
-    if (run) {
-      const left = run.comments.filter((id) => p.store.doc.comments.some((c) => c.id === id)).length;
-      run.progress?.((run.comments.length - left) / Math.max(1, run.comments.length), text);
+    if (session.run) {
+      const run = this.#runs.get(session.run);
+      if (run?.progress && run.project === p.path) {
+        const left = run.comments.filter((id) => p.store.doc.comments.some((c) => c.id === id)).length;
+        run.progress((run.comments.length - left) / Math.max(1, run.comments.length), text);
+      }
       return true;
     }
     if (existsSync(this.opts.dir) && session.cwd.startsWith(`${realpathSync(this.opts.dir)}/`)) return true;
@@ -222,7 +223,9 @@ export class AiRuns {
     mkdirSync(folder, { recursive: true });
     // As the run's MCP server will report its folder: resolved (/var is /private/var).
     const dir = realpathSync(folder);
-    const mcp = mcpCommand();
+    const base = mcpCommand();
+    // Its server says which run it serves, so two runs in one folder (Grok's) are told apart.
+    const mcp = { command: base.command, args: [...base.args, "mcp", "--ai-run", id] };
     const session = crypto.randomUUID();
     const vars = {
       prompt: runPrompt(p.path, comments),

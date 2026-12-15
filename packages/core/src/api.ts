@@ -190,6 +190,13 @@ export interface Job {
   done: Promise<unknown>;
 }
 
+/** Who an agent's MCP server is: its process, working folder, and the Send to AI run it was started for. */
+export interface AgentSessionInfo {
+  pid: number;
+  cwd: string;
+  run?: string;
+}
+
 /** An open agent session that has worked on a project, as Send to AI lists it. */
 export interface AiSession {
   key: string;
@@ -339,7 +346,7 @@ export interface BeaconCore {
    * Tells the project's window what the calling agent is doing now (a few words); nothing without a window. `session`
    * (its MCP server's process and working folder) lists it among the sessions Send to AI offers.
    */
-  agentStatus(h: ProjectHandle, text: string, session?: { pid: number; cwd: string }): Promise<void>;
+  agentStatus(h: ProjectHandle, text: string, session?: AgentSessionInfo): Promise<void>;
   /** Send to AI's choices: open sessions that have worked on this project, newest first, and the AI apps Beacon can start a run of. */
   aiTargets(h: ProjectHandle): Promise<AiTargets>;
   /** Starts a run of an AI app (`aiTargets().apps`) on these comments, with Beacon's tools only: a job in the Tasks list. */
