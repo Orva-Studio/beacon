@@ -41,6 +41,7 @@ const rpc = Electroview.defineRPC<AppRPC>({
 });
 const view = new Electrobun.Electroview({ rpc });
 const request = view.rpc!.request;
+replica.askPicturesWith((path) => view.rpc!.send.pictures({ path }));
 // Before anything awaits, so a failed or slow `init` is reported too.
 forwardErrors((e) => view.rpc!.send.windowError(e));
 

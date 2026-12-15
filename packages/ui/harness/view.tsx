@@ -57,6 +57,7 @@ ws.onmessage = (m) => {
 const host = createHost((name, params) => request(name, params), { canvasView: () => {}, showFile: () => {}, previewView: () => {} });
 
 (window as unknown as { harness: unknown }).harness = { replica };
+replica.askPicturesWith((path) => void request("pictures", { path }));
 await new Promise((r) => (ws.onopen = r));
 // `?panel=<sources>` shows the recording panel instead, as its own window does, its levels sent as recordPreview messages.
 const panel = new URLSearchParams(location.search).get("panel");

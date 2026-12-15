@@ -442,6 +442,8 @@ export type AppRPC = {
     };
     messages: {
       shown: Shown;
+      /** The window showed `path` afresh, its pictures cleared: its waveforms, thumbnails and media's state, please. */
+      pictures: { path: string };
       /** What the canvas view draws over the picture (selection, handles, guides): positions in canvas pixels, sizes in points. */
       canvasMarks: { marks: CanvasMark[] };
       keyLog: { line: string };

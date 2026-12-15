@@ -143,17 +143,27 @@ function set(next: Partial<ViewState>) {
   for (const l of listeners) l();
 }
 
+/** Asks the main process for a project's pictures; the window's host sets it. */
+let askPictures: (path: string) => void = () => {};
+
 export const replica = {
   get: () => state,
+  /**
+   * Asked only once the window has cleared them: pictures pushed when the project opened could land before the
+   * reply to `init` that clears them (a large project's takes longer to come), and nothing would send them again.
+   */
+  askPicturesWith(fn: (path: string) => void) {
+    askPictures = fn;
+  },
   init(init: Init) {
     set({ init, usedItems: init.usedItems, shortcuts: init.shortcuts, memory: init.memory, preferences: init.preferences });
     if (init.opened) replica.opened(init.opened);
   },
   opened({ project, session, rev, ...rest }: Opened) {
-    // The project shown again (the reply to `init` can come after its pictures did): its waveforms, thumbnails and the
-    // media's state are still its own, and nothing sends them again when they are already made.
+    // The project shown again (its `opened` message and the reply to `init` both say so): its pictures are still its own.
     if (state.opened?.path === rest.path) return void set({ opened: rest, project, session, rev });
     set({ opened: rest, project, session, rev, palette: false, projectSettings: false, waveforms: {}, thumbs: {}, preparing: {}, transcribing: {}, judging: {}, judgeFailed: {}, analyzing: {}, analysisFailed: {}, jobFailed: {}, captionsPending: false, prepared: 0, proxies: {}, missing: [], binSelected: [], imports: {}, importsHidden: [] });
+    askPictures(rest.path);
   },
   /** Applies the next revision's patches; returns false when the replica can't (a gap, or patches that don't apply), so it must resync. */
   patches(patches: Patch[], rev?: number): boolean {

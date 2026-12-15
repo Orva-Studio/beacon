@@ -130,6 +130,11 @@ export async function serveUi(project: string, opts: { cacheDir?: string; closed
           result = { ...(await initPayload(core)), opened: shown ? await opened(ws) : undefined, recent: opts.recent ?? [], projectsFolder: "/Users/someone/Movies/Beacon", socket: "", errorReportsNotice: reports.notice && !(await core.settings()).errorReportsNoticed };
         }
         else if (msg.type === "resync") result = await opened(ws);
+        // No thumbnails here (the app's main process makes them): the waveforms, as the app sends them.
+        else if (msg.type === "pictures") {
+          menus.push(`pictures:${p.path}`);
+          if (p.path === h) bridges.get(ws)?.sendWaveforms(true);
+        }
         else if (msg.type === "openRecent" || msg.type === "openDialog") {
           menus.push(msg.type === "openRecent" ? `openRecent:${p.path}` : "openDialog");
           shown = true;
