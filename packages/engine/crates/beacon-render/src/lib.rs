@@ -36,6 +36,7 @@ pub mod text;
 // Linux's text, built on a Mac only for its tests.
 #[cfg(all(test, target_os = "macos"))]
 #[path = "linux/text.rs"]
+#[allow(dead_code)]
 mod linux_text;
 
 pub use preview::{Mark, Placement, Preview};
