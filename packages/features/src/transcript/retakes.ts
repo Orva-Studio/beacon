@@ -186,8 +186,8 @@ export interface Judgment {
   reason: string;
 }
 
-/** The model judging takes; small and cheap, as each request is a few short lines. */
-const JUDGE_MODEL = "gpt-5-mini";
+/** The model judging takes: OpenAI's own replacement for gpt-5-mini, which it shut down on 2026-12-11. */
+const JUDGE_MODEL = "gpt-6.1-terra";
 const BATCH = 25;
 
 /**

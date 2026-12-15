@@ -1740,7 +1740,8 @@ Seeing more at once.
   `transcript.removeRetakes`, `retakes.review/keep/focus/apply/close`; a take
   restarts the one before when its first words repeat it and it says 70% of
   its words again in order. Best Take (Settings › Transcripts) is Beacon's own
-  scoring or OpenAI (`gpt-5-mini`, the takes' words only): a `retakes`
+  scoring or OpenAI (`gpt-6.1-terra` since 2026-12-15, when OpenAI had shut
+  down `gpt-5-mini`; the takes' words only): a `retakes`
   analysis per medium, run only when the review asks (a new `when: "asked"`
   in the contract, which also gave analyses the asset's other data and
   queries and actions the preferences), its picks matched to the timeline's
