@@ -1,4 +1,4 @@
-import { type CSSProperties, type HTMLAttributes, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type HTMLAttributes, type ReactNode, useEffect, useRef, useState } from "react";
 import { Icon } from "./icons";
 
 export interface ListOption {
@@ -17,12 +17,20 @@ export interface ListOption {
   busy?: boolean;
 }
 
+/** A row of a searchable list, its group headings too: all one height, so only those in view are drawn. */
+const ROW = 28;
+/** Rows drawn past each edge of the view, so a scroll's next frame has them. */
+const OVERSCAN = 8;
+/** How long an option stays in view before `onSeen` hears of it: a fast scroll's rows pass by quicker. */
+const DWELL_MS = 150;
+
 /**
  * A choice from a list drawn by Beacon rather than the system (whose menus tell the page nothing while open), so
  * moving over an option can preview it: `onPreview` with the option under the pointer or keys, and null when the
  * pointer leaves the list or it closes without a choice. ↑↓ move, ↩ chooses, Esc closes. With `search` (its
- * placeholder), typing narrows the list to the names containing what's typed. `onSeen` hears of options as they
- * come near view, a screen ahead (to load what draws them); `loading` is said under them while more are on their way.
+ * placeholder), typing narrows the list to the names containing what's typed, and only the rows in view are drawn (the
+ * fonts menu has thousands). `onSeen` (with `search`) hears of options that have stayed in view a moment, to load
+ * what draws them; `loading` is said under them while more are on their way.
  * The button carries `data-value`, and each option `data-option`.
  */
 export function ListSelect({
@@ -49,6 +57,23 @@ export function ListSelect({
   const pictures = options.some((o) => o.art || o.artClass);
   const needle = query.trim().toLowerCase();
   const listed = needle ? options.filter((o) => o.label.toLowerCase().includes(needle)) : options;
+  const virtual = !!search && !pictures;
+  const [view, setView] = useState({ top: 0, height: 288 });
+  // Each option's row, its group's heading before it a row of its own.
+  const rows: ({ heading: string } | { at: number })[] = [];
+  const rowOf: number[] = [];
+  if (virtual)
+    listed.forEach((o, i) => {
+      if (o.group && o.group !== listed[i - 1]?.group) rows.push({ heading: o.group });
+      rowOf.push(rows.length);
+      rows.push({ at: i });
+    });
+  const first = Math.max(0, Math.floor(view.top / ROW) - OVERSCAN);
+  const last = Math.min(rows.length, Math.ceil((view.top + view.height) / ROW) + OVERSCAN);
+  const inView = useRef<string[]>([]);
+  inView.current = virtual
+    ? rows.slice(Math.floor(view.top / ROW), Math.ceil((view.top + view.height) / ROW)).flatMap((r) => ("at" in r ? [listed[r.at]!.id] : []))
+    : [];
 
   const preview = (id: string | null) => {
     if (id === null && !previewing.current) return;
@@ -65,18 +90,30 @@ export function ListSelect({
     previewing.current = false;
     onChange(id);
   };
+  /** Scrolls option `i` into view, as little as it takes. */
+  const reveal = (i: number) => {
+    const el = list.current;
+    if (!el || i < 0) return;
+    if (!virtual) return void el.querySelector(`[data-index="${i}"]`)?.scrollIntoView({ block: "nearest" });
+    // The list's own padding is above the rows.
+    const top = rowOf[i]! * ROW + parseFloat(getComputedStyle(el).paddingTop);
+    if (top < el.scrollTop) el.scrollTop = top;
+    else if (top + ROW > el.scrollTop + el.clientHeight) el.scrollTop = top + ROW - el.clientHeight;
+  };
   const show = (i: number, scroll: boolean) => {
     setActive(i);
     preview(listed[i]!.id);
-    if (scroll) list.current?.querySelector(`[data-index="${i}"]`)?.scrollIntoView({ block: "nearest" });
+    if (scroll) reveal(i);
   };
 
   useEffect(() => {
     if (!open) return;
     setQuery("");
-    setActive(options.findIndex((o) => o.id === value));
+    const at = options.findIndex((o) => o.id === value);
+    setActive(at);
     (field.current ?? list.current)?.focus();
-    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+    if (list.current) setView({ top: list.current.scrollTop, height: list.current.clientHeight });
+    reveal(at);
     const away = (e: PointerEvent) => {
       if (!box.current?.contains(e.target as Node)) close();
     };
@@ -87,21 +124,59 @@ export function ListSelect({
 
   const onSeenNow = useRef(onSeen);
   onSeenNow.current = onSeen;
+  // Polled while open rather than timed per scroll: a steady scroll changes the rows in view every few frames, and
+  // a row it keeps in view long enough (a slow read down the list) still counts.
   useEffect(() => {
-    if (!open || !onSeenNow.current || !list.current) return;
-    const watch = new IntersectionObserver(
-      (entries) => {
-        const ids = entries.filter((e) => e.isIntersecting).map((e) => (e.target as HTMLElement).dataset.option!);
-        if (ids.length) onSeenNow.current?.(ids);
-      },
-      { root: list.current, rootMargin: "100% 0px" },
-    );
-    for (const row of list.current.querySelectorAll("[data-option]")) watch.observe(row);
-    return () => watch.disconnect();
-  }, [open, needle, options.length]);
+    if (!open || !virtual) return;
+    const since = new Map<string, number>();
+    const told = new Set<string>();
+    const poll = setInterval(() => {
+      const now = performance.now();
+      const ids = new Set(inView.current);
+      for (const id of since.keys()) if (!ids.has(id)) since.delete(id);
+      const due: string[] = [];
+      for (const id of ids) {
+        const at = since.get(id) ?? (since.set(id, now), now);
+        if (now - at >= DWELL_MS && !told.has(id)) (told.add(id), due.push(id));
+      }
+      if (due.length) onSeenNow.current?.(due);
+    }, 50);
+    return () => clearInterval(poll);
+  }, [open, virtual]);
 
   // Unmounted while open (the effect removed, another clip selected): the canvas goes back to what it is.
   useEffect(() => () => preview(null), []);
+
+  const heading = (group: string): ReactNode => (
+    <div key={`group-${group}`} className={`px-2 text-caption font-medium text-text-faint ${virtual ? "flex h-7 items-end pb-1" : "pt-2 pb-1"}`} data-option-group>
+      {group}
+    </div>
+  );
+  const option = (i: number): ReactNode => {
+    const o = listed[i]!;
+    return (
+      /* oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- the list's keys move through it and choose */
+      <div
+        key={o.id}
+        role="option"
+        data-option={o.id}
+        data-index={i}
+        aria-selected={o.id === value}
+        title={o.title}
+        style={o.style}
+        className={`cursor-default truncate px-2 ${virtual ? "h-7 leading-7" : "py-1"} ${o.art || o.artClass ? "flex items-center gap-2.5" : ""} ${i === active ? "bg-accent-wash text-text-strong" : o.id === value ? "text-text-strong" : "text-text"}`}
+        onMouseEnter={() => {
+          if (i !== active || !previewing.current) show(i, false);
+        }}
+        onClick={() => choose(o.id)}
+      >
+        {o.art && <img src={o.art} alt="" className="h-[54px] w-24 shrink-0 rounded-sm" draggable={false} />}
+        {o.artClass && <span className={`h-16 w-24 shrink-0 rounded-sm bg-cover bg-center ${o.artClass}`} data-option-art />}
+        {o.label}
+        {o.busy && <span className="ml-2 inline-block size-2.5 animate-spin rounded-full border-[1.5px] border-text-faint border-t-transparent align-middle" data-option-busy />}
+      </div>
+    );
+  };
 
   return (
     <div ref={box} className="relative min-w-0 flex-1">
@@ -132,7 +207,7 @@ export function ListSelect({
       {open && (
         <div
           role="presentation"
-          className={`absolute top-full left-0 z-50 mt-1 flex w-max min-w-full flex-col ${pictures ? "max-h-[420px] max-w-72" : "max-h-72 max-w-64"} rounded-md border border-field-edge bg-tile shadow-lg`}
+          className={`absolute top-full left-0 z-50 mt-1 flex min-w-full flex-col ${pictures ? "max-h-[420px] w-max max-w-72" : virtual ? "max-h-72 w-64" : "max-h-72 w-max max-w-64"} rounded-md border border-field-edge bg-tile shadow-lg`}
           onMouseLeave={() => {
             setActive(listed.findIndex((o) => o.id === value));
             preview(null);
@@ -171,38 +246,28 @@ export function ListSelect({
                 setActive(first ? 0 : next ? -1 : options.findIndex((o) => o.id === value));
                 preview(first?.id ?? null);
                 list.current?.scrollTo({ top: 0 });
+                setView((v) => ({ ...v, top: 0 }));
               }}
             />
           )}
-          <div ref={list} role="listbox" tabIndex={-1} className="min-h-0 scroll-y py-1 outline-none">
+          <div
+            ref={list}
+            role="listbox"
+            tabIndex={-1}
+            className="min-h-0 scroll-y py-1 outline-none"
+            data-options={listed.length}
+            onScroll={virtual ? (e) => setView({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight }) : undefined}
+          >
           {search && !listed.length && <div className="px-2 py-1 text-text-faint">No matches</div>}
-          {listed.map((o, i) => [
-            o.group && o.group !== listed[i - 1]?.group && (
-              <div key={`group-${o.group}`} className="px-2 pt-2 pb-1 text-caption font-medium text-text-faint" data-option-group>
-                {o.group}
-              </div>
-            ),
-            /* oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- the list's keys move through it and choose */
-            <div
-              key={o.id}
-              role="option"
-              data-option={o.id}
-              data-index={i}
-              aria-selected={o.id === value}
-              title={o.title}
-              style={o.style}
-              className={`cursor-default truncate px-2 py-1 ${search ? "[contain-intrinsic-size:auto_28px] [content-visibility:auto]" : ""} ${o.art || o.artClass ? "flex items-center gap-2.5" : ""} ${i === active ? "bg-accent-wash text-text-strong" : o.id === value ? "text-text-strong" : "text-text"}`}
-              onMouseEnter={() => {
-                if (i !== active || !previewing.current) show(i, false);
-              }}
-              onClick={() => choose(o.id)}
-            >
-              {o.art && <img src={o.art} alt="" className="h-[54px] w-24 shrink-0 rounded-sm" draggable={false} />}
-              {o.artClass && <span className={`h-16 w-24 shrink-0 rounded-sm bg-cover bg-center ${o.artClass}`} data-option-art />}
-              {o.label}
-              {o.busy && <span className="ml-2 inline-block size-2.5 animate-spin rounded-full border-[1.5px] border-text-faint border-t-transparent align-middle" data-option-busy />}
-            </div>,
-          ])}
+          {virtual ? (
+            <>
+              <div style={{ height: first * ROW }} />
+              {rows.slice(first, last).map((r) => ("heading" in r ? heading(r.heading) : option(r.at)))}
+              <div style={{ height: (rows.length - last) * ROW }} />
+            </>
+          ) : (
+            listed.map((o, i) => [o.group && o.group !== listed[i - 1]?.group && heading(o.group), option(i)])
+          )}
           {loading && <div className="flex items-center gap-2 px-2 py-1.5 text-text-faint" data-list-loading><span className="inline-block size-3 animate-spin rounded-full border-2 border-text-faint border-t-transparent" />{loading}</div>}
           </div>
         </div>
