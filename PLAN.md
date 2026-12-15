@@ -4304,6 +4304,45 @@ stays editable, with a short move when the layout changes mid-video. Agents get 
 (github.com/fayazara/screendrop: camera layouts, background removal and an MCP server for agents, so it competes
 with Beacon directly).
 
+### Comments assigned to agents (the user, 2026-12-15; candidate)
+
+The user runs many agents at once (several Claude Code sessions, Codex, OpenCode, Grok Build, and more harnesses
+every month) and wants to leave comments in Beacon and choose which agent does each. Comments are already the
+agents' to-do list (the MCP instructions: do one, then `comment_remove` it), and each change is already recorded under
+the connecting client's name (`server.getClientVersion()?.name`, `packages/mcp/src/server.ts`), as Undo Agents' Last
+Change and the "who is working" mark (`packages/ui/src/controls/ai-working.tsx`) use. A comment has no assignee yet
+(`CommentSchema`: id, start, end, text).
+
+Decided (2026-12-15):
+- **Agents come to Beacon, Beacon keeps no list of them.** Beacon never detects installed agents or keeps a catalogue
+  of harnesses: any agent with Beacon's MCP server set up is known by the name it connects with, so a harness released
+  next week works with nothing to update.
+- **`project_open` is the join; no connect command.** Every agent session starts its own MCP server whether or not it
+  will touch Beacon, so a connection says nothing. An agent that has opened this project is working on it, and only
+  those appear in Assign to.
+- **Assign to the program by default:** "Claude Code" means any Claude Code session. The first one that asks for its
+  comments claims each (shown on the comment: "Claude Code is on it"); others skip claimed comments. A claim ends
+  when the comment is removed or that session disconnects.
+- **A specific session too:** sessions connected to the project right now head the Assign to menu, told apart by
+  their connection and labelled by their working folder (or a name the agent gives itself); such an assignment falls
+  back to the program when the session closes.
+- **The agent picks the work up:** the user says "do my comments" in that agent; `project_describe` and a new
+  `comments_mine` give it the comments for it, its program, or anyone, matched by its client name.
+- **Remembered names:** programs that have opened a project are remembered app-wide, so Assign to lists them when
+  none is connected.
+- **Data:** an optional `assignee` ({ program, session? }) on a comment, set from the comment's popover and
+  `comment_set`; a data version bump and its migration.
+
+Later, separate and optional: **Send to…**, Beacon starting an agent itself on a comment, for command-line agents
+that take a prompt headless (`claude -p`, `codex exec`, `opencode run`, `grok -p`, `gemini -p`). Desktop apps
+mostly can't be started with a prompt and stay assign-only. Their commands would be a list file in this repo fetched
+by the app (as B-roll's models are), plus a custom command in Settings. Reaching an idle open session isn't possible
+(MCP is client-to-server) unless agents park on a blocking `comments_wait`; not planned.
+
+Open choices for when it's built: whether a session label comes from its folder or a name the agent sets
+(`project_open` taking a `name`); what an unfinished comment shows when its agent gives up (the agent's note as a
+reply, or the claim just lapsing).
+
 ### Agents' feedback on Beacon's tools (the user, 2026-12-02; candidate, about a day)
 
 Firecrawl's MCP (`~/fc/firecrawl-mcp-server`, `src/alexandria-feedback.ts`) asks the agent, not the user, how a
