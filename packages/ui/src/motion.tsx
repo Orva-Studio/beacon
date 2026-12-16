@@ -88,7 +88,14 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
   const designed = by === "openai" || by === "claude" || by === "you";
   const cost = typicalCost(project, planner ?? "openai");
   const skills = useQuery<CustomStyle[]>(host, "motion.skills", {}, useView((v) => v.preferences.find((p) => p.id === "motionSkills")?.value)) ?? [];
-  const skill = skills.find((k) => k.id === m.skill);
+  // Signed in to Beacon Cloud, the skills kept there too (signed out or offline: none).
+  // Read again once Settings closes (signed in or out there) and when the Mac is back online.
+  const cloudSkills = useQuery<{ id: string; name: string; description: string }[]>(host, "cloud.skills", {}, `${settingsOpen} ${online}`);
+  const inCloud = m.skill?.startsWith("skl-") ?? false;
+  // One in Beacon Cloud that can't be listed now is still the clip's: shown as that, not as None.
+  const skill = inCloud
+    ? (cloudSkills ?? [{ id: m.skill!, name: "Beacon Cloud skill", description: "" }]).find((k) => k.id === m.skill)
+    : skills.find((k) => k.id === m.skill);
   const [skillError, setSkillError] = useState<string>();
   const pickSkill = (id: string | null) => {
     host.run("motion.style", { clips: [clip.id], skill: id }, "Motion Graphics Skill");
@@ -159,7 +166,7 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
       <Heading>Skill</Heading>
       <Select
         value={skill?.id ?? ""}
-        title={skill ? skill.text.slice(0, 300) : undefined}
+        title={skill ? ("text" in skill ? skill.text : skill.description).slice(0, 300) : undefined}
         onChange={(e) => {
           const v = e.target.value;
           if (v === IMPORT_SKILL) void importSkill();
@@ -173,6 +180,15 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
             {k.name}
           </option>
         ))}
+        {(cloudSkills?.length || (inCloud && skill)) && (
+          <optgroup label="Beacon Cloud">
+            {(cloudSkills ?? (skill ? [skill] : [])).map((k) => (
+              <option key={k.id} value={k.id}>
+                {k.name}
+              </option>
+            ))}
+          </optgroup>
+        )}
         <option value={IMPORT_SKILL}>Import Skill…</option>
       </Select>
       {skillError ? (

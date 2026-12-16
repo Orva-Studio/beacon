@@ -27,6 +27,7 @@ import {
 } from "@beacon/model";
 import { streamOf } from "../media";
 import { heardWords, regionOfClip, timelineSpan, trackIndex } from "../broll";
+import { followCloudSkill, isCloudSkill } from "../cloud/skills";
 import { CustomStylesSchema, styleFromFile, type CustomStyle } from "../text-file";
 import { KIND_GUIDE, KINDS, PieceSchema, tidy } from "./blocks";
 import { compose, revise, writeIdea, type Said } from "./compose";
@@ -64,7 +65,7 @@ const motionGroup = z.strictObject({
   timing: z.enum(["speech", "together"]),
   /** An image (an asset) whose design Make recreates and animates. */
   reference: z.string().optional().meta({ asset: "image" }),
-  /** One of the user's skills (`motion.skills`) Make and Revise follow: its look and rules. */
+  /** One of the user's skills (`motion.skills`, or `cloud.skills` in Beacon Cloud) Make and Revise follow: its look and rules. */
   skill: z.string().optional(),
   /** Every composition made (the inside of its page's body) and its drawing, an earlier one picked again; `shown` is the one in the clip. */
   takes: z.array(z.strictObject({ prompt: z.string(), html: z.string(), assetId: z.string().optional(), cost: z.number().nonnegative().optional(), by: z.string().optional() })),
@@ -169,7 +170,7 @@ const commands = [
   defineCommand({
     id: "motion.style",
     description:
-      "Change motion graphics clips' Look (`look`, a motion.looks id), `timing` (speech: each word as it is said; together: all at once) or `skill` (a motion.skills id the next Make and Revise follow, one not there read as none; null: none): `clips`, else every motion graphic in the project. Their drawings change once motion.render draws them again; a skill only changes what is made next",
+      "Change motion graphics clips' Look (`look`, a motion.looks id), `timing` (speech: each word as it is said; together: all at once) or `skill` (a motion.skills or cloud.skills id the next Make and Revise follow, one not there read as none; null: none): `clips`, else every motion graphic in the project. Their drawings change once motion.render draws them again; a skill only changes what is made next",
     args: z.strictObject({ clips: z.array(z.string().min(1)).optional(), look: z.string().min(1).optional(), timing: z.enum(["speech", "together"]).optional(), skill: z.string().min(1).nullable().optional() }),
     apply(doc, { clips, look, timing, skill }, ctx) {
       if (look && !LOOKS.some((l) => l.id === look)) throw new Error(`no Look "${look}"; there are: ${LOOKS.map((l) => l.id).join(", ")}`);
@@ -287,7 +288,7 @@ const add = defineAction({
         source: prompt ? "manual" : "auto",
         manual: prompt ?? "",
         look: lookOf(String(ctx.pref("motionLook"))).id,
-        ...(skills(ctx.pref).some((k) => k.id === lastSkill(ctx.pref)) ? { skill: lastSkill(ctx.pref) } : {}),
+        ...(isCloudSkill(lastSkill(ctx.pref)) || skills(ctx.pref).some((k) => k.id === lastSkill(ctx.pref)) ? { skill: lastSkill(ctx.pref) } : {}),
         timing: "speech",
         takes: [],
         shown: -1,
@@ -475,6 +476,9 @@ const lastSkill = (pref: ActionContext["pref"]): string => {
 /** A clip's skill, as the author is given it; one deleted since it was picked is none. */
 const skillOf = (m: MotionProps, pref: ActionContext["pref"]) => (m.skill ? skills(pref).find((k) => k.id === m.skill) : undefined);
 
+/** The skill Make and Revise follow: one in Beacon Cloud is read as it is now, when they run. */
+const followed = async (m: MotionProps, kept: CustomStyle | undefined, env: TaskEnv) => (m.skill && isCloudSkill(m.skill) ? followCloudSkill(env, m.skill) : kept);
+
 /** A skill file's text (a `.md` skill, a `.txt`): only a regular file, not a pipe or a device, which would block. */
 function readSkillFile(path: string): string {
   const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
@@ -505,7 +509,7 @@ const make = defineAction({
     const reference = m.reference ? ctx.project.assets[m.reference]?.path : undefined;
     if (reference && planner === "apple") throw new Error("a reference image needs OpenAI or Claude to make it: choose one in Settings › AI, or remove the image");
     const d = drawing(clip, ctx, false);
-    const skill = skillOf(m, ctx.pref);
+    const kept = skillOf(m, ctx.pref);
     const ids = [clip.id];
     return {
       label: "Make Motion Graphics",
@@ -516,6 +520,7 @@ const make = defineAction({
           env.progress(0.05, planner === "apple" ? "Apple's on-device model is picking the graphic" : `${WHO[planner] ?? planner} is designing the graphic`);
           const meter = { cost: 0 };
           const web = { progress: (stage: string) => env.progress(0.15, stage) };
+          const skill = await followed(m, kept, env);
           const html = await compose({ prompt, said, width: d.width, height: d.height, length: d.length, look: d.look, ...(reference ? { reference } : {}), ...(skill ? { skill } : {}) }, planner, key(env, planner), meter, web);
           env.progress(0.3, "Drawing it");
           const asset = await draw(env, html, d, prompt, (f) => env.progress(0.3 + f * 0.65, "Drawing it"));
@@ -554,7 +559,7 @@ const reviseAction = defineAction({
     const brief = (m.source === "auto" ? m.prompt : m.manual).trim() || take.prompt;
     const said = saidUnder(clip, ctx);
     const d = drawing(clip, ctx, true);
-    const skill = skillOf(m, ctx.pref);
+    const kept = skillOf(m, ctx.pref);
     const ids = [clip.id];
     return {
       label: "Revise Motion Graphics",
@@ -565,6 +570,7 @@ const reviseAction = defineAction({
           env.progress(0.05, `${WHO[planner] ?? planner} is revising the graphic`);
           const meter = { cost: 0 };
           const web = { progress: (stage: string) => env.progress(0.15, stage) };
+          const skill = await followed(m, kept, env);
           const html = await revise({ prompt: brief, said, width: d.width, height: d.height, length: d.length, look: d.look, ...(skill ? { skill } : {}) }, take.html, note, planner, key(env, planner), meter, web);
           env.progress(0.3, "Drawing it");
           const name = `Revised: ${note}`;

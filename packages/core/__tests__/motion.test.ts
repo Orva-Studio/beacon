@@ -7,6 +7,7 @@ import { lookOf } from "@beacon/features/src/motion/looks";
 import { Web } from "@beacon/features/src/motion/web";
 import { secondsToTicks } from "@beacon/model";
 import { LocalCore } from "../src";
+import { signInStandIn } from "./helpers/cloud-sign-in";
 import { version as GSAP } from "../../features/node_modules/gsap/package.json";
 import { version as THREE } from "../../features/node_modules/three/package.json";
 
@@ -480,6 +481,29 @@ test("a skill of the user's: read from its SKILL.md, kept for every project, pic
   expect(JSON.stringify(asked.at(-1)!.input)).not.toContain("own skill");
   await later.run(h2, "motion.style", { clips: [second], skill: null });
   expect((later.doc(h2).tracks.flatMap((t) => t.clips).find((c) => c.id === second)!.props.motion as MotionProps).skill).toBeUndefined();
+  // One in Beacon Cloud: read when it is made, with its notes but not its scripts; signed out, Make says so.
+  const { server, live } = signInStandIn();
+  process.env.BEACON_CLOUD_AUTH = `http://localhost:${server.port}`;
+  try {
+    live.add("at-x");
+    secrets.set("beacon-cloud-sign-in", JSON.stringify({ client: "c", access: "at-x", refresh: "r", expires: Date.now() + 3600_000 }));
+    await later.run(h2, "motion.style", { clips: [second], skill: "skl-1" });
+    await later.run(h2, "motion.make", {});
+    await settled(later);
+    const cloud = JSON.stringify(asked.at(-1)!.input);
+    expect(cloud).toContain('own skill, \\"Paper cutout\\"');
+    expect(cloud).toContain("Cream torn-paper cards.");
+    expect(cloud).toContain("Headlines in Caveat.");
+    secrets.delete("beacon-cloud-sign-in");
+    const before = asked.length;
+    await later.run(h2, "motion.make", {});
+    await settled(later);
+    expect(asked.length).toBe(before);
+    expect(JSON.stringify((await later.session(h2)).features)).toContain("not signed in to Beacon Cloud");
+  } finally {
+    delete process.env.BEACON_CLOUD_AUTH;
+    server.stop(true);
+  }
   await later.close(h2);
 }, 60_000);
 
