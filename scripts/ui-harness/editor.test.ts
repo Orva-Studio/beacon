@@ -532,7 +532,8 @@ test.skipIf(skip)("the Font menu asks for a Google font's face only once its row
 
     // Opened again after a search that left one font: the whole list's rows count as in view (drawn with the margin
     // past each edge), though it was measured showing one.
-    const name = await page.evaluate<string>("document.querySelector('[data-option]').textContent");
+    // The callout's own font: the search previews its first match, and a Google font's face never comes in tests.
+    const name = await page.evaluate<string>("document.querySelector('[data-font]').dataset.value");
     await type(name);
     await page.until("document.querySelectorAll('[data-option]').length <= 3");
     await page.key("Escape", "Escape");
