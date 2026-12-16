@@ -428,11 +428,28 @@ test.skipIf(skip)("a text callout's Font menu shows each font in its own face, n
     await page.click(...(await centre("[data-font]")));
     await page.until("document.querySelectorAll('[data-option]').length > 5");
     expect(await page.evaluate<string>(`document.querySelector('[data-option="Montserrat"]').style.fontFamily`)).toMatch(/Montserrat/);
-    expect(await page.evaluate<string[]>("[...document.querySelectorAll('[data-option-group]')].map((g) => g.textContent)")).toEqual(["Your fonts", "Featured", "All fonts", "Google Fonts"]);
-    // Google's whole list is there to search, after the fonts installed.
-    expect(await page.evaluate<boolean>(`!!document.querySelector('[data-option="Pacifico"]')`)).toBe(true);
-    expect(await page.evaluate<string>(`document.querySelector('[data-option="Bebas Neue"]').previousElementSibling?.textContent ?? ""`)).not.toBe("All fonts");
     expect(await page.evaluate<boolean>("document.activeElement?.hasAttribute('data-list-search')")).toBe(true);
+    // Only the rows in view are drawn: the groups, and the option under each heading, read by scrolling through.
+    const read = await page.evaluate<{ groups: string[]; after: Record<string, string>; most: number; options: number }>(`(async () => {
+      const list = document.querySelector('[role=listbox]');
+      const groups = [], after = {}; let most = 0;
+      for (let top = 0; ; top += list.clientHeight) {
+        list.scrollTop = top;
+        await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+        most = Math.max(most, list.querySelectorAll('[data-option]').length);
+        for (const g of list.querySelectorAll('[data-option-group]')) if (!groups.includes(g.textContent)) (groups.push(g.textContent), (after[g.textContent] = g.nextElementSibling?.dataset.option));
+        if (top >= list.scrollHeight) break;
+      }
+      list.scrollTop = 0;
+      return { groups, after, most, options: Number(list.dataset.options) };
+    })()`);
+    expect(read.groups).toEqual(["Your fonts", "Featured", "All fonts", "Google Fonts"]);
+    expect(read.after["All fonts"]).not.toBe("Bebas Neue");
+    expect(read.options).toBeGreaterThan(1000);
+    expect(read.most).toBeLessThan(60);
+    // Google's whole list is there to search, after the fonts installed.
+    await type("pacifico");
+    await page.until(`document.querySelectorAll('[data-option]').length === 1 && !!document.querySelector('[data-option="Pacifico"]')`);
 
     await type("menl");
     await page.until("document.querySelectorAll('[data-option]').length === 1");
@@ -486,6 +503,48 @@ test.skipIf(skip)("a text callout's Font menu shows each font in its own face, n
     await ui.core.undo(ui.handle);
   } finally {
     ui.core.detachView(ui.handle);
+  }
+}, 30_000);
+
+// A fast scroll down the fonts once asked Google for every face it passed, two thousand of them, and the rows where
+// it stopped waited behind them (the user, 2026-12-15).
+test.skipIf(skip)("the Font menu asks for a Google font's face only once its row has stayed in view a moment: a fast scroll's rows aren't asked for, the rows it stops on are", async () => {
+  await select([callout.id]);
+  await run("inspector.tab", { tab: "callout" });
+  await page.until("!!document.querySelector('[data-font]')");
+  await page.click(...(await centre("[data-font]")));
+  await page.until("document.querySelectorAll('[data-option]').length > 5");
+  try {
+    const busyInView = `(() => { const list = document.querySelector('[role=listbox]'); const b = list.getBoundingClientRect(); return [...list.querySelectorAll('[data-option-busy]')].filter((e) => { const r = e.getBoundingClientRect(); return r.top >= b.top && r.bottom <= b.bottom; }).length; })()`;
+    // A screen a frame to the end, then straight back to the middle of what it passed.
+    await page.evaluate(`(async () => {
+      const list = document.querySelector('[role=listbox]');
+      while (list.scrollTop + list.clientHeight < list.scrollHeight - 2) {
+        list.scrollTop += list.clientHeight;
+        await new Promise((r) => requestAnimationFrame(r));
+      }
+      list.scrollTop = list.scrollHeight * 0.6;
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    })()`);
+    expect(await page.evaluate<number>(busyInView)).toBeGreaterThan(3);
+    // Stopped there, they are asked for (here none comes back: Google is off in tests, and each is done with).
+    await page.until(`${busyInView} === 0`, 2000);
+
+    // Opened again after a search that left one font: the whole list's rows count as in view (drawn with the margin
+    // past each edge), though it was measured showing one.
+    // The callout's own font: the search previews its first match, and a Google font's face never comes in tests.
+    const name = await page.evaluate<string>("document.querySelector('[data-font]').dataset.value");
+    await type(name);
+    await page.until("document.querySelectorAll('[data-option]').length <= 3");
+    await page.key("Escape", "Escape");
+    await page.until("!document.querySelector('[role=listbox]')");
+    await page.click(...(await centre("[data-font]")));
+    await page.until("document.querySelectorAll('[data-option]').length > 5");
+    await page.until(`(() => { const list = document.querySelector('[role=listbox]'); return list.querySelectorAll('[data-option], [data-option-group]').length >= Math.ceil(list.clientHeight / 28) + 8; })()`, 2000);
+  } finally {
+    await page.key("Escape", "Escape");
+    await page.until("!document.querySelector('[role=listbox]')");
+    await select([]);
   }
 });
 
