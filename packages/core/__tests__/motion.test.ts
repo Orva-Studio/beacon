@@ -516,9 +516,9 @@ test("styles: each skill's preview made once per shape by the AI on the same sam
   try {
     const h = await core.create({ path: join(dir, "styles.beproj") });
     await core.setPreference("motionSkills", JSON.stringify([{ id: "skill-pop", name: "2D pop", text: "# 2D Pop\n\nFlat colourful starfields." }]));
-    type Listed = { id: string; name: string; description: string; cloud: boolean; made: boolean; preview?: { page: string; width: number; height: number; length: number } };
+    type Listed = { id: string; name: string; description: string; cloud: boolean; made: boolean; making: boolean; preview?: { page: string; width: number; height: number; length: number } };
     const list = async (shape: "wide" | "tall") => (await core.query(h, "motion.previews", { shape })) as Listed[];
-    expect(await list("wide")).toEqual([{ id: "skill-pop", name: "2D pop", description: "Flat colourful starfields.", cloud: false, made: false }]);
+    expect(await list("wide")).toEqual([{ id: "skill-pop", name: "2D pop", description: "Flat colourful starfields.", cloud: false, made: false, making: false }]);
 
     const before = asked.length;
     await core.run(h, "motion.preview", { style: "skill-pop", shape: "wide" });
@@ -540,6 +540,25 @@ test("styles: each skill's preview made once per shape by the AI on the same sam
     const h2 = await core.create({ path: join(dir, "styles-2.beproj") });
     expect(((await core.query(h2, "motion.previews", { shape: "wide", pages: false })) as Listed[])[0]).toEqual({ ...wide!, preview: undefined, made: true } as Listed);
     await core.close(h2);
+
+    // Asked again once made, it isn't paid for again; asked twice while it is made, once.
+    const once = asked.length;
+    await core.run(h, "motion.preview", { style: "skill-pop", shape: "wide" });
+    await settled(core);
+    expect(asked.length).toBe(once);
+    let release = () => {};
+    hold = new Promise((r) => (release = r));
+    await core.run(h, "motion.preview", { style: "skill-pop", shape: "tall" });
+    for (let i = 0; i < 100 && !(await list("tall"))[0]!.making; i++) await Bun.sleep(20);
+    expect((await list("tall"))[0]!.making).toBe(true);
+    await core.run(h, "motion.preview", { style: "skill-pop", shape: "tall" });
+    for (let i = 0; i < 100 && !(await core.jobs()).some((j) => j.state === "failed"); i++) await Bun.sleep(20);
+    expect((await core.jobs()).find((j) => j.state === "failed")?.error).toContain("being made already");
+    release();
+    hold = undefined;
+    await settled(core);
+    expect(asked.length).toBe(once + 2);
+    expect((await list("tall"))[0]).toMatchObject({ made: true, making: false });
 
     // The skill changed: its preview is made again.
     await core.setPreference("motionSkills", JSON.stringify([{ id: "skill-pop", name: "2D pop", text: "# 2D Pop\n\nNow with torn paper." }]));

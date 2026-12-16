@@ -526,6 +526,9 @@ const previewDrawing = (shape: Shape, ctx: Pick<CommandContext, "registry">) => 
   fallbackFont: textFont(ctx),
 });
 
+/** Previews being made (`<key> <shape>`), so one asked for twice (the dialog reopened meanwhile, an agent) is paid for once. */
+const previewing = new Set<string>();
+
 const ShapeArg = z.enum(["wide", "tall"]).describe("wide: 16:9 (1920×1080), tall: 9:16 (1080×1920)");
 
 const preview = defineAction({
@@ -545,14 +548,27 @@ const preview = defineAction({
         run: async (env) => {
           const found = (await styles({ pref: env.pref, secret: env.secret, saveSecret: env.saveSecret })).find((k) => k.id === style);
           if (!found) throw new Error(`no style "${style}": motion.previews lists them`);
-          env.progress(0.05, `${WHO[planner] ?? planner} is making ${found.name}`);
-          const skill = found.cloud ? await followCloudSkill(env, style) : skills(env.pref).find((k) => k.id === style);
-          if (!skill) throw new Error(`the style "${found.name}" couldn't be read`);
-          const said: Said = { words: [], before: "", after: "" };
-          const html = await compose({ prompt: SAMPLE, said, width: d.width, height: d.height, length: d.length, look: d.look, skill }, planner, key(env, planner), { cost: 0 });
-          writePreview(previewKey(style, found.version), shape, html);
-          env.progress(1, `${found.name} made`);
-          return () => ({ label: "Make Style Preview", steps: [] });
+          const named = previewKey(style, found.version);
+          const done = () => ({ label: "Make Style Preview", steps: [] });
+          if (readPreview(named, shape) !== undefined) {
+            env.progress(1, `${found.name} was made already`);
+            return done;
+          }
+          const busy = `${named} ${shape}`;
+          if (previewing.has(busy)) throw new Error(`${found.name}'s preview is being made already`);
+          previewing.add(busy);
+          try {
+            env.progress(0.05, `${WHO[planner] ?? planner} is making ${found.name}`);
+            const skill = found.cloud ? await followCloudSkill(env, style) : skills(env.pref).find((k) => k.id === style);
+            if (!skill) throw new Error(`the style "${found.name}" couldn't be read`);
+            const said: Said = { words: [], before: "", after: "" };
+            const html = await compose({ prompt: SAMPLE, said, width: d.width, height: d.height, length: d.length, look: d.look, skill }, planner, key(env, planner), { cost: 0 });
+            writePreview(named, shape, html);
+            env.progress(1, `${found.name} made`);
+            return done;
+          } finally {
+            previewing.delete(busy);
+          }
         },
       },
     };
@@ -874,13 +890,13 @@ export const motion = defineFeature({
     defineQuery({
       id: "motion.previews",
       description:
-        "The styles a motion graphic can take (the user's skills on this Mac, then Beacon Cloud's when signed in), for a `shape`: each one's id, name, description, whether it is in Beacon Cloud, and its preview if made (`preview`: the whole page, its size and length, `window.__seek(t)` setting its time; motion.preview makes one). A clip takes one with motion.style `style`",
+        "The styles a motion graphic can take (the user's skills on this Mac, then Beacon Cloud's when signed in), for a `shape`: each one's id, name, description, whether it is in Beacon Cloud, whether its preview is being made (`making`), and its preview if made (`preview`: the whole page, its size and length, `window.__seek(t)` setting its time; motion.preview makes one). A clip takes one with motion.style `style`",
       args: z.strictObject({ shape: ShapeArg, pages: z.boolean().optional().describe("false: leave the pages out, only whether each is made (`made`)") }),
       run: async ({ shape, pages }, ctx) => {
         const d = previewDrawing(shape, ctx);
         return (await styles(ctx)).map(({ version, ...k }) => {
           const html = readPreview(previewKey(k.id, version), shape);
-          return { ...k, made: html !== undefined, ...(html !== undefined && pages !== false ? { preview: { page: page(html, d), width: d.width, height: d.height, length: d.length } } : {}) };
+          return { ...k, made: html !== undefined, making: previewing.has(`${previewKey(k.id, version)} ${shape}`), ...(html !== undefined && pages !== false ? { preview: { page: page(html, d), width: d.width, height: d.height, length: d.length } } : {}) };
         });
       },
     }),

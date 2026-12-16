@@ -438,7 +438,12 @@ test.skipIf(skip)("Motion Graphics Style: the Style button opens the styles, a r
     port: 0,
     async fetch(req) {
       const body = (await req.json()) as { text: { format: { name: string } } };
-      const answer = body.text.format.name === "motion_examples" ? { names: ["x-post"] } : { html: '<div style="font-size:160px;color:#fff">Ship faster</div><script>window.__frame = (t) => { document.body.dataset.t = String(t); };</script>' };
+      // One style's preview runs off to another page: it is stopped.
+      const leaves = JSON.stringify(body).includes("Runs away.");
+      const answer =
+        body.text.format.name === "motion_examples"
+          ? { names: ["x-post"] }
+          : { html: leaves ? '<script>location.href = "about:blank";</script>' : '<div style="font-size:160px;color:#fff">Ship faster</div><script>window.__frame = (t) => { document.body.dataset.t = String(t); };</script>' };
       return Response.json({ output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(answer) }] }], usage: { input_tokens: 100, output_tokens: 10 } });
     },
   });
@@ -452,27 +457,35 @@ test.skipIf(skip)("Motion Graphics Style: the Style button opens the styles, a r
     await ui.core.setPreference("motionSkills", JSON.stringify([
       { id: "skill-pop", name: "2D Pop", text: "# 2D Pop\n\nFlat colourful starfields." },
       { id: "skill-glass", name: "Blue Glass", text: "# Blue Glass\n\nFrosted cards in depth." },
+      { id: "skill-away", name: "Runaway", text: "# Runaway\n\nRuns away." },
     ]));
     await run("motion.add", { time: 0, duration: 2, prompt: "Hi" });
     const clip = (await session()).selection[0]!;
     await page.until("!!document.querySelector('[data-motion-style]')");
     await page.evaluate("document.querySelector('[data-motion-style]').scrollIntoView({ block: 'center' })");
     await page.click(...(await centre("[data-motion-style]")));
-    await page.until("document.querySelector('[data-style-picker]')?.dataset.styleCount === '2'");
-    expect(await page.evaluate<string>("[...document.querySelectorAll('[data-style-name]')].map((n) => n.textContent).join()")).toBe("2D Pop,Blue Glass");
+    await page.until("document.querySelector('[data-style-picker]')?.dataset.styleCount === '3'");
+    expect(await page.evaluate<string>("[...document.querySelectorAll('[data-style-name]')].map((n) => n.textContent).join()")).toBe("2D Pop,Blue Glass,Runaway");
     // The project is 16:9: its cards are, nothing made yet, and making both says what it costs.
     const card = "(() => { const r = document.querySelector('[data-style-card]').getBoundingClientRect(); return r.width > r.height; })()";
     expect(await page.evaluate<boolean>(card)).toBe(true);
-    expect(await page.evaluate<number>("document.querySelectorAll('[data-style-make]').length")).toBe(2);
-    expect(await page.evaluate<string>("document.querySelector('[data-style-make-all]').textContent")).toBe("Make 2 Previews · about $0.30");
+    expect(await page.evaluate<number>("document.querySelectorAll('[data-style-make]').length")).toBe(3);
+    expect(await page.evaluate<string>("document.querySelector('[data-style-make-all]').textContent")).toBe("Make 3 Previews · about $0.45");
     await page.click(...(await centre("[data-style-make-all]")));
-    await page.until("document.querySelectorAll('[data-style-making]').length === 2");
-    // Made, each plays: its page in the frame, told the time on a loop.
+    await page.until("document.querySelectorAll('[data-style-making]').length === 3");
+    // Made, each plays: its page in the frame, told the time on a loop. The one that navigates away is taken down.
     await page.until("document.querySelectorAll('[data-style-playing]').length === 2", 15_000);
-    expect(readdirSync(cache, { recursive: true }).filter((f) => String(f).endsWith("-wide.html"))).toHaveLength(2);
+    await page.until("!!document.querySelector('[data-style=\"skill-away\"] [data-style-left]') && !document.querySelector('[data-style=\"skill-away\"] iframe')");
+    expect(readdirSync(cache, { recursive: true }).filter((f) => String(f).endsWith("-wide.html"))).toHaveLength(3);
+    // Closed and opened again, a made preview isn't offered again.
+    await page.key("Escape", "Escape");
+    await page.until("!document.querySelector('[data-style-picker]')");
+    await page.click(...(await centre("[data-motion-style]")));
+    await page.until("document.querySelectorAll('[data-style-playing]').length === 2", 15_000);
+    expect(await page.evaluate<number>("document.querySelectorAll('[data-style-make]').length")).toBe(0);
     // 9:16 is made apart: tall cards, none made.
     await page.evaluate(`[...document.querySelectorAll('[data-style-shape] button')].find((b) => b.textContent === '9:16').click()`);
-    await page.until(`!${card} && document.querySelectorAll('[data-style-make]').length === 2 && !document.querySelector('[data-style-playing]')`);
+    await page.until(`!${card} && document.querySelectorAll('[data-style-make]').length === 3 && !document.querySelector('[data-style-playing]')`);
     await page.click(...(await centre('[data-style="skill-glass"] [data-style-make]')));
     await page.until("document.querySelectorAll('[data-style-playing]').length === 1", 15_000);
     // Use picks it for the clip (and new ones), and closes.

@@ -13,6 +13,8 @@ interface Listed {
   description: string;
   cloud: boolean;
   made: boolean;
+  /** Being made now (maybe asked for before the dialog opened). */
+  making: boolean;
   preview?: { page: string; width: number; height: number; length: number };
 }
 
@@ -26,12 +28,25 @@ const CARD = 288;
 function LivePage({ page, width, height, length, box }: { page: string; width: number; height: number; length: number; box: { w: number; h: number } }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
+  // As Edit Code's preview: each load of the frame says it's there, then its page does; a load neither says is the
+  // page navigating away (its policy can't forbid that), so the frame is taken down.
+  const loads = useRef(0);
+  const said = useRef(0);
+  const [left, setLeft] = useState(false);
   useEffect(() => {
     setReady(false);
+    setLeft(false);
+    loads.current = 0;
+    said.current = 0;
     const heard = (e: MessageEvent) => {
       if (e.source !== frame.current?.contentWindow) return;
-      if (e.data === "beacon-frame") frame.current.contentWindow?.postMessage({ page: page.replace(/<\/body>/, `${SEEKER}</body>`) }, "*");
-      else if (e.data === "beacon-page") setReady(true);
+      if (e.data === "beacon-frame") {
+        said.current++;
+        frame.current.contentWindow?.postMessage({ page: page.replace(/<\/body>/, `${SEEKER}</body>`) }, "*");
+      } else if (e.data === "beacon-page") {
+        said.current++;
+        setReady(true);
+      }
     };
     addEventListener("message", heard);
     return () => removeEventListener("message", heard);
@@ -48,6 +63,12 @@ function LivePage({ page, width, height, length, box }: { page: string; width: n
     return () => cancelAnimationFrame(raf);
   }, [ready, length]);
   const scale = Math.min(box.w / width, box.h / height);
+  if (left)
+    return (
+      <span className="absolute inset-0 flex items-center justify-center p-3 text-center text-caption text-danger" data-style-left>
+        This preview tried to open another page, so it stopped.
+      </span>
+    );
   return (
     <iframe
       key={page}
@@ -56,6 +77,11 @@ function LivePage({ page, width, height, length, box }: { page: string; width: n
       sandbox="allow-scripts"
       src="motion-frame.html"
       tabIndex={-1}
+      onLoad={() => {
+        const n = ++loads.current;
+        // Its message can arrive just after the load event.
+        setTimeout(() => n === loads.current && said.current < n && setLeft(true), 500);
+      }}
       style={{ width, height, transform: `scale(${scale})`, transformOrigin: "0 0", border: 0, pointerEvents: "none" }}
       data-style-playing={ready ? "" : undefined}
     />
@@ -89,8 +115,8 @@ export function StylePicker({
   onClose: () => void;
 }) {
   const [shape, setShape] = useState<Shape>(wide ? "wide" : "tall");
-  // Asked again as previews are made, and when the skills change.
-  const made = useView((v) => v.tasks.filter((t) => t.label.startsWith("Style Preview") && t.state !== "running").length);
+  // Asked again as previews start and end, and when the skills change.
+  const made = useView((v) => v.tasks.flatMap((t) => (t.label.startsWith("Style Preview") ? [t.state] : [])).join());
   const skills = useView((v) => v.preferences.find((p) => p.id === "motionSkills")?.value);
   const styles = useQuery<Listed[]>(host, "motion.previews", { shape }, `${made} ${skills}`);
   const [making, setMaking] = useState<string[]>([]);
@@ -101,9 +127,13 @@ export function StylePicker({
     if (wasRunning.current && !running) setMaking([]);
     wasRunning.current = running;
   }, [running]);
-  const missing = (styles ?? []).filter((s) => !s.made && !making.includes(`${s.id} ${shape}`));
+  const busy = (s: Listed) => s.making || making.includes(`${s.id} ${shape}`);
+  const missing = (styles ?? []).filter((s) => !s.made && !busy(s));
   const who = planner === "claude" ? "Claude" : planner === "gemini" ? "Gemini" : "OpenAI";
+  const body = useRef<HTMLDivElement>(null);
   const make = (ids: string[]) => {
+    // The button pressed goes once its previews are being made: the keys (Esc) stay with the dialog, not the editor.
+    body.current?.focus();
     setMaking((was) => [...was, ...ids.map((id) => `${id} ${shape}`)]);
     for (const id of ids) host.run("motion.preview", { style: id, shape });
   };
@@ -128,12 +158,12 @@ export function StylePicker({
         </div>
       }
     >
-      <div className="flex flex-col gap-3" data-style-picker data-style-count={styles?.length}>
+      <div ref={body} tabIndex={-1} className="flex flex-col gap-3 outline-none" data-style-picker data-style-count={styles?.length}>
         {/* 16:9 cards a row each, their words beside them; 9:16 ones side by side, three across, their words under. */}
         <div className={`scroll-y max-h-[560px] gap-3 ${shape === "wide" ? "flex flex-col" : "grid grid-cols-3"}`}>
           {styles?.length === 0 && <p className="text-text-faint">No styles yet: import a skill's SKILL.md, or keep skills in Beacon Cloud.</p>}
           {styles?.map((s) => {
-            const busy = making.includes(`${s.id} ${shape}`);
+            const inMaking = busy(s);
             const picked = s.id === current;
             return (
               <div key={s.id} className={`flex rounded-lg p-2 ${shape === "wide" ? "gap-4" : "flex-col items-center gap-2"} ${picked ? "bg-accent-wash" : "hover:bg-tile-hover"}`} data-style={s.id}>
@@ -149,7 +179,7 @@ export function StylePicker({
                     <LivePage {...s.preview} box={box} />
                   ) : (
                     <span className="absolute inset-0 flex items-center justify-center text-caption text-text-faint">
-                      {busy ? <span className="inline-block size-4 animate-spin rounded-full border-2 border-text-faint border-t-transparent" data-style-making /> : "No preview yet"}
+                      {inMaking ? <span className="inline-block size-4 animate-spin rounded-full border-2 border-text-faint border-t-transparent" data-style-making /> : "No preview yet"}
                     </span>
                   )}
                   <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-3 pt-6 pb-2 text-left font-medium text-white" data-style-name>
@@ -169,7 +199,7 @@ export function StylePicker({
                         Use
                       </Button>
                     )}
-                    {!s.made && !busy && planner !== "apple" && (
+                    {!s.made && !inMaking && planner !== "apple" && (
                       <Button look="quiet" onClick={() => make([s.id])} title={`About ${dollars(cost)} with ${who}, on your key`} data-style-make>
                         Make Preview
                       </Button>
