@@ -217,6 +217,10 @@ test("Sign In to Beacon Cloud, with no project open: the browser's answer comes 
     ]);
     expect(JSON.parse(secrets.get("beacon-cloud-sign-in")!).access).toBe("at-2");
     expect(seen.filter((s) => s === "POST /oauth/token")).toHaveLength(2);
+    // The skills kept there: listed, one opened, a file of it read.
+    expect(await core.appQuery("cloud.skills")).toMatchObject([{ id: "skl-1", name: "Paper cutout" }]);
+    expect(await core.appQuery("cloud.skills", { skill: "skl-1" })).toMatchObject({ text: "Cream torn-paper cards." });
+    expect(await core.appQuery("cloud.skills", { skill: "skl-1", file: "notes/type.md" })).toEqual({ text: "Headlines in Caveat." });
     // A token held across a long upload: renewed before it expires, and again when Beacon Cloud refuses it, the same
     // credential carrying on with the new one.
     const kept = { secret: async (id: string) => secrets.get(id), saveSecret: async (id: string, v: string | null) => void (v === null ? secrets.delete(id) : secrets.set(id, v)) };

@@ -31,6 +31,13 @@ export function signInStandIn() {
       if (!live.has((req.headers.get("authorization") ?? "").replace("Bearer ", ""))) return new Response("no", { status: 401 });
       if (url.pathname === "/mcp/app/me") return Response.json({ email: "ada@example.com" });
       if (url.pathname === "/mcp/app/account") return Response.json({ plan: "Creator", left: 412, used: 88, unlimited: false });
+      const skill = { id: "skl-1", name: "Paper cutout", description: "Torn paper", updated: 1 };
+      if (url.pathname === "/mcp/app/skills") return Response.json([skill]);
+      if (url.pathname === "/mcp/app/skills/skl-1") {
+        const files = [["SKILL.md", "rules"], ["notes/type.md", "notes"], ["run.py", "text"]].map(([path, kind]) => ({ path, kind, size: 20 }));
+        return Response.json({ ...skill, text: "Cream torn-paper cards.", files });
+      }
+      if (url.pathname === "/mcp/app/skills/skl-1/files/notes/type.md") return Response.json({ text: "Headlines in Caveat." });
       const ago = (hours: number) => Math.round(Date.now() / 1000 - hours * 3600);
       if (url.pathname === "/mcp/app/jobs")
         return Response.json([

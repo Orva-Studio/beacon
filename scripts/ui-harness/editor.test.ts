@@ -223,6 +223,39 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     await page.until("!document.querySelector('[data-motion-tab]').textContent.includes('Writing')", 10_000);
     await page.evaluate(`[...document.querySelectorAll('[data-motion-source] button')].find((b) => b.textContent === 'Manual').click()`);
     await page.until("document.querySelector('[data-motion-prompt]')?.tagName === 'TEXTAREA'");
+    const skillTo = (v: string) => page.evaluate(`(() => { const s = document.querySelector('[data-motion-skill]'); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    // Signed in to Beacon Cloud in Settings: the skills kept there are in the menu once it closes, and one is picked.
+    const cloud = signInStandIn();
+    process.env.BEACON_CLOUD_AUTH = `http://localhost:${cloud.server.port}`;
+    try {
+      const inMenu = `[...document.querySelectorAll('[data-motion-skill] optgroup option')].map((o) => o.textContent).join()`;
+      expect(await page.evaluate<string>(inMenu)).toBe("");
+      ui.send("settingsSheet", { exportColorSpace: "bt709", autoProxy: { recording: true, video: true }, proxyMode: "quiet", resources: [], preferences: await ui.core.preferences(), secrets: await ui.core.secrets(), tab: "general" });
+      await page.until("!!document.querySelector('[data-section=\"ai\"]')");
+      cloud.live.add("at-menu");
+      await ui.core.setSecret("beacon-cloud-sign-in", JSON.stringify({ client: "c", access: "at-menu", refresh: "r", expires: Date.now() + 3600_000 }));
+      await page.key("Escape", "Escape");
+      await page.until(`${inMenu} === "Paper cutout"`);
+      await skillTo("skl-1");
+      await arrived(() => (motion().props.motion as { skill?: string }).skill === "skl-1");
+      await page.until("document.querySelector('[data-motion-skill]').value === 'skl-1'");
+      // Settings closed before the sign-in finished in the browser: listed on coming back to Beacon.
+      const back = () => page.evaluate("window.dispatchEvent(new Event('focus'))");
+      await skillTo("");
+      await arrived(() => !(motion().props.motion as { skill?: string }).skill);
+      await ui.core.setSecret("beacon-cloud-sign-in", null);
+      await back();
+      await page.until(`${inMenu} === ""`);
+      await ui.core.setSecret("beacon-cloud-sign-in", JSON.stringify({ client: "c", access: "at-menu", refresh: "r", expires: Date.now() + 3600_000 }));
+      await back();
+      await page.until(`${inMenu} === "Paper cutout"`);
+    } finally {
+      await ui.core.setSecret("beacon-cloud-sign-in", null);
+      delete process.env.BEACON_CLOUD_AUTH;
+      cloud.server.stop(true);
+    }
+    await skillTo("");
+    await arrived(() => !(motion().props.motion as { skill?: string }).skill);
     await page.evaluate("document.querySelector('textarea[data-motion-prompt]').focus()");
     await type("Sarah Chen, head of design");
     // Before it's made, a reference image picked in Finder is copied into the project's media and named on the tab; Remove takes it away.
@@ -240,7 +273,6 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     const skillDir = join(dir, "paper-cutout");
     mkdirSync(skillDir, { recursive: true });
     writeFileSync(join(skillDir, "SKILL.md"), "---\nname: paper-cutout\n---\n\n# Paper Cutout\n\nCream torn-paper cards on a dark ground.");
-    const skillTo = (v: string) => page.evaluate(`(() => { const s = document.querySelector('[data-motion-skill]'); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     ui.chooseFile(join(skillDir, "SKILL.md"));
     await skillTo("\u0000import");
     await arrived(() => !!(motion().props.motion as { skill?: string }).skill);
@@ -1020,6 +1052,8 @@ test.skipIf(skip)("Settings › AI opens on Beacon Cloud: Sign In goes through t
     await page.evaluate("document.querySelector('[data-cloud-edit=\"job-c\"]').click()");
     await arrived(() => opened.length === 2);
     expect(opened[1]).toBe("https://app.beaconedit.com/?edit=job-a");
+    // The skills kept there, each opening the web app's Skills page.
+    await page.until("document.querySelector('[data-cloud-skill=\"skl-1\"]')?.textContent === 'Paper cutout'");
     await page.evaluate("document.querySelector('[data-cloud-account]').click()");
     await arrived(() => opened.length === 3);
     expect(opened[2]).toBe("https://app.beaconedit.com/?page=account");
