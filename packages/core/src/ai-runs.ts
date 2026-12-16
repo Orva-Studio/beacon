@@ -260,7 +260,14 @@ export class AiRuns {
       }
       const left = run.comments.filter((c) => p.store.doc.comments.some((x) => x.id === c));
       progress(1, left.length ? `${run.comments.length - left.length} done, ${left.length} left` : `${run.comments.length} of ${run.comments.length} done`);
-      if (code !== 0) throw new Error(`${app.name} stopped (exit ${code}): ${(err.trim() || out.trim()).split("\n").slice(-2).join(" | ").slice(0, 300)}`);
+      const log = join(dir, `${id}.log`);
+      writeFileSync(log, `${app.name}, exit ${code}\n\n--- output\n${out}\n--- errors\n${err}`);
+      if (code !== 0) {
+        // Claude Code warns on stderr every run (a sign-in ending soon) and puts its real error on stdout.
+        const lines = (s: string) => s.split("\n").map((l) => l.trim()).filter((l) => l && !/^warning\b/i.test(l)).slice(-2);
+        const why = [...lines(err), ...lines(out)].join(" | ").slice(0, 300) || "it gave no reason";
+        throw new Error(`${app.name} stopped (exit ${code}): ${why}. Everything it printed: ${log.replace(homedir(), "~")}`);
+      }
       return { message: out.trim().slice(-2000), done: run.comments.length - left.length, left };
     });
     run.job = job.id;
