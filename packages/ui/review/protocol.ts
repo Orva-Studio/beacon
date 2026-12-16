@@ -18,6 +18,10 @@ export type ToPage =
   | { type: "load"; name: string; project: import("@beacon/model").Project; comments: CloudComment[] }
   | { type: "comments"; comments: CloudComment[] }
   | { type: "time"; time: number }
+  /** Its sound, by asset and audio stream: a peak every 10 ms, 0-255. */
+  | { type: "waveforms"; waveforms: Record<string, Record<number, number[]>> }
+  /** Sections marked to be cut, shaded across the tracks as Remove Silences shades its own; sent once, cuts can be made. */
+  | { type: "cuts"; cuts: { start: number; end: number }[] }
   /** Esc pressed on the page around it: the timeline lets go of its range and selection too. */
   | { type: "escape" };
 
@@ -27,6 +31,14 @@ export type FromPage =
   | { type: "seek"; time: number }
   | { type: "play" }
   | { type: "pause" }
+  /** The in/out range, as it changes: none when it is cleared. */
+  | { type: "range"; range?: { start: number; end: number } }
+  /** ⌫ with an in/out range: that section cut, or with a shaded one clicked, put back. */
+  | { type: "cut"; start: number; end: number }
+  | { type: "uncut"; index: number }
+  /** ⌘Z and ⇧⌘Z, for the page's list of cuts. */
+  | { type: "undo" }
+  | { type: "redo" }
   | { type: "comment.add"; time: number; end?: number; text: string }
   | { type: "comment.set"; id: string; text?: string; time?: number; end?: number | null }
   | { type: "comment.remove"; id: string }

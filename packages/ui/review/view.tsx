@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { FeatureRegistry, secondsToTicks, SessionStore, ticksToSeconds, type Comment, type Project } from "@beacon/model";
 import { clipComment } from "../src/comment-editor";
@@ -9,8 +9,9 @@ import { REVIEW, type CloudComment, type FromPage, type ToPage } from "./protoco
 
 /**
  * Beacon's own timeline, read-only, for a version on Beacon Cloud (an iframe in its review page): the layers as Beacon
- * shows them, where the only edits are comments. Playhead, selection and zoom run on Beacon's session commands here;
- * comments go to the page, which keeps them in Beacon Cloud and sends the list back; anything else is refused.
+ * shows them, where the only edits are comments and, where the page takes them, sections marked to be cut. Playhead,
+ * selection and zoom run on Beacon's session commands here; comments and cuts go to the page, which keeps them and sends
+ * the list back; anything else is refused.
  */
 
 const post = (m: FromPage) => parent.postMessage({ [REVIEW]: m }, location.origin);
@@ -21,6 +22,30 @@ const asDocument = (list: CloudComment[]): Comment[] =>
     .filter((c) => c.resolved !== true)
     .map((c) => ({ id: c.id, start: secondsToTicks(c.time), ...(c.end !== undefined ? { end: secondsToTicks(c.end) } : {}), text: c.text }))
     .sort((a, b) => a.start - b.start);
+
+/** The sections marked to be cut, as the page last sent them, and the one clicked; undefined where none can be made. */
+let marked: { cuts: { start: number; end: number }[]; picked?: number } | undefined;
+const watching = new Set<() => void>();
+const mark = (next: typeof marked) => {
+  marked = next;
+  for (const f of watching) f();
+};
+const watch = (f: () => void) => {
+  watching.add(f);
+  return () => void watching.delete(f);
+};
+
+/** Cuts the in/out range, or puts back the cut picked. Whether there was either. */
+function cut(): boolean {
+  const range = replica.get().session?.range;
+  if (!marked || (!range && marked.picked === undefined)) return false;
+  if (marked.picked !== undefined) post({ type: "uncut", index: marked.picked });
+  else if (range) {
+    post({ type: "cut", start: range.in, end: range.out });
+    run("range.clear");
+  }
+  return true;
+}
 
 let sessions: SessionStore | undefined;
 let rev = 0;
@@ -39,6 +64,10 @@ function run(command: string, args?: unknown) {
   if (sessions.has(command)) {
     const { session, changed } = sessions.run(command, args, project());
     replica.session(session);
+    if (changed.includes("range")) {
+      if (session.range && marked?.picked !== undefined) mark({ cuts: marked.cuts });
+      post({ type: "range", ...(session.range ? { range: { start: session.range.in, end: session.range.out } } : {}) });
+    }
     if (changed.includes("playhead")) post({ type: "seek", time: session.playhead });
     if (changed.includes("playing")) post({ type: session.playing ? "play" : "pause" });
     return;
@@ -56,7 +85,7 @@ function run(command: string, args?: unknown) {
     });
   }
   if (command === "comment.remove") return post({ type: "comment.remove", id: a.comment as string });
-  replica.status("Only comments here: right-click a clip, or drag on the Comments lane");
+  replica.status(marked ? "Only cuts and comments here: ⌘-drag along the ruler, then ⌫" : "Only comments here: right-click a clip, or drag on the Comments lane");
 }
 
 /** Esc, as in Beacon: what's picked is let go and the in/out range cleared, leaving an open menu to close by itself. */
@@ -64,6 +93,7 @@ function letGo() {
   if (!sessions || document.querySelector('[role="menu"]')) return;
   replica.section(undefined);
   replica.comment(undefined);
+  if (marked) mark({ cuts: marked.cuts });
   run("selection.clear", { range: true });
 }
 
@@ -83,6 +113,7 @@ function Review({ init }: { init: Init }) {
   const waveforms = useView((s) => s.waveforms);
   const thumbs = useView((s) => s.thumbs);
   const status = useView((s) => s.status);
+  const cuts = useSyncExternalStore(watch, () => marked);
   const [menu, setMenu] = useState<Menu>();
   useEffect(() => {
     if (!menu) return;
@@ -108,7 +139,14 @@ function Review({ init }: { init: Init }) {
           clipTypes={init.clipTypes}
           nested={init.nested}
           run={run}
-          menu={(clip) => open([{ label: "Comment on Clip", act: () => clipComment(clip) }])}
+          menu={(clip) => open([{ label: "Comment on Clip", act: () => clipComment(clip) }, ...(cuts && session.range ? [{ label: "Cut Marked Section", act: () => void cut(), danger: true }] : [])])}
+          marks={cuts?.cuts.map((c, i) => ({ ...c, tone: "cut", current: i === cuts.picked }))}
+          markClick={(m) => {
+            if (!cuts) return;
+            run("range.clear");
+            mark({ cuts: cuts.cuts, picked: cuts.cuts.findIndex((c) => c.start === m.start) });
+            replica.status("⌫ puts this section back");
+          }}
           trackMenu={() => {}}
           sectionMenu={(id) => {
             const s = p.sections.find((x) => x.id === id);
@@ -170,11 +208,17 @@ replica.subscribe(() => {
 // The page's player keys, which reach this frame instead of the page once the timeline has been clicked.
 const PLAYER_KEYS = new Set([" ", "k", "j", "l", "arrowleft", "arrowright", "i", "o", "c", "escape"]);
 
-// ⌫ removes the comment picked on the Comments lane, as in Beacon (where the editor around the timeline does it);
+// ⌫ removes the comment picked on the Comments lane, as in Beacon (where the editor around the timeline does it), or cuts
+// the in/out range;
 // the player's keys go to the page.
 addEventListener("keydown", (e: KeyboardEvent) => {
   const target = e.target as HTMLElement | null;
-  if (target?.closest("textarea, input, [contenteditable]") || e.metaKey || e.ctrlKey) return;
+  if (target?.closest("textarea, input, [contenteditable]")) return;
+  if (marked && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+    e.preventDefault();
+    return post({ type: e.shiftKey ? "redo" : "undo" });
+  }
+  if (e.metaKey || e.ctrlKey) return;
   if (PLAYER_KEYS.has(e.key.toLowerCase())) {
     e.preventDefault();
     if (e.key === "Escape") letGo();
@@ -183,6 +227,7 @@ addEventListener("keydown", (e: KeyboardEvent) => {
   }
   if (e.key !== "Backspace" && e.key !== "Delete") return;
   const picked = replica.get().comment;
+  if (!picked && cut()) return e.preventDefault();
   if (!picked || !replica.get().project?.comments.some((c) => c.id === picked)) return;
   e.preventDefault();
   replica.comment(undefined);
@@ -201,6 +246,8 @@ addEventListener("message", (e: MessageEvent) => {
   } else if (m.type === "comments") {
     if (replica.get().project) replica.patches([{ op: "replace", path: ["comments"], value: asDocument(m.comments) }], ++rev);
   } else if (m.type === "time") follow(m.time);
+  else if (m.type === "waveforms") replica.media({ waveforms: m.waveforms });
+  else if (m.type === "cuts") mark({ cuts: m.cuts });
   else if (m.type === "escape") letGo();
 });
 
