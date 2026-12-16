@@ -1,0 +1,94 @@
+{
+  "apps": [
+    {
+      "id": "claude",
+      "name": "Claude Code",
+      "bin": "claude",
+      "args": [
+        "-p",
+        "{prompt}",
+        "--tools",
+        "",
+        "--mcp-config",
+        "{mcpServersJson}",
+        "--strict-mcp-config",
+        "--allowedTools",
+        "mcp__beacon",
+        "--session-id",
+        "{session}"
+      ],
+      "resume": [
+        "--resume",
+        "{session}"
+      ]
+    },
+    {
+      "id": "codex",
+      "name": "Codex",
+      "bin": "codex",
+      "args": [
+        "exec",
+        "--skip-git-repo-check",
+        "--ignore-user-config",
+        "--disable",
+        "apps",
+        "--disable",
+        "plugins",
+        "--disable",
+        "browser_use",
+        "--disable",
+        "computer_use",
+        "--disable",
+        "image_generation",
+        "-s",
+        "read-only",
+        "-c",
+        "approval_policy=\"never\"",
+        "-c",
+        "mcp_servers.beacon.command={mcpCommandJson}",
+        "-c",
+        "mcp_servers.beacon.args={mcpArgsJson}",
+        "-c",
+        "mcp_servers.beacon.default_tools_approval_mode=\"approve\"",
+        "{prompt}"
+      ]
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode",
+      "bin": "opencode",
+      "args": [
+        "run",
+        "{prompt}"
+      ],
+      "files": {
+        "opencode.json": "{\"mcp\":{\"beacon\":{\"type\":\"local\",\"command\":{mcpArgvJson},\"enabled\":true}},\"tools\":{\"*\":false,\"beacon_*\":true},\"permission\":{\"edit\":\"deny\",\"bash\":\"deny\",\"webfetch\":\"deny\"}}"
+      }
+    },
+    {
+      "id": "grok",
+      "name": "Grok Build",
+      "bin": "grok",
+      "args": [
+        "-p",
+        "{prompt}",
+        "--trust",
+        "--session-id",
+        "{session}",
+        "--disable-web-search",
+        "--tools",
+        "search_tool,use_tool",
+        "--allow",
+        "mcp__beacon"
+      ],
+      "files": {
+        ".grok/config.toml": "[mcp_servers.beacon]\ncommand = {mcpCommandJson}\nargs = {mcpArgsJson}\n"
+      },
+      "resume": [
+        "--resume",
+        "{session}"
+      ],
+      "sharedFolder": true
+    }
+  ]
+}

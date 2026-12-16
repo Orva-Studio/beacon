@@ -151,6 +151,15 @@ export class RemoteCore implements BeaconCore {
     return this.#start("fetchResource", id);
   }
 
+  // Runs start from the app's own window only: a run started by an agent would be an agent starting agents.
+  async aiRun(): Promise<Job> {
+    throw new Error("only the Beacon app's window starts AI runs");
+  }
+
+  async aiResume(): Promise<void> {
+    throw new Error("only the Beacon app's window opens AI runs again");
+  }
+
   async export(h: ProjectHandle, opts: ExportOptions): Promise<Job> {
     return this.#start("export", h, opts);
   }

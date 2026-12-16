@@ -30,6 +30,8 @@ export const AppSettingsSchema = z.object({
   errorReports: z.boolean().optional(),
   /** The first-run notice about error reports was answered. */
   errorReportsNoticed: z.boolean().optional(),
+  /** Where Send to AI sends comments: a new run of an app (its id in `data/ai-apps.json`), or an open session by app and folder. */
+  sendToAi: z.union([z.strictObject({ run: z.string() }), z.strictObject({ app: z.string(), cwd: z.string() })]).optional(),
 });
 
 export type AppSettings = z.infer<typeof AppSettingsSchema>;
