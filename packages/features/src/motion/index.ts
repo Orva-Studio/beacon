@@ -563,6 +563,8 @@ const preview = defineAction({
             if (!skill) throw new Error(`the style "${found.name}" couldn't be read`);
             const said: Said = { words: [], before: "", after: "" };
             const html = await compose({ prompt: SAMPLE, said, width: d.width, height: d.height, length: d.length, look: d.look, skill }, planner, key(env, planner), { cost: 0 });
+            // As draw() does: the page embeds only fonts already here.
+            await ensureFonts([...cssFamilies(html), d.look.heading.font, d.look.body.font, d.fallbackFont]);
             writePreview(named, shape, html);
             env.progress(1, `${found.name} made`);
             return done;
