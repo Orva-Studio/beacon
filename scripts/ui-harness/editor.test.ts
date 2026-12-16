@@ -451,6 +451,8 @@ test.skipIf(skip)("Motion Graphics Style: the Style button opens the styles, a r
   process.env.BEACON_CACHE_DIR = cache;
   const prefs = await ui.core.preferences();
   const was = (id: string) => prefs.find((p) => p.id === id)!.value;
+  // Taken back after: its clip covers the canvas, which later flows click on.
+  const steps = (await ui.core.history(ui.handle)).undo.length;
   try {
     await ui.core.setSecret("openai-api-key", "openai-key");
     await ui.core.setPreference("motionPlanner", "openai");
@@ -500,6 +502,7 @@ test.skipIf(skip)("Motion Graphics Style: the Style button opens the styles, a r
     openai.stop(true);
     await ui.core.setSecret("openai-api-key", null);
     for (const id of ["motionPlanner", "motionSkills", "motionSkill"]) await ui.core.setPreference(id, was(id));
+    for (let n = (await ui.core.history(ui.handle)).undo.length - steps; n > 0; n--) await ui.core.undo(ui.handle);
     await select([]);
   }
 });
