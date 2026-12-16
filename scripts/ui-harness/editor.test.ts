@@ -227,6 +227,16 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
       await skillTo("skl-1");
       await arrived(() => (motion().props.motion as { skill?: string }).skill === "skl-1");
       await page.until("document.querySelector('[data-motion-skill]').value === 'skl-1'");
+      // Settings closed before the sign-in finished in the browser: listed on coming back to Beacon.
+      const back = () => page.evaluate("window.dispatchEvent(new Event('focus'))");
+      await skillTo("");
+      await arrived(() => !(motion().props.motion as { skill?: string }).skill);
+      await ui.core.setSecret("beacon-cloud-sign-in", null);
+      await back();
+      await page.until(`${inMenu} === ""`);
+      await ui.core.setSecret("beacon-cloud-sign-in", JSON.stringify({ client: "c", access: "at-menu", refresh: "r", expires: Date.now() + 3600_000 }));
+      await back();
+      await page.until(`${inMenu} === "Paper cutout"`);
     } finally {
       await ui.core.setSecret("beacon-cloud-sign-in", null);
       delete process.env.BEACON_CLOUD_AUTH;

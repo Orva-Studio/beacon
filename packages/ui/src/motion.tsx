@@ -89,8 +89,15 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
   const cost = typicalCost(project, planner ?? "openai");
   const skills = useQuery<CustomStyle[]>(host, "motion.skills", {}, useView((v) => v.preferences.find((p) => p.id === "motionSkills")?.value)) ?? [];
   // Signed in to Beacon Cloud, the skills kept there too (signed out or offline: none).
-  // Read again once Settings closes (signed in or out there) and when the Mac is back online.
-  const cloudSkills = useQuery<{ id: string; name: string; description: string }[]>(host, "cloud.skills", {}, `${settingsOpen} ${online}`);
+  // Read again once Settings closes, when the Mac is back online, and on coming back to Beacon: signing in ends in the
+  // browser, perhaps after Settings was closed, and the skills are changed there too.
+  const [returned, setReturned] = useState(0);
+  useEffect(() => {
+    const back = () => setReturned((n) => n + 1);
+    window.addEventListener("focus", back);
+    return () => window.removeEventListener("focus", back);
+  }, []);
+  const cloudSkills = useQuery<{ id: string; name: string; description: string }[]>(host, "cloud.skills", {}, `${settingsOpen} ${online} ${returned}`);
   const inCloud = m.skill?.startsWith("skl-") ?? false;
   // One in Beacon Cloud that can't be listed now is still the clip's: shown as that, not as None.
   const skill = inCloud
