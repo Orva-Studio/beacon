@@ -8,6 +8,7 @@ import { headerWidth, maxTop, rowTop, TRACKS_TOP } from "./timeline-layout";
 import { clock } from "./time";
 import { SectionNamer } from "./section-namer";
 import { replica, useView } from "./store";
+import { claimedComments } from "./send-to-ai";
 import { clipLabel, drawTimeline, keepImages, timelineView, type Drag, type TimelineMark } from "./timeline-draw";
 import { timelineClicks } from "./timeline/clicks";
 import type { TimelineContext } from "./timeline/context";
@@ -47,6 +48,7 @@ export function Timeline({ project: full, session, waveforms, thumbs, clipTypes,
   const pickedSection = useView((s) => s.section);
   const namingSection = useView((s) => s.namingSection);
   const pickedComment = useView((s) => s.comment);
+  const claimed = useView(claimedComments);
   const editingComment = useView((s) => s.editingComment);
   const canvas = useRef<HTMLCanvasElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -69,7 +71,7 @@ export function Timeline({ project: full, session, waveforms, thumbs, clipTypes,
   }, [session.animation?.id]);
   const pending = useRef(0);
   const edge = useRef({ x: 0, raf: 0 });
-  const latest = useRef({ project, session, waveforms, thumbs, dragging, marks, section: pickedSection, naming: namingSection, comment: pickedComment, editing: editingComment });
+  const latest = useRef({ project, session, waveforms, thumbs, dragging, marks, section: pickedSection, naming: namingSection, comment: pickedComment, editing: editingComment, claimed });
   useEffect(() => keepImages(full, thumbs), [full, thumbs]);
   const staticLayer = useRef<{ canvas?: HTMLCanvasElement; key: unknown[] }>({ key: [] });
   /** Counts thumbnails decoded, so the cached layer is redrawn with them. */
@@ -77,7 +79,7 @@ export function Timeline({ project: full, session, waveforms, thumbs, clipTypes,
   /** When each clip last had an effect added, for its badge's flash. */
   const flashes = useRef(new Map<string, number>());
   const effectCounts = useRef<Map<string, number> | null>(null);
-  latest.current = { project, session, waveforms, thumbs, dragging, marks, section: pickedSection, naming: namingSection, comment: pickedComment, editing: editingComment };
+  latest.current = { project, session, waveforms, thumbs, dragging, marks, section: pickedSection, naming: namingSection, comment: pickedComment, editing: editingComment, claimed };
 
   const tracks = [...project.tracks].reverse();
   const TRACK = session.timeline.trackHeight;

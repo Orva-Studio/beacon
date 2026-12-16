@@ -102,8 +102,9 @@ export function AuphonicPanel({ project: full, session, host, init }: { project:
 }
 
 /** Features' background jobs (Clean with Auphonic): stage and progress with Cancel, then done or why it failed. */
-export function TaskToasts({ host }: { host: Pick<Host, "cancelJob"> }) {
+export function TaskToasts({ host }: { host: Pick<Host, "cancelJob" | "aiResume"> }) {
   const tasks = useView((v) => v.tasks);
+  const aiRuns = useView((v) => v.aiRuns);
   return tasks.map((t) => (
     <Toast key={t.id} title={t.state === "failed" && t.error === "cancelled" ? `Cancelled: ${t.label}` : t.state === "failed" ? `Failed: ${t.label}` : t.label} done={t.state !== "running"} onDismiss={t.state === "running" ? undefined : () => replica.dismissTask(t.id)}>
       <div data-task={t.id} data-task-state={t.state}>
@@ -118,6 +119,13 @@ export function TaskToasts({ host }: { host: Pick<Host, "cancelJob"> }) {
         )}
         {t.state === "done" && t.stage && <div className="text-label text-text-muted" data-task-done>{t.stage}</div>}
         {t.state === "failed" && t.error !== "cancelled" && <div className="text-danger">{t.error}</div>}
+        {t.state !== "running" && aiRuns[t.id]?.resumable && (
+          <div className="mt-1.5">
+            <Button onClick={() => host.aiResume(t.id)} data-ai-resume>
+              Open in Terminal
+            </Button>
+          </div>
+        )}
       </div>
     </Toast>
   ));

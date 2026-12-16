@@ -27,3 +27,25 @@ generation Beacon reads the model's live inputs on Replicate, which win over wha
 [google/fonts](https://github.com/google/fonts) at one commit: each family's name, folder and files, with each file's
 git blob hash, which Beacon checks every download against. A weekly workflow (`.github/workflows/google-fonts.yml`)
 opens a pull request when Google changes the list. `featured` (the menu's first few) is kept as it is: edit it here.
+
+## AI apps
+
+`ai-apps.json` lists the AI apps Send to AI can start a run of on the user's comments. Beacon reads it from this
+repository's `main` at launch (and every few hours), so a new harness is a line here, no release.
+
+- `id`: Beacon's own name for it (`claude`); remembered in the user's settings.
+- `name`: as shown in Beacon.
+- `bin`: the command, found in `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, `~/.npm-global/bin`, `~/.bun/bin`
+  or the user's login shell.
+- `args`: how to start a run that takes a prompt, prints its answer and exits, with Beacon's MCP server attached and
+  only Beacon's tools allowed.
+- `files`: files written into the run's own folder first, by path inside it (an app's config, for apps with no flag
+  for an MCP server).
+- `resume`: arguments that open the run's session again interactively (Open in Terminal); needs `{session}` in `args`.
+- `sharedFolder`: every run of the app in one folder (`ai-runs/<id>`) instead of one each, for an app that records
+  each folder it trusts in its own settings (Grok, with `--trust`).
+
+Placeholders: `{prompt}`, `{session}` (a new UUID), `{mcpCommandJson}`, `{mcpArgsJson}`, `{mcpArgvJson}` (command and
+args as one array) and `{mcpServersJson}` (`{"mcpServers":{"beacon":{…}}}`). An entry whose arguments would turn a
+safeguard off (`danger`, `bypass`, `yolo`, `skip-permissions`, `always-approve`, `full-auto`, `allow-all`) or whose
+files reach outside the run's folder is skipped.

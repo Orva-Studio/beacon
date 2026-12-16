@@ -35,6 +35,10 @@ What an attacker could reach, what Beacon does about it, and the risks accepted 
   separately from the connection, so DNS rebinding could slip past it.
 - **FFmpeg's demuxers** aren't limited to what Beacon reads (only its protocols are): a crafted media file reaches
   every demuxer FFmpeg is built with.
+- **Send to AI's app list** (`data/ai-apps.json`) is read from GitHub and says which commands to start and with which
+  arguments. Whoever can change the repo's `main` could change how a run starts: the command must be a bare name found
+  in the usual places, entries with arguments that turn safeguards off are skipped, config files stay inside the run's
+  folder, and a run only starts when the user presses Send to AI.
 - **Camtasia projects** may name media anywhere on disk, as Camtasia's own do: importing one reads and probes those
   files.
 

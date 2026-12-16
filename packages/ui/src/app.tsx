@@ -5,6 +5,7 @@ import { LeaderKeys } from "./leader";
 import { ErrorReportsNotice } from "./error-reports";
 import { Palette } from "./palette";
 import { acceptFiles, BEACON_CLIPS, droppedFiles, pastedImage } from "./drop";
+import type { AiTargets } from "@beacon/core";
 import type { DroppedFile, EffectPreview, Narrating, RunReply, TileMenu } from "./rpc";
 import { replica, useView } from "./store";
 import { preloadFonts, Properties } from "./properties";
@@ -27,6 +28,7 @@ import { clock } from "./time";
 import { reviewOf, SilenceReviewPanel, useSilences } from "./remove-silences";
 import { AuphonicPanel, auphonicReviewOf, TaskToasts } from "./auphonic";
 import { AgentActivity } from "./agent-activity";
+import { SendToAi, SendToAiPicker } from "./send-to-ai";
 import { clipComment, newComment } from "./comment-editor";
 import { LearnedToasts } from "./learned";
 import { MusicPanel, musicReviewOf, popInMarks, suggestionMarks, usePopIns } from "./music";
@@ -88,6 +90,12 @@ export interface Host extends ActionHost, ExportHost, RecordHost, SettingsHost, 
   analyze(key: string, asset: string): void;
   /** Counts a use of a panel item or AI tool (a tile, the palette): ⌘K lists what is used most first. */
   itemUsed(item: string): void;
+  /** Send to AI: where comments can go now, and what was chosen last time. */
+  aiTargets(): Promise<AiTargets>;
+  /** Starts a run of an AI app on these comments: its job id. */
+  aiRun(app: string, comments: string[]): Promise<string>;
+  /** Opens a finished run's session again in Terminal. */
+  aiResume(job: string): void;
 }
 
 /** Points around the canvas preview, where handles on its edges can still be grabbed. */
@@ -278,7 +286,7 @@ export function App({ host }: { host: Host }) {
         {project && session && <TimelineDivider share={timelineShare} set={setTimelineShare} host={host} />}
         {project && session ? (
           <div className="panel-card flex min-h-[180px] flex-col overflow-hidden" style={{ height: `${timelineShare * 100}%` }} data-timeline-card>
-            <Toolbar session={session} host={host} />
+            <Toolbar project={project} session={session} host={host} />
             <Timeline
               project={project}
               session={session}
@@ -335,6 +343,7 @@ export function App({ host }: { host: Host }) {
           <ImportProgress project={project} />
         </Toasts>
         <SettingsUi host={host} />
+        <SendToAiPicker project={project} host={host} />
         <ProjectSettingsUi host={host} />
         <FeedbackUi host={host} />
         <StartScreen host={host} />
@@ -525,8 +534,8 @@ const TOOL_ICONS: Record<string, IconName> = {
   snapshot: "camera",
 };
 
-/** The toolbar above the timeline: undo, redo, cut, copy, paste, split, snapshot, then the timeline zoom. */
-function Toolbar({ session, host }: { session: Session; host: Host }) {
+/** The toolbar above the timeline: undo, redo, cut, copy, paste, split, snapshot, then Send to AI and the timeline zoom. */
+function Toolbar({ project, session, host }: { project: Project; session: Session; host: Host }) {
   const tip = useShortcutTip();
   const some = session.selection.length > 0 || !!session.range;
   const tool = (name: string, title: string, onClick: () => void, enabled = true) => (
@@ -554,6 +563,7 @@ function Toolbar({ session, host }: { session: Session; host: Host }) {
       {tool("split", `Split${tip("edit.split")}`, () => host.run("edit.split"))}
       {tool("snapshot", "Snapshot the frame to the Media Bin", () => host.captureFrame())}
       <div className="flex-1" />
+      <SendToAi project={project} host={host} />
       <Button look="icon" title={`Zoom out${tip("timeline.zoom", { to: "out" })}`} onClick={() => host.run("timeline.zoom", { to: "out" })}>
         <Icon name="minus" />
       </Button>

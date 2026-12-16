@@ -58,6 +58,8 @@ import type {
   ImportOptions,
   ImportResult,
   Job,
+  AiTargets,
+  AgentSessionInfo,
   JobInfo,
   NewProjectOptions,
   BeaconCore,
@@ -91,6 +93,7 @@ import { registryInfo, UI_STATE } from "./registry-info";
 import { currentAuthor } from "./author";
 import { loadScriptEngine, runScript, SCRIPT_SECONDS, type ScriptHost } from "./script";
 import { Tasks } from "./tasks";
+import { AiRuns, type AiRunsOptions } from "./ai-runs";
 import { assetThumbnail, clipThumbnail } from "./thumbnails";
 
 export interface LocalCoreOptions {
@@ -109,6 +112,8 @@ export interface LocalCoreOptions {
   openUrl?: (url: string) => void;
   /** Where app-wide preferences are kept (`preferences.json`): Beacon's Application Support folder. */
   configDir?: string;
+  /** Send to AI: the apps' commands instead of finding them, and Terminal (tests give their own). */
+  ai?: Omit<AiRunsOptions, "dir">;
   /** Where secrets (API keys) are kept: the login Keychain. */
   secrets?: Secrets;
   /**
@@ -161,6 +166,7 @@ export class LocalCore implements BeaconCore {
   readonly #exporter: Exporter;
   readonly #importer: Importer;
   readonly #tasks: Tasks;
+  readonly #ai: AiRuns;
   readonly #confirmAgentRecording: LocalCoreOptions["confirmAgentRecording"];
 
   constructor(opts: LocalCoreOptions = {}) {
@@ -194,6 +200,7 @@ export class LocalCore implements BeaconCore {
       file: (id) => this.#analyses.resourceFile(id),
       fetch: async (id) => ((await this.#analyses.fetchResource(id).done) as { path: string }).path,
     });
+    this.#ai = new AiRuns(this.#parts, { dir: join(this.#config.dir, "ai-runs"), ...opts.ai });
     this.#recording = new Recording(this.#parts, this.#config, this.#analyses, (h, files, o) => this.import(h, files, o));
   }
 
@@ -1323,9 +1330,25 @@ export class LocalCore implements BeaconCore {
     return this.#config.itemUsed(item);
   }
 
-  async agentStatus(h: ProjectHandle, text: string): Promise<void> {
+  async agentStatus(h: ProjectHandle, text: string, session?: AgentSessionInfo): Promise<void> {
     const p = this.#get(h);
-    this.#emit(p, { kind: "agentStatus", agent: agentName(currentAuthor() ?? "agent"), text: text.slice(0, 120) });
+    const agent = currentAuthor() ?? "agent";
+    // A run Beacon started shows in its task's toast instead.
+    if (this.#ai.seen(p, agent, text.slice(0, 120), session)) return;
+    this.#emit(p, { kind: "agentStatus", agent: agentName(agent), text: text.slice(0, 120) });
+  }
+
+  async aiTargets(h: ProjectHandle): Promise<AiTargets> {
+    const chosen = this.#config.settings().sendToAi;
+    return { ...this.#ai.targets(this.#get(h)), ...(chosen ? { chosen } : {}) };
+  }
+
+  async aiRun(h: ProjectHandle, app: string, comments: string[]): Promise<Job> {
+    return this.#ai.run(this.#get(h), app, comments);
+  }
+
+  async aiResume(job: string): Promise<void> {
+    this.#ai.resume(job);
   }
 
   async settings(): Promise<AppSettings> {

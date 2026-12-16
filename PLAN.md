@@ -4304,6 +4304,54 @@ stays editable, with a short move when the layout changes mid-video. Agents get 
 (github.com/fayazara/screendrop: camera layouts, background removal and an MCP server for agents, so it competes
 with Beacon directly).
 
+### Send to AI: comments handed to an AI app (the user, 2026-12-15; building on `feat/send-to-ai`)
+
+The user leaves comments in Beacon and wants one button to hand them all to an AI app, choosing which. They run many
+at once (several Claude Code sessions, Codex, OpenCode, Grok Build; more harnesses every month). UI copy says "AI",
+never "agent". Comments are already the to-do list for agents (the MCP instructions: do one, then `comment_remove`
+it), and each change is recorded under the connecting client's name (`server.getClientVersion()?.name`), as Undo
+Agents' Last Change and the "who is working" mark (`packages/ui/src/controls/ai-working.tsx`) use.
+
+Ask an Agent (2026-11-03, removed 2026-11-17) listed every session, unlabelled, so the user couldn't tell which was
+which; this one lists only sessions that have worked on this project. Its Codex run (commit `99d30cd`: the CLI found
+in the usual places or through the login shell, Beacon's MCP server attached for the run, tools approved for that run
+only, a read-only sandbox, Cancel) is the starting point for new runs.
+
+Decided (the user, 2026-12-15):
+- **The button:** "Send to AI (3)", shown only when the project has comments; the comments at the press are the work.
+- **The picker,** on the first press (later presses go straight to the remembered choice; a ▾ beside the button and
+  Settings › AI change it; a remembered session that has closed opens the picker again):
+  - **Open sessions that have worked on this project:** only MCP connections that called `project_open` on it (every
+    session starts its own server whether or not it touches Beacon, so a connection alone says nothing), labelled by
+    app, working folder and their last action ("Claude Code · ~/beacon · Removing silences · 4 min ago"). Beacon can't
+    push into them: Claude Code's channels still need `--dangerously-load-development-channels` for a custom server
+    (research preview, checked 2026-12-15), and other apps take no outside message. So choosing one copies "Do my
+    Beacon comments on <project>" to paste there, and says so. Revisit when channels drop the flag.
+  - **Start a new run** with an installed AI app: Beacon starts it headless with Beacon's MCP server attached for that
+    run and Beacon's tools only (no shell, no files); anything that spends money still asks in Beacon.
+- **No catalogue to keep for sessions:** any app with Beacon's MCP set up shows by the name it connects with. Only new
+  runs need to know an app's command: a list file in this repo fetched by the app (as `data/broll-models.json`), so a
+  new harness needs no release.
+- **While it works:** the sent comments show "Claude Code is on it" (a claim, held by the app, not saved), progress in
+  the Tasks list with Stop, comments going as each is done; at the end a toast ("4 of 4 done", or "3 done, 1 left").
+  "Open in Terminal" resumes that run's session to carry on talking to it.
+- **Per-comment assigning:** later, optional (an `assignee` on a comment, which needs a data version bump).
+
+Apps for new runs (checked on the user's Mac 2026-12-15): Claude Code (`claude -p`, `--mcp-config`,
+`--strict-mcp-config`, `--allowedTools`, `--session-id`), Codex (`codex exec`, `-c mcp_servers.beacon.…`, proven in
+`99d30cd`), OpenCode (`opencode run`, config passed at start: to check), Grok Build (`grok -p`; no flag for an MCP
+server, so Beacon must be in its own config: to check). Each first real run asks the user first (it spends tokens).
+
+Real runs (2026-12-15, the user's okay): Claude Code, Codex, OpenCode and Grok Build each did a comment and removed it.
+Grok needs `--trust` (it starts a folder's MCP servers only in a trusted folder, and records each folder it trusts in
+`~/.grok/trusted_folders.toml`), so its runs share one folder, `ai-runs/grok`: one line there, once. `--tools
+search_tool,use_tool` leaves it no shell or files; it can still reach the user's other MCP servers through `use_tool`
+(`--permission-mode dontAsk` stopped Beacon's too). Codex has no switch for its shell: a run keeps a read-only one
+(it can read files); it ignores the user's Codex config, so none of their other MCP servers. Claude Code's runs have
+no built-in tools, OpenCode's only Beacon's. Gemini CLI isn't listed: not installed here to check.
+
+Open: what a comment left undone shows (the app's note as a reply, or the claim just ending).
+
 ### Agents' feedback on Beacon's tools (the user, 2026-12-02; candidate, about a day)
 
 Firecrawl's MCP (`~/fc/firecrawl-mcp-server`, `src/alexandria-feedback.ts`) asks the agent, not the user, how a

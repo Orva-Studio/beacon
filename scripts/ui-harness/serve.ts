@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { importDropped, LocalCore, nestedOf } from "@beacon/core";
+import { importDropped, LocalCore, nestedOf, type LocalCoreOptions } from "@beacon/core";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { appBridge, coreRequests, tileChoice, tileMenuItems, type TileMenu, DEFAULT_EXPORT, exportFileChoices, exportOptions, exportSheetFor, initPayload, projectBridge, settingsSheet, type ProjectBridge, type RecentProject, type Send } from "@beacon/ui";
@@ -16,13 +16,15 @@ const PREVIEW_JPEG = "/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYxLjE5LjEwMQD/2wBDAA
  * `closed`: the page starts as the app does with no project open (the start screen, listing `recent`);
  * Open Recent or Open… then opens the harness's project.
  */
-export async function serveUi(project: string, opts: { cacheDir?: string; closed?: boolean; recent?: RecentProject[] } = {}) {
+/** `ai`: Send to AI's stand-in apps; none unless given, so a flow never starts a real one. */
+export async function serveUi(project: string, opts: { cacheDir?: string; closed?: boolean; recent?: RecentProject[]; ai?: LocalCoreOptions["ai"] } = {}) {
   // Never the user's preferences or Keychain: a folder of its own, and secrets kept in memory.
   const secrets = new Map<string, string>();
   const configDir = mkdtempSync(join(tmpdir(), "beacon-ui-config-"));
   const core = new LocalCore({
     ...(opts.cacheDir ? { cacheDir: opts.cacheDir } : {}),
     configDir,
+    ai: opts.ai ?? { clis: {}, openInTerminal: () => {} },
     secrets: { get: async (id) => secrets.get(id), set: async (id, value) => void (value === null ? secrets.delete(id) : secrets.set(id, value)) },
   });
   // Every medium gets its proxy on its own here (the app's default is none), for the flows that watch one being made.

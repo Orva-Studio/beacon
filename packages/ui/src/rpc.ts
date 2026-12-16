@@ -1,7 +1,7 @@
 import type { CanvasValues } from "./canvas-values";
 import type { DroppedFile, RecorderDevices, RecorderLevel, RecorderPreviewEvent, RecorderSources, SyncResult } from "@beacon/media";
 import type { AppSettings, CameraSync, Keys, MemoryChange, MemoryState, Patch, Project, Session, SettingsPatch, SettingsTab, ShortcutInfo, ExportFormat, VideoEncoding } from "@beacon/model";
-import type { CoreEvent, SchemaInfo, SecretInfo } from "@beacon/core";
+import type { AiTargets, CoreEvent, SchemaInfo, SecretInfo } from "@beacon/core";
 
 export type { AppSettings, CameraSync, SettingsPatch } from "@beacon/model";
 export type { RecorderLive } from "@beacon/media";
@@ -422,6 +422,12 @@ export type AppRPC = {
       /** Saves an API key in the Keychain, or removes it (null). */
       setSecret: { params: { id: string; value: string | null }; response: RunReply & { result?: PreferenceInfo[] } };
       cancelJob: { params: { id: string }; response: RunReply };
+      /** Send to AI: open sessions that have worked on the project, the AI apps Beacon can start, and the remembered choice. */
+      aiTargets: { params: {}; response: RunReply & { result?: AiTargets } };
+      /** Starts a run of an AI app on these comments: replies with its job id. */
+      aiRun: { params: { app: string; comments: string[] }; response: RunReply & { result?: string } };
+      /** Opens a finished run's session again in Terminal. */
+      aiResume: { params: { job: string }; response: RunReply };
       /** Counts a use of a panel item or AI tool: replies with the items by use as they now are. */
       itemUsed: { params: { item: string }; response: RunReply & { result?: string[] } };
       /** Gives an action these keys (a key another action has is refused unless `replace`), or puts it (or all) back to the defaults: replies with the list. */

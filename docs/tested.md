@@ -5,6 +5,23 @@ the real app; **headless** is an agent (UI-harness flows, renders, core queries)
 window. A change to something after its check moves it back to *Not checked yet*. Update this file when a
 feature lands and when it is checked.
 
+## Send to AI (`feat/send-to-ai`)
+
+### Checked headless only
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **Send to AI** in the timeline toolbar while the project has comments; the first press (or ▾) asks where they go: open sessions that have worked on this project (labelled by app, folder and last action; choosing one copies instructions to paste there), or a new run of an installed AI app; the choice is remembered and used on the next press | 2026-12-15 | (this branch) | UI flow (`editor.test.ts`, a stand-in app); picker screenshot looked at by the agent |
+| **A run**: started in its own folder with Beacon's MCP server attached for that run only and Beacon's tools only (Claude Code's flags; Grok's and OpenCode's config files in the run's folder); its comments fade on the timeline and the toolbar says who is on it; its task toast shows its last action and how many comments are done, Cancel stops it, and it ends with "N of N done" or "N done, M left"; Open in Terminal resumes its session; a run's own calls aren't offered as a session; a list from the web can't add flags that turn safeguards off | 2026-12-15 | (this branch) | core test (`ai-runs.test.ts`, stand-in apps); UI flow |
+| **Real runs on the user's Mac** (Claude Code 2.1.347, Codex, OpenCode 2.4.6, Grok Build 1.0.100) on a throwaway project served as the app does: each changed a text callout as its comment asked and removed the comment, its edits under its own name, in 12–50 s. OpenCode's run folder denies shell, edits and web; Grok's run has only its MCP gateway tools (no shell, no files), checked in its session record, and declined a comment asking for a shell command | 2026-12-15 | (this branch) | `scratchpad/airun.ts` (the agent), the user's okay to spend tokens |
+| **Codex's review, fixed**: Claude Code's runs have no built-in tools (`--tools ""`); Codex's ignore the user's config (no other MCP servers) with apps, plugins, browser, computer use and image generation off; OpenCode's have every tool off but Beacon's; each run's MCP server names its run (`mcp --ai-run`), so two runs in one folder are told apart; instructions copied for an open session name the comments not already claimed | 2026-12-15 | (this branch) | core test; UI flow; real runs of Claude Code, Codex and OpenCode with a comment asking for a shell command (each did the other comment and left that one; OpenCode said it had no shell) |
+
+### Not checked yet
+
+- By hand in the app: the button, the picker, a real session listed while it works on the project, Open in Terminal.
+- Grok can still reach the user's other MCP servers (firecrawl, canva) through its gateway tools: its `dontAsk` mode, which would stop that, stopped Beacon's tools too.
+- Codex has no switch for its shell: it keeps a read-only one, so it can read files.
+
 ## Overlay transitions (`feat/transition-overlays`, Phase 16d)
 ## Beacon Cloud, beta slice 1 (`feat/beacon-cloud`; service in `Orva-Studio/beacon-cloud`)
 
