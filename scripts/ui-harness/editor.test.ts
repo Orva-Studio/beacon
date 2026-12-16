@@ -529,6 +529,17 @@ test.skipIf(skip)("the Font menu asks for a Google font's face only once its row
     expect(await page.evaluate<number>(busyInView)).toBeGreaterThan(3);
     // Stopped there, they are asked for (here none comes back: Google is off in tests, and each is done with).
     await page.until(`${busyInView} === 0`, 2000);
+
+    // Opened again after a search that left one font: the whole list's rows count as in view (drawn with the margin
+    // past each edge), though it was measured showing one.
+    const name = await page.evaluate<string>("document.querySelector('[data-option]').textContent");
+    await type(name);
+    await page.until("document.querySelectorAll('[data-option]').length <= 3");
+    await page.key("Escape", "Escape");
+    await page.until("!document.querySelector('[role=listbox]')");
+    await page.click(...(await centre("[data-font]")));
+    await page.until("document.querySelectorAll('[data-option]').length > 5");
+    await page.until(`(() => { const list = document.querySelector('[role=listbox]'); return list.querySelectorAll('[data-option], [data-option-group]').length >= Math.ceil(list.clientHeight / 28) + 8; })()`, 2000);
   } finally {
     await page.key("Escape", "Escape");
     await page.until("!document.querySelector('[role=listbox]')");

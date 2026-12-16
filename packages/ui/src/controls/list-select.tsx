@@ -112,13 +112,19 @@ export function ListSelect({
     const at = options.findIndex((o) => o.id === value);
     setActive(at);
     (field.current ?? list.current)?.focus();
-    if (list.current) setView({ top: list.current.scrollTop, height: list.current.clientHeight });
     reveal(at);
+    // Measured as it resizes too: opened, it still shows the last search's few rows until the cleared query commits.
+    const el = list.current!;
+    const measure = new ResizeObserver(() => setView({ top: el.scrollTop, height: el.clientHeight }));
+    measure.observe(el);
     const away = (e: PointerEvent) => {
       if (!box.current?.contains(e.target as Node)) close();
     };
     document.addEventListener("pointerdown", away, true);
-    return () => document.removeEventListener("pointerdown", away, true);
+    return () => {
+      measure.disconnect();
+      document.removeEventListener("pointerdown", away, true);
+    };
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- on [open] alone
   }, [open]);
 
