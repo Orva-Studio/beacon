@@ -18,7 +18,8 @@ function standIn(name: string, exit = 0) {
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
 writeFileSync(${JSON.stringify(join(dir, `${name}.json`))}, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), files: readdirSync(".", { recursive: true }) }));
 while (!existsSync(${JSON.stringify(join(dir, `${name}.go`))})) await Bun.sleep(20);
-console.log("1. zoomed in\\n2. couldn't find the logo");
+if (${exit}) console.error("Warning: this sign-in ends soon");
+console.log(${exit} ? "API Error: 401 sign in again" : "1. zoomed in\\n2. couldn't find the logo");
 process.exit(${exit});
 `,
   );
@@ -88,7 +89,10 @@ test("Send to AI starts an app on the comments with Beacon's tools only, follows
   // Grok trusts a folder by writing it into its own settings: its runs share one, so that happens once.
   expect(grok.cwd).toEndWith(join("ai-runs", "grok"));
   writeFileSync(join(dir, "grok.go"), "");
-  await expect(failed.done).rejects.toThrow("Grok Build stopped (exit 3)");
+  // Its reason, not the warning printed before it, and where all it printed is kept.
+  const why = await failed.done.then(() => "", (e: Error) => e.message);
+  expect(why).toStartWith("Grok Build stopped (exit 3): API Error: 401 sign in again. Everything it printed: ");
+  expect(readFileSync(join(grok.cwd, why.split(": ").at(-1)!.split("/").at(-1)!), "utf8")).toContain("Warning: this sign-in ends soon");
   await expect(core.aiRun(h, "codex", [logo])).rejects.toThrow("Codex isn't installed");
   await core.close(h);
 });
