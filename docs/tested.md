@@ -5,6 +5,19 @@ the real app; **headless** is an agent (UI-harness flows, renders, core queries)
 window. A change to something after its check moves it back to *Not checked yet*. Update this file when a
 feature lands and when it is checked.
 
+## Motion graphics styles (`feat/motion-styles`)
+
+### Checked headless only
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **Style dialog**: the Motion tab's Style button (was the Skill menu) opens the styles (the user's skills on this Mac and in Beacon Cloud), a card each with its name on it, playing its preview live as Edit Code plays a page; 16:9 a row each, 9:16 three across; Use picks one for the clip and new ones, No Style takes it off, Import Style… reads a SKILL.md | 2026-12-16 | (this branch) | UI flows ("Motion Graphics Style", and the Motion Graphics flow's Cloud and import steps); screenshots of both shapes |
+| **Previews made once**: `motion.preview` has the planner make the same five-second sample in a style and shape (a Make's cost, said before), its HTML kept in Beacon's cache for every project; made again once the skill's text (a Cloud skill: its last change) differs; `motion.previews` lists the styles with theirs; `motion.style` takes `style` | 2026-12-16 | (this branch) | core test with OpenAI's stand-in |
+
+### Not checked yet
+
+- By hand in the app with the user's three skills and a real planner: how the previews look, and whether the sample brief shows each style well (made by AI: a preview can come out unlike the skill's own template).
+
 ## Send to AI (`feat/send-to-ai`)
 
 ### Checked headless only

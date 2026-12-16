@@ -4304,6 +4304,24 @@ stays editable, with a short move when the layout changes mid-video. Agents get 
 (github.com/fayazara/screendrop: camera layouts, background removal and an MCP server for agents, so it competes
 with Beacon directly).
 
+### Motion graphics styles, picked by their previews (the user, 2026-12-16; building on `feat/motion-styles`)
+
+The user keeps motion graphics skills (`~/skills/motion-graphics`: 2D pop, 3D diorama, blue glass; more to come) and
+wants to pick one for a motion graphic by seeing it: a button opens a dialog with a row per style, each a short animation
+in it with its name (Higgsfield-like), 16:9 and 9:16 toggled. In the MCP too. Decided 2026-12-16:
+
+- **Styles are the skills already in Beacon**: those imported (Settings › AI) and those kept in Beacon Cloud
+  (`feat/cloud-skills`, merged into this branch: it missed v0.28). The app says **Style**; the saved field and the
+  MCP's `skill` stay (no data change), and `motion.style` takes `style` too.
+- **Previews made by AI, once**: a fixed sample brief made in each style and shape by the model in Settings › AI, the
+  composition (HTML) kept in Beacon's cache, keyed by the skill's text (a Cloud skill: its `updated`), so an edited
+  skill's preview is made again. Played live in the dialog, as Edit Code plays a page: nothing rendered. Each costs a
+  Make (about 15¢ OpenAI, 30¢ Claude): the dialog says so and makes them only when asked. The skills' own
+  `template/index.html` are 9:16 only, so they aren't the previews.
+- **Opened from a button**: the Motion tab's Skill menu becomes a Style button showing the style, opening the dialog;
+  new motion graphics take the last style picked, as before. Adding one doesn't open it.
+- MCP: `motion.preview` (`style`, `shape`) makes one, `motion.previews` lists the styles with theirs.
+
 ### Send to AI: comments handed to an AI app (the user, 2026-12-15; building on `feat/send-to-ai`)
 
 The user leaves comments in Beacon and wants one button to hand them all to an AI app, choosing which. They run many

@@ -1,0 +1,202 @@
+import { useEffect, useRef, useState } from "react";
+import { Button, Modal, Toggle } from "./controls";
+import { useQuery } from "./query";
+import { useView } from "./store";
+import { SEEKER } from "./motion-code";
+import type { Host } from "./app";
+
+type Shape = "wide" | "tall";
+
+interface Listed {
+  id: string;
+  name: string;
+  description: string;
+  cloud: boolean;
+  made: boolean;
+  preview?: { page: string; width: number; height: number; length: number };
+}
+
+/** A card's longer side, in points: a 16:9 card is this wide, a 9:16 one this tall. */
+const CARD = 288;
+
+/**
+ * A preview's page playing on a loop in a sandboxed frame, as Edit Code's preview does: sent the page once the frame
+ * says it's there, then its time each animation frame.
+ */
+function LivePage({ page, width, height, length, box }: { page: string; width: number; height: number; length: number; box: { w: number; h: number } }) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    setReady(false);
+    const heard = (e: MessageEvent) => {
+      if (e.source !== frame.current?.contentWindow) return;
+      if (e.data === "beacon-frame") frame.current.contentWindow?.postMessage({ page: page.replace(/<\/body>/, `${SEEKER}</body>`) }, "*");
+      else if (e.data === "beacon-page") setReady(true);
+    };
+    addEventListener("message", heard);
+    return () => removeEventListener("message", heard);
+  }, [page]);
+  useEffect(() => {
+    if (!ready) return;
+    const from = performance.now();
+    let raf = 0;
+    const step = (now: number) => {
+      frame.current?.contentWindow?.postMessage({ t: ((now - from) / 1000) % length }, "*");
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [ready, length]);
+  const scale = Math.min(box.w / width, box.h / height);
+  return (
+    <iframe
+      key={page}
+      ref={frame}
+      title="Style preview"
+      sandbox="allow-scripts"
+      src="motion-frame.html"
+      tabIndex={-1}
+      style={{ width, height, transform: `scale(${scale})`, transformOrigin: "0 0", border: 0, pointerEvents: "none" }}
+      data-style-playing={ready ? "" : undefined}
+    />
+  );
+}
+
+/**
+ * The motion graphics styles (the user's skills, on this Mac and in Beacon Cloud), a row each: a short sample made in
+ * it, playing, with its name on it, in 16:9 or 9:16. A click picks one; previews not made yet are made when asked, as
+ * each costs a Make.
+ */
+export function StylePicker({
+  host,
+  current,
+  wide,
+  planner,
+  cost,
+  onPick,
+  onImport,
+  onClose,
+}: {
+  host: Host;
+  current: string | undefined;
+  /** The project is landscape: 16:9 first. */
+  wide: boolean;
+  planner: string;
+  /** A Make's likely cost, dollars. */
+  cost: number;
+  onPick: (id: string | null) => void;
+  onImport: () => void;
+  onClose: () => void;
+}) {
+  const [shape, setShape] = useState<Shape>(wide ? "wide" : "tall");
+  // Asked again as previews are made, and when the skills change.
+  const made = useView((v) => v.tasks.filter((t) => t.label.startsWith("Style Preview") && t.state !== "running").length);
+  const skills = useView((v) => v.preferences.find((p) => p.id === "motionSkills")?.value);
+  const styles = useQuery<Listed[]>(host, "motion.previews", { shape }, `${made} ${skills}`);
+  const [making, setMaking] = useState<string[]>([]);
+  // Done (made or failed) once none is running: a failed one is offered again.
+  const running = useView((v) => v.tasks.some((t) => t.label.startsWith("Style Preview") && t.state === "running"));
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (wasRunning.current && !running) setMaking([]);
+    wasRunning.current = running;
+  }, [running]);
+  const missing = (styles ?? []).filter((s) => !s.made && !making.includes(`${s.id} ${shape}`));
+  const who = planner === "claude" ? "Claude" : planner === "gemini" ? "Gemini" : "OpenAI";
+  const make = (ids: string[]) => {
+    setMaking((was) => [...was, ...ids.map((id) => `${id} ${shape}`)]);
+    for (const id of ids) host.run("motion.preview", { style: id, shape });
+  };
+  const box = shape === "wide" ? { w: CARD, h: Math.round((CARD * 9) / 16) } : { w: Math.round((CARD * 9) / 16), h: CARD };
+  const dollars = (n: number) => `$${n < 1 ? n.toFixed(2) : n.toFixed(2).replace(/\.00$/, "")}`;
+  return (
+    <Modal
+      title="Motion Graphics Style"
+      width={640}
+      onClose={onClose}
+      header={
+        <div className="ml-auto w-32">
+          <Toggle
+            value={shape}
+            options={[
+              { value: "wide", label: "16:9" },
+              { value: "tall", label: "9:16" },
+            ]}
+            onChange={setShape}
+            data-style-shape
+          />
+        </div>
+      }
+    >
+      <div className="flex flex-col gap-3" data-style-picker data-style-count={styles?.length}>
+        {/* 16:9 cards a row each, their words beside them; 9:16 ones side by side, three across, their words under. */}
+        <div className={`scroll-y max-h-[560px] gap-3 ${shape === "wide" ? "flex flex-col" : "grid grid-cols-3"}`}>
+          {styles?.length === 0 && <p className="text-text-faint">No styles yet: import a skill's SKILL.md, or keep skills in Beacon Cloud.</p>}
+          {styles?.map((s) => {
+            const busy = making.includes(`${s.id} ${shape}`);
+            const picked = s.id === current;
+            return (
+              <div key={s.id} className={`flex rounded-lg p-2 ${shape === "wide" ? "gap-4" : "flex-col items-center gap-2"} ${picked ? "bg-accent-wash" : "hover:bg-tile-hover"}`} data-style={s.id}>
+                <button
+                  type="button"
+                  className="relative shrink-0 overflow-hidden rounded-md bg-[repeating-conic-gradient(#3a3a3a_0_25%,#2e2e2e_0_50%)] bg-[length:16px_16px]"
+                  style={{ width: box.w, height: box.h }}
+                  onClick={() => onPick(s.id)}
+                  title={`Use ${s.name}`}
+                  data-style-card
+                >
+                  {s.preview ? (
+                    <LivePage {...s.preview} box={box} />
+                  ) : (
+                    <span className="absolute inset-0 flex items-center justify-center text-caption text-text-faint">
+                      {busy ? <span className="inline-block size-4 animate-spin rounded-full border-2 border-text-faint border-t-transparent" data-style-making /> : "No preview yet"}
+                    </span>
+                  )}
+                  <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-3 pt-6 pb-2 text-left font-medium text-white" data-style-name>
+                    {s.name}
+                  </span>
+                </button>
+                <div className={`flex min-w-0 flex-1 flex-col gap-2 ${shape === "wide" ? "py-1" : "w-full"}`}>
+                  <span className={`text-text-muted ${shape === "wide" ? "line-clamp-4" : "line-clamp-2 text-caption"}`}>{s.description || (s.cloud ? "In Beacon Cloud." : "")}</span>
+                  {s.cloud && <span className="text-caption text-text-faint">Beacon Cloud</span>}
+                  <div className="mt-auto flex gap-2">
+                    {picked ? (
+                      <span className="py-1 text-accent" data-style-in-use>
+                        In use
+                      </span>
+                    ) : (
+                      <Button look="primary" onClick={() => onPick(s.id)} data-style-use>
+                        Use
+                      </Button>
+                    )}
+                    {!s.made && !busy && planner !== "apple" && (
+                      <Button look="quiet" onClick={() => make([s.id])} title={`About ${dollars(cost)} with ${who}, on your key`} data-style-make>
+                        Make Preview
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        {planner === "apple" && <p className="text-caption text-text-faint">Previews need OpenAI or Claude (Settings › AI).</p>}
+        <div className="flex items-center gap-2">
+          <Button look="quiet" onClick={onImport} data-style-import>
+            Import Style…
+          </Button>
+          <Button look="quiet" disabled={!current} onClick={() => onPick(null)} data-style-none>
+            No Style
+          </Button>
+          {planner !== "apple" && missing.length > 1 && (
+            <div className="ml-auto">
+              <Button look="quiet" onClick={() => make(missing.map((s) => s.id))} title={`One short sample in each, made by ${who} on your key`} data-style-make-all>
+                Make {missing.length} Previews · about {dollars(cost * missing.length)}
+              </Button>
+            </div>
+          )}
+        </div>
+      </div>
+    </Modal>
+  );
+}

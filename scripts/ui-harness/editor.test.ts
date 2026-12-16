@@ -223,41 +223,55 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     await page.until("!document.querySelector('[data-motion-tab]').textContent.includes('Writing')", 10_000);
     await page.evaluate(`[...document.querySelectorAll('[data-motion-source] button')].find((b) => b.textContent === 'Manual').click()`);
     await page.until("document.querySelector('[data-motion-prompt]')?.tagName === 'TEXTAREA'");
-    const skillTo = (v: string) => page.evaluate(`(() => { const s = document.querySelector('[data-motion-skill]'); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-    // Signed in to Beacon Cloud in Settings: the skills kept there are in the menu once it closes, and one is picked.
+    // The Style button opens the styles, each a row; Use picks one, No Style takes it off, Esc closes.
+    const openStyles = async () => {
+      await page.evaluate("document.querySelector('[data-motion-style]').click()");
+      await page.until("document.querySelector('[data-style-picker]')?.dataset.styleCount !== undefined");
+    };
+    const closeStyles = async () => {
+      await page.key("Escape", "Escape");
+      await page.until("!document.querySelector('[data-style-picker]')");
+    };
+    const listed = async () => {
+      await openStyles();
+      const names = await page.evaluate<string>("[...document.querySelectorAll('[data-style-name]')].map((n) => n.textContent).join()");
+      await closeStyles();
+      return names;
+    };
+    const listedSoon = async (want: string) => {
+      for (let i = 0; i < 50 && (await listed()) !== want; i++) await Bun.sleep(100);
+      expect(await listed()).toBe(want);
+    };
+    const pickStyle = async (id: string | null) => {
+      await openStyles();
+      await page.evaluate(id ? `document.querySelector('[data-style=${JSON.stringify(JSON.stringify(id)).slice(1, -1)}] [data-style-use]').click()` : "document.querySelector('[data-style-none]').click()");
+      await page.until("!document.querySelector('[data-style-picker]')");
+    };
+    // Signed in to Beacon Cloud in Settings: the skills kept there are styles too, and one is picked.
     const cloud = signInStandIn();
     process.env.BEACON_CLOUD_AUTH = `http://localhost:${cloud.server.port}`;
     try {
-      const inMenu = `[...document.querySelectorAll('[data-motion-skill] optgroup option')].map((o) => o.textContent).join()`;
-      expect(await page.evaluate<string>(inMenu)).toBe("");
+      expect(await listed()).toBe("");
       ui.send("settingsSheet", { exportColorSpace: "bt709", autoProxy: { recording: true, video: true }, proxyMode: "quiet", resources: [], preferences: await ui.core.preferences(), secrets: await ui.core.secrets(), tab: "general" });
       await page.until("!!document.querySelector('[data-section=\"ai\"]')");
       cloud.live.add("at-menu");
       await ui.core.setSecret("beacon-cloud-sign-in", JSON.stringify({ client: "c", access: "at-menu", refresh: "r", expires: Date.now() + 3600_000 }));
       await page.key("Escape", "Escape");
-      await page.until(`${inMenu} === "Paper cutout"`);
-      await skillTo("skl-1");
+      await listedSoon("Paper cutout");
+      await pickStyle("skl-1");
       await arrived(() => (motion().props.motion as { skill?: string }).skill === "skl-1");
-      await page.until("document.querySelector('[data-motion-skill]').value === 'skl-1'");
-      // Settings closed before the sign-in finished in the browser: listed on coming back to Beacon.
-      const back = () => page.evaluate("window.dispatchEvent(new Event('focus'))");
-      await skillTo("");
+      await page.until("document.querySelector('[data-motion-style]').textContent === 'Paper cutout'");
+      await pickStyle(null);
       await arrived(() => !(motion().props.motion as { skill?: string }).skill);
+      await page.until("document.querySelector('[data-motion-style]').textContent === 'None'");
+      // Signed out, they're gone.
       await ui.core.setSecret("beacon-cloud-sign-in", null);
-      await back();
-      await page.until(`${inMenu} === ""`);
-      await ui.core.setSecret("beacon-cloud-sign-in", JSON.stringify({ client: "c", access: "at-menu", refresh: "r", expires: Date.now() + 3600_000 }));
-      await back();
-      await page.until(`${inMenu} === "Paper cutout"`);
+      await listedSoon("");
     } finally {
       await ui.core.setSecret("beacon-cloud-sign-in", null);
       delete process.env.BEACON_CLOUD_AUTH;
       cloud.server.stop(true);
     }
-    await skillTo("");
-    await arrived(() => !(motion().props.motion as { skill?: string }).skill);
-    await page.evaluate("document.querySelector('textarea[data-motion-prompt]').focus()");
-    await type("Sarah Chen, head of design");
     // Before it's made, a reference image picked in Finder is copied into the project's media and named on the tab; Remove takes it away.
     const png = join(dir, "reference.png");
     writeFileSync(png, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"));
@@ -274,15 +288,22 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     mkdirSync(skillDir, { recursive: true });
     writeFileSync(join(skillDir, "SKILL.md"), "---\nname: paper-cutout\n---\n\n# Paper Cutout\n\nCream torn-paper cards on a dark ground.");
     ui.chooseFile(join(skillDir, "SKILL.md"));
-    await skillTo("\u0000import");
+    await openStyles();
+    await page.evaluate("document.querySelector('[data-style-import]').click()");
     await arrived(() => !!(motion().props.motion as { skill?: string }).skill);
+    // Listed in the open dialog, picked, and with no preview yet: Apple's model makes none.
+    await page.until("[...document.querySelectorAll('[data-style-name]')].map((n) => n.textContent).join() === 'paper-cutout'");
+    await page.until("!!document.querySelector('[data-style-in-use]') && !document.querySelector('[data-style-make]')");
+    await closeStyles();
     expect(ui.menus).toContain("chooseFile:md,markdown,txt");
     const skillId = (motion().props.motion as { skill: string }).skill;
     expect(JSON.parse((await ui.core.preferences()).find((p) => p.id === "motionSkills")!.value)).toEqual([{ id: skillId, name: "paper-cutout", text: "# Paper Cutout\n\nCream torn-paper cards on a dark ground." }]);
-    await page.until(`document.querySelector('[data-motion-skill]').value === ${JSON.stringify(skillId)}`);
+    await page.until("document.querySelector('[data-motion-style]').textContent === 'paper-cutout'");
     await arrived(() => ui.menus.includes(`setPreference:motionSkill=${JSON.stringify(skillId)}`));
-    await skillTo("");
+    await pickStyle(null);
     await arrived(() => !(motion().props.motion as { skill?: string }).skill);
+    await page.evaluate("document.querySelector('textarea[data-motion-prompt]').focus()");
+    await type("Sarah Chen, head of design");
     const before = (await ui.core.history(ui.handle)).undo.length;
     await page.evaluate("document.querySelector('[data-motion-make]').scrollIntoView({ block: 'center' })");
     await page.click(...(await centre("[data-motion-make]")));
@@ -292,7 +313,7 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     await page.until("!document.querySelector('[data-motion-making-note]')");
     // Made, the tab edits it: Apple's templates have no Revise, so the prompt and Make Again stay, with Look and Words.
     await page.until("document.querySelector('[data-motion-tab]').dataset.motionMode === 'edit'");
-    expect(await page.evaluate<boolean>("!document.querySelector('[data-motion-skill]') && !document.querySelector('[data-motion-reference-add]') && !document.querySelector('[data-motion-revise]') && !!document.querySelector('[data-motion-look]')")).toBe(true);
+    expect(await page.evaluate<boolean>("!document.querySelector('[data-motion-style]') && !document.querySelector('[data-motion-reference-add]') && !document.querySelector('[data-motion-revise]') && !!document.querySelector('[data-motion-look]')")).toBe(true);
     type Takes = { manual: string; look: string; timing: string; takes: { prompt: string; html: string; assetId?: string }[]; shown: number };
     const m = () => motion().props.motion as Takes;
     expect(m().manual).toBe("Sarah Chen, head of design");
@@ -410,6 +431,65 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     await ui.core.setPreference("motionLook", "clean");
   }
 }, 90_000);
+
+test.skipIf(skip)("Motion Graphics Style: the Style button opens the styles, a row each with its name on a card; their previews made when asked (one Make each, its cost said), then playing; 16:9 and 9:16 each made apart; Use picks one for the clip", async () => {
+  const cache = join(dir, "style-cache");
+  const openai = Bun.serve({
+    port: 0,
+    async fetch(req) {
+      const body = (await req.json()) as { text: { format: { name: string } } };
+      const answer = body.text.format.name === "motion_examples" ? { names: ["x-post"] } : { html: '<div style="font-size:160px;color:#fff">Ship faster</div><script>window.__frame = (t) => { document.body.dataset.t = String(t); };</script>' };
+      return Response.json({ output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(answer) }] }], usage: { input_tokens: 100, output_tokens: 10 } });
+    },
+  });
+  process.env.BEACON_OPENAI_URL = openai.url.origin;
+  process.env.BEACON_CACHE_DIR = cache;
+  const prefs = await ui.core.preferences();
+  const was = (id: string) => prefs.find((p) => p.id === id)!.value;
+  try {
+    await ui.core.setSecret("openai-api-key", "openai-key");
+    await ui.core.setPreference("motionPlanner", "openai");
+    await ui.core.setPreference("motionSkills", JSON.stringify([
+      { id: "skill-pop", name: "2D Pop", text: "# 2D Pop\n\nFlat colourful starfields." },
+      { id: "skill-glass", name: "Blue Glass", text: "# Blue Glass\n\nFrosted cards in depth." },
+    ]));
+    await run("motion.add", { time: 0, duration: 2, prompt: "Hi" });
+    const clip = (await session()).selection[0]!;
+    await page.until("!!document.querySelector('[data-motion-style]')");
+    await page.evaluate("document.querySelector('[data-motion-style]').scrollIntoView({ block: 'center' })");
+    await page.click(...(await centre("[data-motion-style]")));
+    await page.until("document.querySelector('[data-style-picker]')?.dataset.styleCount === '2'");
+    expect(await page.evaluate<string>("[...document.querySelectorAll('[data-style-name]')].map((n) => n.textContent).join()")).toBe("2D Pop,Blue Glass");
+    // The project is 16:9: its cards are, nothing made yet, and making both says what it costs.
+    const card = "(() => { const r = document.querySelector('[data-style-card]').getBoundingClientRect(); return r.width > r.height; })()";
+    expect(await page.evaluate<boolean>(card)).toBe(true);
+    expect(await page.evaluate<number>("document.querySelectorAll('[data-style-make]').length")).toBe(2);
+    expect(await page.evaluate<string>("document.querySelector('[data-style-make-all]').textContent")).toBe("Make 2 Previews · about $0.30");
+    await page.click(...(await centre("[data-style-make-all]")));
+    await page.until("document.querySelectorAll('[data-style-making]').length === 2");
+    // Made, each plays: its page in the frame, told the time on a loop.
+    await page.until("document.querySelectorAll('[data-style-playing]').length === 2", 15_000);
+    expect(readdirSync(cache, { recursive: true }).filter((f) => String(f).endsWith("-wide.html"))).toHaveLength(2);
+    // 9:16 is made apart: tall cards, none made.
+    await page.evaluate(`[...document.querySelectorAll('[data-style-shape] button')].find((b) => b.textContent === '9:16').click()`);
+    await page.until(`!${card} && document.querySelectorAll('[data-style-make]').length === 2 && !document.querySelector('[data-style-playing]')`);
+    await page.click(...(await centre('[data-style="skill-glass"] [data-style-make]')));
+    await page.until("document.querySelectorAll('[data-style-playing]').length === 1", 15_000);
+    // Use picks it for the clip (and new ones), and closes.
+    await page.click(...(await centre('[data-style="skill-glass"] [data-style-use]')));
+    await page.until("!document.querySelector('[data-style-picker]')");
+    await arrived(() => (clips().find((c) => c.id === clip)!.props.motion as { skill?: string }).skill === "skill-glass");
+    await page.until("document.querySelector('[data-motion-style]').textContent === 'Blue Glass'");
+  } finally {
+    await page.key("Escape", "Escape");
+    delete process.env.BEACON_OPENAI_URL;
+    delete process.env.BEACON_CACHE_DIR;
+    openai.stop(true);
+    await ui.core.setSecret("openai-api-key", null);
+    for (const id of ["motionPlanner", "motionSkills", "motionSkill"]) await ui.core.setPreference(id, was(id));
+    await select([]);
+  }
+});
 
 test.skipIf(skip)("a counting text callout shows its number counting from From to To, edited in its Count rows", async () => {
   await select([callout.id]);

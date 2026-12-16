@@ -4,7 +4,7 @@ import { useQuery } from "./query";
 import type { Host } from "./app";
 
 /** The preview is a sandboxed frame: script runs, but it can't reach Beacon (another origin), so the time is posted to it. */
-const SEEKER = `<script>addEventListener("message", (e) => { if (typeof e.data?.t === "number" && window.__seek) window.__seek(e.data.t); }); parent.postMessage("beacon-page", "*");</script>`;
+export const SEEKER = `<script>addEventListener("message", (e) => { if (typeof e.data?.t === "number" && window.__seek) window.__seek(e.data.t); }); parent.postMessage("beacon-page", "*");</script>`;
 const PREVIEW_WIDTH = 560;
 const FPS = 30;
 

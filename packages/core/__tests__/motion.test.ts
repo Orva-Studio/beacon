@@ -507,6 +507,69 @@ test("a skill of the user's: read from its SKILL.md, kept for every project, pic
   await later.close(h2);
 }, 60_000);
 
+test("styles: each skill's preview made once per shape by the AI on the same sample, kept for every project, made again once the skill changes; listed with Beacon Cloud's when signed in; a clip takes one as `style`", async () => {
+  const cache = join(dir, "cache-styles");
+  process.env.BEACON_CACHE_DIR = cache;
+  const secrets = new Map<string, string>([["openai-api-key", "openai-key"]]);
+  const core = new LocalCore({ configDir: join(dir, "config-styles"), cacheDir: cache, secrets: { get: async (id) => secrets.get(id), set: async () => {} } });
+  const { server, live } = signInStandIn();
+  try {
+    const h = await core.create({ path: join(dir, "styles.beproj") });
+    await core.setPreference("motionSkills", JSON.stringify([{ id: "skill-pop", name: "2D pop", text: "# 2D Pop\n\nFlat colourful starfields." }]));
+    type Listed = { id: string; name: string; description: string; cloud: boolean; made: boolean; preview?: { page: string; width: number; height: number; length: number } };
+    const list = async (shape: "wide" | "tall") => (await core.query(h, "motion.previews", { shape })) as Listed[];
+    expect(await list("wide")).toEqual([{ id: "skill-pop", name: "2D pop", description: "Flat colourful starfields.", cloud: false, made: false }]);
+
+    const before = asked.length;
+    await core.run(h, "motion.preview", { style: "skill-pop", shape: "wide" });
+    await settled(core);
+    // As a Make: examples picked from the catalog, then the design.
+    expect(asked.length).toBe(before + 2);
+    const brief = JSON.stringify(asked.at(-1)!.input);
+    expect(brief).toContain("Ship faster");
+    expect(brief).toContain("Flat colourful starfields.");
+    expect(brief).toContain("1920");
+    const [wide] = await list("wide");
+    expect(wide!.made).toBe(true);
+    expect(wide!.preview).toMatchObject({ width: 1920, height: 1080, length: 5 });
+    expect(wide!.preview!.page).toContain("window.__seek");
+    expect(wide!.preview!.page).toContain("Three");
+    // Made for that shape only, the project untouched, and kept for another project.
+    expect((await list("tall"))[0]!.made).toBe(false);
+    expect((await core.history(h)).undo).toHaveLength(0);
+    const h2 = await core.create({ path: join(dir, "styles-2.beproj") });
+    expect(((await core.query(h2, "motion.previews", { shape: "wide", pages: false })) as Listed[])[0]).toEqual({ ...wide!, preview: undefined, made: true } as Listed);
+    await core.close(h2);
+
+    // The skill changed: its preview is made again.
+    await core.setPreference("motionSkills", JSON.stringify([{ id: "skill-pop", name: "2D pop", text: "# 2D Pop\n\nNow with torn paper." }]));
+    expect((await list("wide"))[0]!.made).toBe(false);
+
+    // Signed in, Beacon Cloud's are listed after this Mac's, and made from their text there.
+    process.env.BEACON_CLOUD_AUTH = `http://localhost:${server.port}`;
+    live.add("at-s");
+    secrets.set("beacon-cloud-sign-in", JSON.stringify({ client: "c", access: "at-s", refresh: "r", expires: Date.now() + 3600_000 }));
+    expect((await list("tall")).map((k) => [k.id, k.name, k.cloud])).toEqual([["skill-pop", "2D pop", false], ["skl-1", "Paper cutout", true]]);
+    await core.run(h, "motion.preview", { style: "skl-1", shape: "tall" });
+    await settled(core);
+    expect(JSON.stringify(asked.at(-1)!.input)).toContain("Cream torn-paper cards.");
+    expect((await list("tall"))[1]).toMatchObject({ made: true, preview: { width: 1080, height: 1920 } });
+
+    // A clip takes a style as `style`; Apple's model can't make a preview.
+    await core.run(h, "motion.add", { time: 0, duration: 2, prompt: "Hi" });
+    const clip = (await core.session(h)).selection[0]!;
+    await core.run(h, "motion.style", { clips: [clip], style: "skl-1" });
+    expect((core.doc(h).tracks.flatMap((t) => t.clips).find((c) => c.id === clip)!.props.motion as MotionProps).skill).toBe("skl-1");
+    await core.setPreference("motionPlanner", "apple");
+    await expect(core.run(h, "motion.preview", { style: "skill-pop", shape: "wide" })).rejects.toThrow(/OpenAI or Claude/);
+    await core.close(h);
+  } finally {
+    delete process.env.BEACON_CLOUD_AUTH;
+    delete process.env.BEACON_CACHE_DIR;
+    server.stop(true);
+  }
+}, 60_000);
+
 test("the author's downloads stay on the public internet and small: this Mac and the local network refused, redirects checked, a big image stopped as it streams, text never taken for an SVG; images kept out of a revision leave its markup alone", async () => {
   let streamed = 0;
   const local: Bun.Server<undefined> = Bun.serve({
