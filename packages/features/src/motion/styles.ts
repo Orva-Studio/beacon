@@ -37,6 +37,24 @@ export const PREVIEW_SECONDS = 5;
 export const SAMPLE =
   "A five-second sample of this style, as its graphics usually look: the title \"Ship faster\" lands, then a stat card counts up to 10x, then three app icons slide in, all on the style's own background. Little text, lots of motion.";
 
+/** What the sample's narrator says, word by word, so a preview shows its words landing as they are said. */
+export const SAMPLE_SAID = {
+  words: [
+    ["Ship", 0.3, 0.6],
+    ["faster.", 0.6, 1.1],
+    ["Ten", 1.6, 1.9],
+    ["times", 1.9, 2.2],
+    ["quicker,", 2.2, 2.7],
+    ["with", 3.1, 3.3],
+    ["the", 3.3, 3.4],
+    ["tools", 3.4, 3.8],
+    ["you", 3.8, 4.0],
+    ["use.", 4.0, 4.4],
+  ].map(([text, start, end]) => ({ text: text as string, start: start as number, end: end as number })),
+  before: "",
+  after: "",
+};
+
 /** Kept in Beacon's cache (BEACON_CACHE_DIR in tests), as B-roll's model list is: a cleared cache only costs a Make again. */
 const dir = () => join(process.env.BEACON_CACHE_DIR ?? join(homedir(), "Library/Caches/Beacon"), "style-previews");
 
@@ -44,7 +62,10 @@ const dir = () => join(process.env.BEACON_CACHE_DIR ?? join(homedir(), "Library/
  * A preview's name: the skill's id and what it says now (a Cloud skill's last change), so an edited skill's preview
  * isn't the one shown, though the old one stays until the cache is cleared.
  */
-export const previewKey = (id: string, version: string) => `${id.replace(/[^\w-]/g, "_")}-${createHash("sha256").update(version).digest("hex").slice(0, 12)}`;
+/** Raised when how a preview is asked for changes (the sample, a style's instructions): every preview is made again. */
+const RECIPE = "2";
+
+export const previewKey = (id: string, version: string) => `${id.replace(/[^\w-]/g, "_")}-${createHash("sha256").update(`${RECIPE}\n${version}`).digest("hex").slice(0, 12)}`;
 
 const file = (key: string, shape: Shape) => join(dir(), `${key}-${shape}.html`);
 

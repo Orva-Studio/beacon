@@ -4335,6 +4335,12 @@ Beacon's own. Decided:
   preference and the saved `look`/`timing` (motion v5 migration). The page takes the default Look (Clean, kept for
   Apple's templates) and words come in as said. A style designs the rest.
 - **New graphics start with no style** (None) unless one was picked before.
+- **A style is a skin over Beacon's engine** (the user, 2026-12-17): a styled Make must build from Beacon's pieces
+  (said words as `span.w` with their times, counters as `.count`, the rest as `.in`, the kinds where they fit) and
+  style them, never its own word reveal or counter. The preview sample is said aloud (word times), so it shows words
+  landing on the voice; the previews' recipe is part of their key, so changing it makes every preview again.
+- Renderer check (2026-12-17): Beacon's WebKit renderer (`beacon-html`) runs WebGL2 (three.js) and WebGPU (a device
+  made, a canvas drawn). The contract offers WebGL only.
 
 ### Send to AI: comments handed to an AI app (the user, 2026-12-15; building on `feat/send-to-ai`)
 

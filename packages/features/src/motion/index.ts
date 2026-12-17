@@ -33,7 +33,7 @@ import { KIND_GUIDE, KINDS, PieceSchema, tidy } from "./blocks";
 import { compose, revise, writeIdea, type Said } from "./compose";
 import { css, cssFamilies, page, template } from "./html";
 import { DEFAULT_LOOK, lookOf } from "./looks";
-import { BUILT_IN, builtInPreview, PREVIEW_SECONDS, previewKey, readPreview, SAMPLE, SHAPES, writePreview, type Shape } from "./styles";
+import { BUILT_IN, builtInPreview, PREVIEW_SECONDS, previewKey, readPreview, SAMPLE, SAMPLE_SAID, SHAPES, writePreview, type Shape } from "./styles";
 
 export { KINDS, KIND_GUIDE, type Piece } from "./blocks";
 export { type Look } from "./looks";
@@ -554,8 +554,7 @@ const preview = defineAction({
             env.progress(0.05, `${WHO[planner] ?? planner} is making ${found.name}`);
             const skill = found.cloud ? await followCloudSkill(env, style) : allSkills(env.pref).find((k) => k.id === style);
             if (!skill) throw new Error(`the style "${found.name}" couldn't be read`);
-            const said: Said = { words: [], before: "", after: "" };
-            const html = await compose({ prompt: SAMPLE, said, width: d.width, height: d.height, length: d.length, look: d.look, skill }, planner, key(env, planner), { cost: 0 });
+            const html = await compose({ prompt: SAMPLE, said: SAMPLE_SAID, width: d.width, height: d.height, length: d.length, look: d.look, skill }, planner, key(env, planner), { cost: 0 });
             // As draw() does: the page embeds only fonts already here.
             await ensureFonts([...cssFamilies(html), d.look.heading.font, d.look.body.font, d.fallbackFont]);
             writePreview(named, shape, html);

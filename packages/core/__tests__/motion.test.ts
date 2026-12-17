@@ -457,7 +457,7 @@ test("a skill of the user's: read from its SKILL.md, kept for every project, pic
   await core.run(h, "motion.make", {});
   await settled(core);
   const system = JSON.stringify(asked.at(-1)!.input);
-  expect(system).toContain('Follow the user\'s own skill, \\"paper-cutout\\"');
+  expect(system).toContain('Follow the style \\"paper-cutout\\", below, as a skin over Beacon\'s engine');
   expect(system).toContain("cream torn-paper cards, orange accents #fa5d19");
   // Kept for every project: another opened later lists it, and a new clip takes the one last picked.
   await core.setPreference("motionSkill", JSON.stringify("skill-1"));
@@ -485,7 +485,7 @@ test("a skill of the user's: read from its SKILL.md, kept for every project, pic
     await later.run(h2, "motion.make", {});
     await settled(later);
     const cloud = JSON.stringify(asked.at(-1)!.input);
-    expect(cloud).toContain('own skill, \\"Paper cutout\\"');
+    expect(cloud).toContain('the style \\"Paper cutout\\"');
     expect(cloud).toContain("Cream torn-paper cards.");
     expect(cloud).toContain("Headlines in Caveat.");
     secrets.delete("beacon-cloud-sign-in");
@@ -537,6 +537,9 @@ test("styles: each skill's preview made once per shape by the AI on the same sam
     const brief = JSON.stringify(asked.at(-1)!.input);
     expect(brief).toContain("Ship faster");
     expect(brief).toContain("Flat colourful starfields.");
+    // A style is a skin over Beacon's pieces, and its sample is said aloud so its words land on the voice.
+    expect(brief).toContain("never write your own word reveal or counter");
+    expect(brief).toContain("0.30 Ship");
     expect(brief).toContain("1920");
     const [wide] = await list("wide");
     expect(wide!.made).toBe(true);
