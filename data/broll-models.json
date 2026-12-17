@@ -54,6 +54,15 @@
       "durations": { "from": 3, "to": 30 },
       "resolutions": { "720p": { "resolution": "720p" }, "1080p": { "resolution": "1080p" } },
       "perSecond": { "720p": 0.157, "1080p": 0.235 }
+    },
+    {
+      "id": "happywan",
+      "title": "HappyWan",
+      "slug": "alibaba/happywan",
+      "aspects": ["16:9", "4:3", "1:1", "3:4", "9:16", "21:9"],
+      "durations": { "from": 3, "to": 45 },
+      "resolutions": { "720p": { "resolution": "720p" }, "1080p": { "resolution": "1080p" } },
+      "perSecond": { "720p": 0.1, "1080p": 0.2 }
     }
   ]
 }
