@@ -403,6 +403,7 @@ function appAction(id: string, w: Win | undefined = focused): void {
   if (id === "app.shortcuts") return void openSettings(target, "shortcuts");
   if (id === "app.projectSettings") return void target.message("projectSettings", {});
   if (id === "app.palette") return void target.message("palette", {});
+  if (id === "app.startScreen") return void target.message("startScreen", {});
 }
 
 const menus = createMenus({

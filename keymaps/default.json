@@ -1043,6 +1043,16 @@
     },
     {
       "keys": {
+        "key": "1",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
+      },
+      "command": "app.startScreen"
+    },
+    {
+      "keys": {
         "key": "o",
         "modifiers": [
           "command"

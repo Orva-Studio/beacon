@@ -23,12 +23,15 @@ export function whenOpened(at: number, now = Date.now()): string {
   return new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short", ...(new Date(at).getFullYear() !== new Date(now).getFullYear() ? { year: "numeric" } : {}) });
 }
 
-function RecentCard({ project, host }: { project: RecentProject; host: StartHost }) {
+function RecentCard({ project, host, onOpen }: { project: RecentProject; host: StartHost; onOpen: () => void }) {
   return (
     <button type="button"
       className="group flex min-w-0 flex-col gap-1.5 rounded-lg p-1.5 text-left hover:bg-control"
       title={project.path.replace(/^\/Users\/[^/]+/, "~")}
-      onClick={() => host.openRecent(project.path)}
+      onClick={() => {
+        onOpen();
+        host.openRecent(project.path);
+      }}
       onContextMenu={(e) => {
         e.preventDefault();
         host.recentMenu(project.path);
@@ -46,22 +49,32 @@ function RecentCard({ project, host }: { project: RecentProject; host: StartHost
   );
 }
 
-/** Opened without a project: New Project, the last eight projects (two rows shown, the rest scrolled to), and Open…; opening or creating one closes it. */
+/**
+ * Opened without a project, or File › Start Screen over one: New Project, the last eight projects (two rows shown, the
+ * rest scrolled to), and Open…; opening or creating one closes it. Over a project, Escape closes it too.
+ */
 export function StartScreen({ host }: { host: StartHost }) {
-  const show = useView((v) => !!v.init && !v.opened && !v.newProject && !v.settings && !v.resource);
+  const over = useView((v) => !!v.opened && !!v.startScreen);
+  const show = useView((v) => !!v.init && (!v.opened || !!v.startScreen) && !v.newProject && !v.settings && !v.resource);
   const recent = useView((v) => v.init?.recent);
   const folder = useView((v) => v.init?.projectsFolder ?? "");
   const standalone = useView((v) => !!v.init?.newStandalone);
   const keymap = useKeymap();
   if (!show) return null;
   const newProject = () => replica.newProject({ name: "Untitled Project", folder, standalone });
+  // Over a project, what it opens goes to a window of its own: this one goes back to its project.
+  const leave = () => over && replica.startScreen(false);
+  const open = () => {
+    leave();
+    host.openDialog();
+  };
   return (
     <Modal
       width={560}
-      onClose={() => {}}
+      onClose={leave}
       onKey={(e) => {
         const b = match(keymap, e.nativeEvent);
-        if (b?.command === "app.open") host.openDialog();
+        if (b?.command === "app.open") open();
         if (b?.command === "app.new") newProject();
       }}
     >
@@ -72,13 +85,15 @@ export function StartScreen({ host }: { host: StartHost }) {
         <Button look="primary" onClick={newProject}>
           New Project
         </Button>
-        <Button onClick={host.openDialog}>Open…</Button>
+        <Button onClick={open} data-start-open>
+          Open…
+        </Button>
       </div>
       <div className="mt-5 mb-1 text-label text-text-faint">Recent</div>
       {recent?.length ? (
         <div className="-mx-1.5 grid max-h-[23rem] grid-cols-2 gap-1 scroll-y pr-1" data-recent-list>
           {recent.slice(0, 8).map((p) => (
-            <RecentCard key={p.path} project={p} host={host} />
+            <RecentCard key={p.path} project={p} host={host} onOpen={leave} />
           ))}
         </div>
       ) : (

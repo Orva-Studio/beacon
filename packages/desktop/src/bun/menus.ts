@@ -149,6 +149,7 @@ export function createMenus(app: MenusApp) {
               { label: "Clear Menu", action: "recentClear", enabled: recent.length > 0 },
             ],
           },
+          item("app.startScreen"),
           SEPARATOR,
           item("app.saveAs", { enabled: open }),
           item("app.reveal", { enabled: open }),

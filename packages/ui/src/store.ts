@@ -72,6 +72,8 @@ export interface ViewState {
   memory?: import("@beacon/model").MemoryState;
   /** The command palette, while open. */
   palette?: boolean;
+  /** File › Start Screen over the open project (without one it shows anyway). */
+  startScreen?: boolean;
   /** What each agent working on the project said it is doing last, and when (ms): its toast while it works. */
   agentActivity: Record<string, { text: string; at: number }>;
   /** Project Settings, while open. */
@@ -130,7 +132,7 @@ export type BinSort = "name" | "added" | "created" | "dimensions" | "duration";
 export type BinKind = "all" | "video" | "audio" | "image" | "recording";
 
 /** The main dialogs (Export, Record, Settings, Project Settings, New Project, the palette) all closed. */
-const NO_DIALOG: Partial<ViewState> = { feedback: false, settings: undefined, projectSettings: false, exportSheet: undefined, newProject: undefined, recordSheet: undefined, palette: false };
+const NO_DIALOG: Partial<ViewState> = { startScreen: false, feedback: false, settings: undefined, projectSettings: false, exportSheet: undefined, newProject: undefined, recordSheet: undefined, palette: false };
 
 /** One main dialog at a time: one opening (⌘E then ⌘R) takes the place of whichever was open. */
 const opening = (opens: boolean, changes: Partial<ViewState>): Partial<ViewState> => (opens ? { ...NO_DIALOG, ...changes } : changes);
@@ -281,6 +283,9 @@ export const replica = {
   },
   exportSheet(exportSheet: ExportSheet | undefined) {
     set(opening(!!exportSheet && !state.exportSheet, { exportSheet }));
+  },
+  startScreen(startScreen: boolean) {
+    set(opening(startScreen && !state.startScreen, { startScreen }));
   },
   feedback(feedback: boolean) {
     set(opening(feedback && !state.feedback, { feedback }));
