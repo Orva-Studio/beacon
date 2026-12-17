@@ -53,7 +53,7 @@ export const messageHandlers: { [K in Exclude<keyof Messages, "patches" | "key">
   shortcuts: ({ shortcuts }) => replica.shortcuts(shortcuts),
   memory: ({ memory }) => replica.memory(memory),
   palette: () => replica.palette(true),
-  startScreen: () => replica.startScreen(true),
+  startScreen: ({ open }) => replica.startScreen(open ?? true),
   projectSettings: () => replica.projectSettings(true),
   feedback: () => replica.feedback(true),
   appSettings: (a) => replica.appSettings(a),

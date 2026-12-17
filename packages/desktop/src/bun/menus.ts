@@ -254,7 +254,10 @@ export function createMenus(app: MenusApp) {
       const has = (m: string) => mods.split("+").includes(m);
       return message("key", { code, meta: has("command"), shift: has("shift"), alt: has("option"), ctrl: has("control") });
     }
-    if (action?.startsWith("recent:")) return app.openRecent(action.slice(7));
+    if (action?.startsWith("recent:")) {
+      message("startScreen", { open: false });
+      return app.openRecent(action.slice(7));
+    }
     if (action?.startsWith("act:")) runAction(action.slice(4));
   });
 
@@ -536,7 +539,7 @@ export function createMenus(app: MenusApp) {
       const op = chosen.slice(12);
       if (op === "open") {
         // Shown over a project (File › Start Screen), it goes back to it, as a click on the project does.
-        message("closeDialogs", {});
+        message("startScreen", { open: false });
         return app.openRecent(path);
       }
       if (op === "reveal") return Utils.showItemInFolder(path);
