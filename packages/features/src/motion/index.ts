@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { closeSync, constants, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { z } from "zod";
@@ -509,15 +510,30 @@ async function styles(ctx: { pref: ActionContext["pref"]; secret?: TaskEnv["secr
   return [...mine, ...cloud];
 }
 
-/** How a style's preview is drawn: the sample's shape and length in the default Look, all at once (nothing is said). */
+/** How a style's preview is drawn: the sample's shape and length in the default Look, its words as the sample says them. */
 const previewDrawing = (shape: Shape, ctx: Pick<CommandContext, "registry">) => ({
   width: SHAPES[shape].width,
   height: SHAPES[shape].height,
   length: PREVIEW_SECONDS,
   look: lookOf(DEFAULT_LOOK),
-  timing: "together" as const,
+  timing: "speech" as const,
   fallbackFont: textFont(ctx),
 });
+
+/**
+ * Previews' pages as built last, by their composition and drawing: a page embeds its libraries (three.js is 750 KB), and
+ * the dialog asks for the list again each time a preview's Make moves on.
+ */
+const pages = new Map<string, string>();
+function pageOf(html: string, d: ReturnType<typeof previewDrawing>): string {
+  const key = `${createHash("sha256").update(html).digest("hex")} ${d.width}x${d.height} ${d.fallbackFont}`;
+  const built = pages.get(key) ?? page(html, d);
+  pages.delete(key);
+  pages.set(key, built);
+  // The dialog's styles in both shapes, with room to spare.
+  if (pages.size > 40) pages.delete(pages.keys().next().value!);
+  return built;
+}
 
 /** Previews being made (`<key> <shape>`), so one asked for twice (the dialog reopened meanwhile, an agent) is paid for once. */
 const previewing = new Set<string>();
@@ -886,14 +902,24 @@ export const motion = defineFeature({
     defineQuery({
       id: "motion.previews",
       description:
-        "The styles a motion graphic can take (Beacon's own, the user's skills on this Mac, then Beacon Cloud's when signed in), for a `shape`: each one's id, name, description, whether it is Beacon's (`builtIn`) or in Beacon Cloud, whether its preview is being made (`making`), and its preview if made (`preview`: the whole page, its size and length, `window.__seek(t)` setting its time; motion.preview makes one). A clip takes one with motion.style `style`",
-      args: z.strictObject({ shape: ShapeArg, pages: z.boolean().optional().describe("false: leave the pages out, only whether each is made (`made`)") }),
-      run: async ({ shape, pages }, ctx) => {
+        "The styles a motion graphic can take (Beacon's own, the user's skills on this Mac, then Beacon Cloud's when signed in), for a `shape`: each one's id, name, description, whether it is Beacon's (`builtIn`) or in Beacon Cloud, whether its preview is made (`made`, with `previewId`, which changes when it is made again) or being made (`making`). motion.previewPage gives a made one's page, motion.preview makes one. A clip takes one with motion.style `style`",
+      args: z.strictObject({ shape: ShapeArg }),
+      run: async ({ shape }, ctx) =>
+        (await styles(ctx)).map(({ version, ...k }) => {
+          const key = previewKey(k.id, version);
+          const made = (builtInPreview(k.id, shape) ?? readPreview(key, shape)) !== undefined;
+          return { ...k, made, ...(made ? { previewId: `${key}-${shape}` } : {}), making: previewing.has(`${key} ${shape}`) };
+        }),
+    }),
+    defineQuery({
+      id: "motion.previewPage",
+      description: "A style's preview in a `shape`, once made (motion.previews says which are): the whole page, its size and length; `window.__seek(t)` sets its time. Each page holds its libraries, so it can be large (three.js alone is 750 KB)",
+      args: z.strictObject({ style: z.string().min(1), shape: ShapeArg }),
+      run: async ({ style, shape }, ctx) => {
+        const found = (await styles(ctx)).find((k) => k.id === style) ?? fail(`no style "${style}": motion.previews lists them`);
+        const html = builtInPreview(style, shape) ?? readPreview(previewKey(style, found.version), shape) ?? fail(`${found.name}'s ${SHAPES[shape].label} preview isn't made yet: motion.preview makes it`);
         const d = previewDrawing(shape, ctx);
-        return (await styles(ctx)).map(({ version, ...k }) => {
-          const html = builtInPreview(k.id, shape) ?? readPreview(previewKey(k.id, version), shape);
-          return { ...k, made: html !== undefined, making: previewing.has(`${previewKey(k.id, version)} ${shape}`), ...(html !== undefined && pages !== false ? { preview: { page: page(html, d), width: d.width, height: d.height, length: d.length } } : {}) };
-        });
+        return { page: pageOf(html, d), width: d.width, height: d.height, length: d.length };
       },
     }),
     defineQuery({

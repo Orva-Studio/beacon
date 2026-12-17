@@ -13,9 +13,18 @@ interface Listed {
   description: string;
   cloud: boolean;
   made: boolean;
+  /** Its preview's, changed when it is made again. */
+  previewId?: string;
   /** Being made now (maybe asked for before the dialog opened). */
   making: boolean;
-  preview?: { page: string; width: number; height: number; length: number };
+}
+
+type Page = { page: string; width: number; height: number; length: number };
+
+/** A made preview, asked for on its own: each page holds its libraries, too much to send again with every change to the list. */
+function MadePreview({ host, style, shape, id, box }: { host: Host; style: string; shape: Shape; id: string; box: { w: number; h: number } }) {
+  const page = useQuery<Page>(host, "motion.previewPage", { style, shape }, id);
+  return page ? <LivePage {...page} box={box} /> : null;
 }
 
 /** A card's longer side, in points: a 16:9 card is this wide, a 9:16 one this tall. */
@@ -189,8 +198,8 @@ export function StylePicker({
                   title={`Use ${s.name}`}
                   data-style-card
                 >
-                  {s.preview ? (
-                    <LivePage {...s.preview} box={box} />
+                  {s.previewId ? (
+                    <MadePreview host={host} style={s.id} shape={shape} id={s.previewId} box={box} />
                   ) : (
                     <span className="absolute inset-0 flex items-center justify-center text-caption text-text-faint">
                       {inMaking ? <span className="inline-block size-4 animate-spin rounded-full border-2 border-text-faint border-t-transparent" data-style-making /> : "No preview yet"}

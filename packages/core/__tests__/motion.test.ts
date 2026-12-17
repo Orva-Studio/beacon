@@ -510,7 +510,9 @@ test("styles: each skill's preview made once per shape by the AI on the same sam
   try {
     const h = await core.create({ path: join(dir, "styles.beproj") });
     await core.setPreference("motionSkills", JSON.stringify([{ id: "skill-pop", name: "2D pop", text: "# 2D Pop\n\nFlat colourful starfields." }]));
-    type Listed = { id: string; name: string; description: string; builtIn: boolean; cloud: boolean; made: boolean; making: boolean; preview?: { page: string; width: number; height: number; length: number } };
+    type Listed = { id: string; name: string; description: string; builtIn: boolean; cloud: boolean; made: boolean; previewId?: string; making: boolean };
+    type Page = { page: string; width: number; height: number; length: number };
+    const pageOf = async (style: string, shape: "wide" | "tall", at = h) => (await core.query(at, "motion.previewPage", { style, shape })) as Page;
     const everything = async (shape: "wide" | "tall") => (await core.query(h, "motion.previews", { shape })) as Listed[];
     const list = async (shape: "wide" | "tall") => (await everything(shape)).filter((k) => !k.builtIn);
     // Beacon's own first, their previews shipped: then the user's.
@@ -522,7 +524,14 @@ test("styles: each skill's preview made once per shape by the AI on the same sam
       ["skill-pop", false, false],
     ]);
     expect(all[3]).toEqual({ id: "skill-pop", name: "2D pop", description: "Flat colourful starfields.", builtIn: false, cloud: false, made: false, making: false });
-    expect(all[0]!.preview!.page).toContain("window.__seek");
+    // The list stays small (it is asked for again as Makes move on); each page is asked for on its own.
+    expect(JSON.stringify(all).length).toBeLessThan(5_000);
+    const shipped = await pageOf("beacon-3d-diorama", "wide");
+    expect(shipped.page).toContain("window.__seek");
+    expect(shipped.page).toContain("three.js");
+    // Its words come in as the sample says them, not all at once.
+    expect(shipped.page).toContain("const together = false;");
+    await expect(pageOf("skill-pop", "wide")).rejects.toThrow("isn't made yet");
     // A built-in's preview is never made again.
     const shippedAsk = asked.length;
     await core.run(h, "motion.preview", { style: "beacon-blue-glass", shape: "tall" });
@@ -543,14 +552,17 @@ test("styles: each skill's preview made once per shape by the AI on the same sam
     expect(brief).toContain("1920");
     const [wide] = await list("wide");
     expect(wide!.made).toBe(true);
-    expect(wide!.preview).toMatchObject({ width: 1920, height: 1080, length: 5 });
-    expect(wide!.preview!.page).toContain("window.__seek");
-    expect(wide!.preview!.page).toContain("Three");
+    expect(wide!.previewId).toEndWith("-wide");
+    const made = await pageOf("skill-pop", "wide");
+    expect(made).toMatchObject({ width: 1920, height: 1080, length: 5 });
+    expect(made.page).toContain("window.__seek");
+    expect(made.page).toContain("Three");
     // Made for that shape only, the project untouched, and kept for another project.
     expect((await list("tall"))[0]!.made).toBe(false);
     expect((await core.history(h)).undo).toHaveLength(0);
     const h2 = await core.create({ path: join(dir, "styles-2.beproj") });
-    expect(((await core.query(h2, "motion.previews", { shape: "wide", pages: false })) as Listed[]).find((k) => !k.builtIn)).toEqual({ ...wide!, preview: undefined, made: true } as Listed);
+    expect(((await core.query(h2, "motion.previews", { shape: "wide" })) as Listed[]).find((k) => !k.builtIn)).toEqual(wide!);
+    expect((await pageOf("skill-pop", "wide", h2)).page).toBe(made.page);
     await core.close(h2);
 
     // Asked again once made, it isn't paid for again; asked twice while it is made, once.
@@ -584,7 +596,8 @@ test("styles: each skill's preview made once per shape by the AI on the same sam
     await core.run(h, "motion.preview", { style: "skl-1", shape: "tall" });
     await settled(core);
     expect(JSON.stringify(asked.at(-1)!.input)).toContain("Cream torn-paper cards.");
-    expect((await list("tall"))[1]).toMatchObject({ made: true, preview: { width: 1080, height: 1920 } });
+    expect((await list("tall"))[1]).toMatchObject({ made: true });
+    expect(await pageOf("skl-1", "tall")).toMatchObject({ width: 1080, height: 1920 });
 
     // A clip takes a style as `style`; Apple's model can't make a preview.
     await core.run(h, "motion.add", { time: 0, duration: 2, prompt: "Hi" });

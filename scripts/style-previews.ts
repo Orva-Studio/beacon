@@ -6,7 +6,7 @@
  *
  *   bun scripts/style-previews.ts
  */
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LocalCore } from "@beacon/core";
@@ -32,8 +32,9 @@ try {
   for (const style of BUILT_IN)
     for (const shape of ["wide", "tall"] as const) {
       const key = previewKey(style.id, style.text);
-      const file = readdirSync(made, { withFileTypes: true }).find((f) => f.name === `${key}-${shape}.html`);
-      if (file) (shipped[style.id] ??= {})[shape] = { version: key, html: readFileSync(join(made, file.name), "utf8") };
+      // Only those made now: one already shipped and current is kept as it is, and one that failed leaves nothing.
+      const file = join(made, `${key}-${shape}.html`);
+      if (existsSync(file)) (shipped[style.id] ??= {})[shape] = { version: key, html: readFileSync(file, "utf8") };
     }
   writeFileSync(OUT, `${JSON.stringify(shipped, null, 1)}\n`);
   console.log(`wrote ${OUT}`);

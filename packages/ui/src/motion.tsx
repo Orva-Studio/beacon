@@ -74,7 +74,7 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
     return () => window.removeEventListener("focus", back);
   }, []);
   // Every style (Beacon's, this Mac's, Beacon Cloud's when signed in), for the clip's one's name.
-  const styles = useQuery<{ id: string; name: string; description: string }[]>(host, "motion.previews", { shape: "wide", pages: false }, `${settingsOpen} ${online} ${returned} ${skills.length}`);
+  const styles = useQuery<{ id: string; name: string; description: string }[]>(host, "motion.previews", { shape: "wide" }, `${settingsOpen} ${online} ${returned} ${skills.length}`);
   const inCloud = m.skill?.startsWith("skl-") ?? false;
   // One in Beacon Cloud that can't be listed now is still the clip's: shown as that, not as None.
   // One in Beacon Cloud that can't be listed now (signed out, offline) is still the clip's: shown as that, not as None.
