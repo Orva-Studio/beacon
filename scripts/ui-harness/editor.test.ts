@@ -868,6 +868,11 @@ test.skipIf(skip)("File › Start Screen (⇧⌘1) shows the start screen over t
   ui.send("startScreen", {});
   await page.until(shown);
   const asked = ui.menus.length;
+  // Its right-click menu's Open closes it as it opens the project (the menu sends what an agent's ui_open with none does).
+  ui.send("closeDialogs", {});
+  await page.until(`!${shown}`);
+  ui.send("startScreen", {});
+  await page.until(shown);
   // Its own Open…, not the toolbar's under it.
   await page.evaluate("document.querySelector('[data-start-open]').click()");
   await page.until(`!${shown}`);

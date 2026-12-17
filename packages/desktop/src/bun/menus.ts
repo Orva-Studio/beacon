@@ -516,7 +516,7 @@ export function createMenus(app: MenusApp) {
   /** The recent project whose menu is shown, kept here as a path may have colons. */
   let recentShown: string | undefined;
 
-  /** A recent project's menu on the start screen, where no project is open. */
+  /** A recent project's menu on the start screen. */
   function recentMenu(path: string) {
     recentShown = path;
     ContextMenu.showContextMenu([
@@ -534,7 +534,11 @@ export function createMenus(app: MenusApp) {
     if (chosen.startsWith("recent-menu:") && recentShown) {
       const path = recentShown;
       const op = chosen.slice(12);
-      if (op === "open") return app.openRecent(path);
+      if (op === "open") {
+        // Shown over a project (File › Start Screen), it goes back to it, as a click on the project does.
+        message("closeDialogs", {});
+        return app.openRecent(path);
+      }
       if (op === "reveal") return Utils.showItemInFolder(path);
       if (op === "remove") return app.removeRecent(path);
       if (op === "trash") return void app.trashProject(path).catch(fail);
