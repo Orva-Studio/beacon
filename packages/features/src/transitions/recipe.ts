@@ -328,7 +328,30 @@ const one = (primitive: Primitive): PassStep[] => [{ primitive }];
 export const BUILTIN = {
   zoom: { name: "Zoom", title: "Punch in to the cut with a radial blur, landing zoomed", tab: "stylised", seconds: 0.4, combine: "cut", passes: one("zoom"), controls: ["strength"] },
   whip: { name: "Whip", title: "Slide out with motion blur, the next shot sliding in after it", tab: "stylised", seconds: 0.3, combine: "cut", passes: one("whip"), controls: ["strength", "direction"] },
-  flash: { name: "Flash", title: "A burst of white at the cut", tab: "stylised", seconds: 0.3, combine: "cut", passes: one("flash"), controls: ["strength", "color"], color: WHITE },
+  flash: {
+    name: "Flash",
+    title: "A burst of white at the cut",
+    tab: "stylised",
+    seconds: 0.3,
+    combine: "cut",
+    passes: one("flash"),
+    controls: ["strength", "color"],
+    color: WHITE,
+    styles: {
+      white: { name: "White" },
+      // Warm light builds over the shot going out, blows out to white on the cut, and clears off the next as a haze.
+      warm: {
+        name: "Warm Flash",
+        title: "Warm light builds into a white flash at the cut",
+        seconds: 0.24,
+        color: [1, 0.42, 0.16, 1],
+        passes: [
+          { primitive: "light-leak", envelope: "into", ease: "smooth", amount: 4, seed: 5, params: [1.4, 0.8] },
+          { primitive: "exposure", envelope: "peak", ease: "in", amount: 1, params: [4] },
+        ],
+      },
+    },
+  },
   shake: { name: "Shake", title: "An impact: the frame jolts at the cut", tab: "stylised", seconds: 0.3, combine: "cut", passes: one("shake"), controls: ["strength"] },
   glitch: { name: "Glitch", title: "Torn bands, split colours and scan lines for a few frames", tab: "stylised", seconds: 0.25, combine: "cut", passes: one("glitch"), controls: ["strength"] },
   blur: { name: "Blur", title: "Out of focus into the cut, back into focus after it", tab: "simple", seconds: 0.4, combine: "cut", passes: one("blur"), controls: ["strength"] },

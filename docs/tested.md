@@ -5,6 +5,19 @@ the real app; **headless** is an agent (UI-harness flows, renders, core queries)
 window. A change to something after its check moves it back to *Not checked yet*. Update this file when a
 feature lands and when it is checked.
 
+
+## Warm Flash (`feat/warm-flash`)
+
+### Checked headless only
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **Warm Flash**: a Flash style, from a reference reel's flashes (measured: ~5 frames, warm leak building over the shot going out, one white frame on the cut, a white haze clearing off the next); Beacon's own light-leak (before the cut only) and exposure passes, 0.24 s | 2026-12-17 | (this branch) | its preview strip, frame by frame against the reel's |
+
+### Not checked yet
+
+- By hand on real footage: how warm and how long it feels beside the reel.
+
 ## Send to AI (`feat/send-to-ai`)
 
 ### Checked headless only
