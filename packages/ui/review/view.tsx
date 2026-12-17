@@ -49,6 +49,9 @@ function cut(): boolean {
 
 let sessions: SessionStore | undefined;
 let rev = 0;
+/** The tracks as the version has them, before the page's layer changes are shown over them. */
+let tracks: Project["tracks"] = [];
+let picked: string | undefined;
 const project = () => replica.get().project!;
 
 /** Moves the playhead as the page's video plays, without telling the page back. */
@@ -69,6 +72,13 @@ function run(command: string, args?: unknown) {
       post({ type: "range", ...(session.range ? { range: { start: session.range.in, end: session.range.out } } : {}) });
     }
     if (changed.includes("playhead")) post({ type: "seek", time: session.playhead });
+    if (changed.includes("selection")) {
+      const one = session.selection.length === 1 ? session.selection[0] : undefined;
+      if (one !== picked) {
+        picked = one;
+        post({ type: "pick", ...(one ? { clip: one } : {}) });
+      }
+    }
     if (changed.includes("playing")) post({ type: session.playing ? "play" : "pause" });
     return;
   }
@@ -85,7 +95,9 @@ function run(command: string, args?: unknown) {
     });
   }
   if (command === "comment.remove") return post({ type: "comment.remove", id: a.comment as string });
-  replica.status(marked ? "Only cuts and comments here: ⌘-drag along the ruler, then ⌫" : "Only comments here: right-click a clip, or drag on the Comments lane");
+  if (command === "track.set" && marked && (a.hidden !== undefined || a.muted !== undefined))
+    return post({ type: "layer", track: a.track as string, ...(a.hidden !== undefined ? { hidden: a.hidden as boolean } : {}), ...(a.muted !== undefined ? { muted: a.muted as boolean } : {}) });
+  replica.status(marked ? "Only cuts, words, hiding and muting here: click a clip to see it" : "Only comments here: right-click a clip, or drag on the Comments lane");
 }
 
 /** Esc, as in Beacon: what's picked is let go and the in/out range cleared, leaving an open menu to close by itself. */
@@ -242,12 +254,16 @@ addEventListener("message", (e: MessageEvent) => {
     const doc: Project = { ...m.project, comments: asDocument(m.comments) };
     sessions = new SessionStore(new FeatureRegistry(), doc);
     rev = 0;
+    tracks = doc.tracks;
+    picked = undefined;
     replica.opened({ path: m.name, name: m.name, project: doc, session: sessions.state, rev });
   } else if (m.type === "comments") {
     if (replica.get().project) replica.patches([{ op: "replace", path: ["comments"], value: asDocument(m.comments) }], ++rev);
   } else if (m.type === "time") follow(m.time);
   else if (m.type === "waveforms") replica.media({ waveforms: m.waveforms });
   else if (m.type === "cuts") mark({ cuts: m.cuts });
+  else if (m.type === "layers" && replica.get().project)
+    replica.patches([{ op: "replace", path: ["tracks"], value: tracks.map((t) => ({ ...t, ...m.layers[t.id] })) }], ++rev);
   else if (m.type === "escape") letGo();
 });
 

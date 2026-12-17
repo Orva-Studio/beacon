@@ -22,6 +22,8 @@ export type ToPage =
   | { type: "waveforms"; waveforms: Record<string, Record<number, number[]>> }
   /** Sections marked to be cut, shaded across the tracks as Remove Silences shades its own; sent once, cuts can be made. */
   | { type: "cuts"; cuts: { start: number; end: number }[] }
+  /** Layers marked hidden or muted on the page, by track id, shown so until the next version is made (as it will be). */
+  | { type: "layers"; layers: Record<string, { hidden?: boolean; muted?: boolean }> }
   /** Esc pressed on the page around it: the timeline lets go of its range and selection too. */
   | { type: "escape" };
 
@@ -36,6 +38,10 @@ export type FromPage =
   /** ⌫ with an in/out range: that section cut, or with a shaded one clicked, put back. */
   | { type: "cut"; start: number; end: number }
   | { type: "uncut"; index: number }
+  /** The one clip picked on the timeline, for the page to say what it is; none when it is let go or more are picked. */
+  | { type: "pick"; clip?: string }
+  /** A layer's eye or speaker clicked where changes can be made: the page marks it to be hidden or muted. */
+  | { type: "layer"; track: string; hidden?: boolean; muted?: boolean }
   /** ⌘Z and ⇧⌘Z, for the page's list of cuts. */
   | { type: "undo" }
   | { type: "redo" }
