@@ -5,6 +5,19 @@ the real app; **headless** is an agent (UI-harness flows, renders, core queries)
 window. A change to something after its check moves it back to *Not checked yet*. Update this file when a
 feature lands and when it is checked.
 
+
+## Even text outlines (`fix/text-outline`)
+
+### Checked headless only
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **A text outline as thick on every side**: filled glyphs no longer snap to a quarter pixel while their outline doesn't, which left the outline up to a pixel off the letters (thin top-left, thick bottom-right, worse once the raster is scaled up) | 2026-12-17 | (this branch) | Rust test: stems on two lines, the red before each as wide as after, above as below (7 vs 9 px before) |
+
+### Not checked yet
+
+- By hand: the user's outlined title ("Finding a Job…") in the app, zoomed in.
+
 ## Send to AI (`feat/send-to-ai`)
 
 ### Checked headless only
