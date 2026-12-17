@@ -7410,6 +7410,12 @@ test.skipIf(skip)("Yours: a transition an agent saved shows in the Transitions p
   expect(t.props.transition).toMatchObject({ kind, recipe });
   await page.until("!!document.querySelector('[data-transition-kind]')");
   expect(await page.evaluate<string>("document.querySelector('[data-transition-kind]').value")).toBe(kind);
+  // The menu: Beacon's transitions A–Z, then the user's own in a group of their own.
+  const menu = await page.evaluate<{ builtIn: string[]; yours: string[] }>(`(() => { const s = document.querySelector('[data-transition-kind]'); return { builtIn: [...s.children].filter((o) => o.tagName === 'OPTION').map((o) => o.textContent), yours: [...s.querySelectorAll('optgroup[label="Yours"] option')].map((o) => o.textContent) }; })()`);
+  expect(menu.builtIn.length).toBeGreaterThan(30);
+  expect(menu.builtIn).toEqual([...menu.builtIn].sort((a, b) => a.localeCompare(b)));
+  expect(menu.builtIn[0]).toBe("Blocks");
+  expect(menu.yours).toEqual(["Centre Iris"]);
   // Deleted from Yours: gone from the tab, while the placed one keeps its copy and its name in the menu.
   await page.hover(...(await centre(`[data-item="transition:${kind}"]`)));
   await page.click(...(await centre(`[data-yours-delete="${kind}"]`)));
