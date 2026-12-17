@@ -2,6 +2,27 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import blueGlass from "./builtin/blue-glass.md" with { type: "text" };
+import pop from "./builtin/2d-pop.md" with { type: "text" };
+import diorama from "./builtin/3d-diorama.md" with { type: "text" };
+import previews from "./builtin/previews.json";
+
+/**
+ * The styles that come with Beacon, written from the user's own motion graphics skills (their design and rules only),
+ * their previews made once (`scripts/style-previews.ts`) and shipped, so they play with no Make.
+ */
+export const BUILT_IN = [
+  { id: "beacon-blue-glass", name: "Blue Glass", text: blueGlass },
+  { id: "beacon-2d-pop", name: "2D Pop", text: pop },
+  { id: "beacon-3d-diorama", name: "3D Diorama", text: diorama },
+];
+
+/** A built-in style's shipped preview, made from its text as it is now (an older one isn't shown). */
+export function builtInPreview(id: string, shape: Shape): string | undefined {
+  const k = BUILT_IN.find((b) => b.id === id);
+  const kept = (previews as Record<string, Partial<Record<Shape, { version: string; html: string }>>>)[id]?.[shape];
+  return k && kept?.version === previewKey(id, k.text) ? kept.html : undefined;
+}
 
 /** A style's preview: a sample graphic made in it once per shape, its composition kept and played live. */
 export const SHAPES = {

@@ -4322,6 +4322,20 @@ in it with its name (Higgsfield-like), 16:9 and 9:16 toggled. In the MCP too. De
   new motion graphics take the last style picked, as before. Adding one doesn't open it.
 - MCP: `motion.preview` (`style`, `shape`) makes one, `motion.previews` lists the styles with theirs.
 
+Then, seeing it (the user, 2026-12-16): Look and Style side by side were confusing, and the three skills should be
+Beacon's own. Decided:
+
+- **Built-in styles**: Blue Glass, 2D Pop, 3D Diorama ship with Beacon (`motion/builtin/*.md`), cleaned copies of the
+  user's skills: design only, no client names, paths, approvals or sound/Instagram ids; Firecrawl's orange made
+  neutral, Inter for the paid font. `~/skills` untouched. Listed first in the dialog, before the user's.
+- **Their previews shipped made**: `bun scripts/style-previews.ts` makes each in 16:9 and 9:16 on the OpenAI key once
+  (6 Makes, about $1) into `motion/builtin/previews.json`, kept with the text they were made from: a changed style
+  text makes its preview stale until the script is run again. They play at once, no Make offered.
+- **Look and Words removed everywhere**: the tab's Look menu and Words toggle, `motion.looks`, the `motionLook`
+  preference and the saved `look`/`timing` (motion v5 migration). The page takes the default Look (Clean, kept for
+  Apple's templates) and words come in as said. A style designs the rest.
+- **New graphics start with no style** (None) unless one was picked before.
+
 ### Send to AI: comments handed to an AI app (the user, 2026-12-15; building on `feat/send-to-ai`)
 
 The user leaves comments in Beacon and wants one button to hand them all to an AI app, choosing which. They run many

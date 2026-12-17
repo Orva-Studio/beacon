@@ -51,17 +51,31 @@ function LivePage({ page, width, height, length, box }: { page: string; width: n
     addEventListener("message", heard);
     return () => removeEventListener("message", heard);
   }, [page]);
+  // Each is a whole page at full size: played only while in view, at the 30 a second graphics are drawn at.
+  const [seen, setSeen] = useState(true);
   useEffect(() => {
-    if (!ready) return;
+    const el = frame.current;
+    if (!el) return;
+    const watch = new IntersectionObserver(([e]) => setSeen(!!e?.isIntersecting));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [left]);
+  useEffect(() => {
+    if (!ready || !seen) return;
     const from = performance.now();
     let raf = 0;
+    let last = -1;
     const step = (now: number) => {
-      frame.current?.contentWindow?.postMessage({ t: ((now - from) / 1000) % length }, "*");
+      const f = Math.floor(((now - from) / 1000) * 30);
+      if (f !== last) {
+        last = f;
+        frame.current?.contentWindow?.postMessage({ t: (f / 30) % length }, "*");
+      }
       raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [ready, length]);
+  }, [ready, seen, length]);
   const scale = Math.min(box.w / width, box.h / height);
   if (left)
     return (

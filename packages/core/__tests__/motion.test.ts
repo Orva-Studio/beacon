@@ -94,20 +94,15 @@ test("motion graphics designed by OpenAI as HTML, with examples from the catalog
   // Libraries only where used: the map, not three.js.
   expect(doc).toContain("BEACON_COUNTRIES");
   expect(doc).not.toContain(`three.js ${THREE}`);
-  // Another Look draws it again from the same composition: no AI asked.
+  // Drawn again with nothing changed: left as it is, no new file, no AI asked.
   const calls = asked.length;
-  await core.run(h, "motion.style", { clips: [id], look: "tech" });
-  await core.run(h, "motion.render", { clips: [id] });
-  await settled(core);
-  expect(asked.length).toBe(calls);
-  expect(clip().assetId).not.toBe(drawn.id);
-  expect(m().takes).toHaveLength(1);
-  expect(readFileSync(core.doc(h).assets[clip().assetId!]!.path.replace(/\.mov$/, ".html"), "utf8")).toContain("Menlo");
-  // Drawn again with nothing changed (a Look or timing the composition doesn't use): left as it is, no new file.
   const kept = clip().assetId;
+  expect(kept).toBe(drawn.id);
   const files = Object.keys(core.doc(h).assets).length;
   await core.run(h, "motion.render", { clips: [id] });
   await settled(core);
+  expect(asked.length).toBe(calls);
+  expect(m().takes).toHaveLength(1);
   expect(clip().assetId).toBe(kept);
   expect(Object.keys(core.doc(h).assets).length).toBe(files);
   // A brief naming a catalog item gets it as its base, with no picking.
@@ -313,7 +308,6 @@ test("a clip resized and lengthened while it is made keeps what the AI wrote: dr
   // Trimmed at its start, then drawn again: it plays on from where it was cut, not from the composition's start.
   await core.run(h, "clip.trim", { clip: id, start: 1 });
   expect(clip().mediaStart).toBe(secondsToTicks(1));
-  await core.run(h, "motion.style", { clips: [id], look: "tech" });
   await core.run(h, "motion.render", { clips: [id] });
   await settled(core);
   expect(clip().mediaStart).toBe(secondsToTicks(1));
@@ -516,9 +510,24 @@ test("styles: each skill's preview made once per shape by the AI on the same sam
   try {
     const h = await core.create({ path: join(dir, "styles.beproj") });
     await core.setPreference("motionSkills", JSON.stringify([{ id: "skill-pop", name: "2D pop", text: "# 2D Pop\n\nFlat colourful starfields." }]));
-    type Listed = { id: string; name: string; description: string; cloud: boolean; made: boolean; making: boolean; preview?: { page: string; width: number; height: number; length: number } };
-    const list = async (shape: "wide" | "tall") => (await core.query(h, "motion.previews", { shape })) as Listed[];
-    expect(await list("wide")).toEqual([{ id: "skill-pop", name: "2D pop", description: "Flat colourful starfields.", cloud: false, made: false, making: false }]);
+    type Listed = { id: string; name: string; description: string; builtIn: boolean; cloud: boolean; made: boolean; making: boolean; preview?: { page: string; width: number; height: number; length: number } };
+    const everything = async (shape: "wide" | "tall") => (await core.query(h, "motion.previews", { shape })) as Listed[];
+    const list = async (shape: "wide" | "tall") => (await everything(shape)).filter((k) => !k.builtIn);
+    // Beacon's own first, their previews shipped: then the user's.
+    const all = await everything("wide");
+    expect(all.map((k) => [k.id, k.builtIn, k.made])).toEqual([
+      ["beacon-blue-glass", true, true],
+      ["beacon-2d-pop", true, true],
+      ["beacon-3d-diorama", true, true],
+      ["skill-pop", false, false],
+    ]);
+    expect(all[3]).toEqual({ id: "skill-pop", name: "2D pop", description: "Flat colourful starfields.", builtIn: false, cloud: false, made: false, making: false });
+    expect(all[0]!.preview!.page).toContain("window.__seek");
+    // A built-in's preview is never made again.
+    const shippedAsk = asked.length;
+    await core.run(h, "motion.preview", { style: "beacon-blue-glass", shape: "tall" });
+    await settled(core);
+    expect(asked.length).toBe(shippedAsk);
 
     const before = asked.length;
     await core.run(h, "motion.preview", { style: "skill-pop", shape: "wide" });
@@ -538,7 +547,7 @@ test("styles: each skill's preview made once per shape by the AI on the same sam
     expect((await list("tall"))[0]!.made).toBe(false);
     expect((await core.history(h)).undo).toHaveLength(0);
     const h2 = await core.create({ path: join(dir, "styles-2.beproj") });
-    expect(((await core.query(h2, "motion.previews", { shape: "wide", pages: false })) as Listed[])[0]).toEqual({ ...wide!, preview: undefined, made: true } as Listed);
+    expect(((await core.query(h2, "motion.previews", { shape: "wide", pages: false })) as Listed[]).find((k) => !k.builtIn)).toEqual({ ...wide!, preview: undefined, made: true } as Listed);
     await core.close(h2);
 
     // Asked again once made, it isn't paid for again; asked twice while it is made, once.

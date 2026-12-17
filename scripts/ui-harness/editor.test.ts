@@ -182,7 +182,7 @@ test.skipIf(skip)("a text annotation's Line Spacing and Outline: the Line Spacin
   expect(text().outline).toBeUndefined();
 });
 
-test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at the playhead (nothing drawn); a prompt typed and Made is drawn from HTML into the clip with its transparency, one undo step; Make Again keeps the first as a take to pick; a Look, a background colour or the timing draws it again", async () => {
+test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at the playhead (nothing drawn); a prompt typed and Made is drawn from HTML into the clip with its transparency, one undo step; Make Again keeps the first as a take to pick; no Look or Words: its style designs it", async () => {
   // Apple's on-device model, standing in for beacon-writer: a name is a lower third, anything else a title. WebKit draws for real.
   const writer = join(dir, "motion-writer");
   writeFileSync(
@@ -251,13 +251,14 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     const cloud = signInStandIn();
     process.env.BEACON_CLOUD_AUTH = `http://localhost:${cloud.server.port}`;
     try {
-      expect(await listed()).toBe("");
+      // Beacon's own styles, always there.
+      expect(await listed()).toBe("Blue Glass,2D Pop,3D Diorama");
       ui.send("settingsSheet", { exportColorSpace: "bt709", autoProxy: { recording: true, video: true }, proxyMode: "quiet", resources: [], preferences: await ui.core.preferences(), secrets: await ui.core.secrets(), tab: "general" });
       await page.until("!!document.querySelector('[data-section=\"ai\"]')");
       cloud.live.add("at-menu");
       await ui.core.setSecret("beacon-cloud-sign-in", JSON.stringify({ client: "c", access: "at-menu", refresh: "r", expires: Date.now() + 3600_000 }));
       await page.key("Escape", "Escape");
-      await listedSoon("Paper cutout");
+      await listedSoon("Blue Glass,2D Pop,3D Diorama,Paper cutout");
       await pickStyle("skl-1");
       await arrived(() => (motion().props.motion as { skill?: string }).skill === "skl-1");
       await page.until("document.querySelector('[data-motion-style]').textContent === 'Paper cutout'");
@@ -266,7 +267,7 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
       await page.until("document.querySelector('[data-motion-style]').textContent === 'None'");
       // Signed out, they're gone.
       await ui.core.setSecret("beacon-cloud-sign-in", null);
-      await listedSoon("");
+      await listedSoon("Blue Glass,2D Pop,3D Diorama");
     } finally {
       await ui.core.setSecret("beacon-cloud-sign-in", null);
       delete process.env.BEACON_CLOUD_AUTH;
@@ -292,7 +293,7 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     await page.evaluate("document.querySelector('[data-style-import]').click()");
     await arrived(() => !!(motion().props.motion as { skill?: string }).skill);
     // Listed in the open dialog, picked, and with no preview yet: Apple's model makes none.
-    await page.until("[...document.querySelectorAll('[data-style-name]')].map((n) => n.textContent).join() === 'paper-cutout'");
+    await page.until("[...document.querySelectorAll('[data-style-name]')].map((n) => n.textContent).join() === 'Blue Glass,2D Pop,3D Diorama,paper-cutout'");
     await page.until("!!document.querySelector('[data-style-in-use]') && !document.querySelector('[data-style-make]')");
     await closeStyles();
     expect(ui.menus).toContain("chooseFile:md,markdown,txt");
@@ -311,10 +312,10 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     await page.until("!!document.querySelector('[data-motion-making-note]')", 10_000);
     await page.until("(document.querySelector('[data-motion-make]')?.textContent ?? '') === 'Make Again · Free'", 20_000);
     await page.until("!document.querySelector('[data-motion-making-note]')");
-    // Made, the tab edits it: Apple's templates have no Revise, so the prompt and Make Again stay, with Look and Words.
+    // Made, the tab edits it: Apple's templates have no Revise, so the prompt and Make Again stay.
     await page.until("document.querySelector('[data-motion-tab]').dataset.motionMode === 'edit'");
-    expect(await page.evaluate<boolean>("!document.querySelector('[data-motion-style]') && !document.querySelector('[data-motion-reference-add]') && !document.querySelector('[data-motion-revise]') && !!document.querySelector('[data-motion-look]')")).toBe(true);
-    type Takes = { manual: string; look: string; timing: string; takes: { prompt: string; html: string; assetId?: string }[]; shown: number };
+    expect(await page.evaluate<boolean>("!document.querySelector('[data-motion-style]') && !document.querySelector('[data-motion-reference-add]') && !document.querySelector('[data-motion-revise]') && !!document.querySelector('[data-motion-make]')")).toBe(true);
+    type Takes = { manual: string; takes: { prompt: string; html: string; assetId?: string }[]; shown: number };
     const m = () => motion().props.motion as Takes;
     expect(m().manual).toBe("Sarah Chen, head of design");
     expect(m().takes[0]!.html).toContain("Sarah");
@@ -336,15 +337,8 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     await page.evaluate(`(() => { const s = document.querySelector('[data-motion-pick]'); s.value = '0'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     await arrived(() => m().shown === 0);
     expect(motion().assetId).toBe(first);
-    // A Look draws it again (no AI) and is the one new motion graphics take.
-    const html = () => readFileSync(drawn().path.replace(/\.mov$/, ".html"), "utf8");
-    await page.evaluate(`(() => { const s = document.querySelector('[data-motion-look]'); s.value = 'tech'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-    await arrived(() => motion().assetId !== first, 20_000);
-    expect(m().look).toBe("tech");
-    expect(html()).toContain("Menlo");
-    await arrived(() => ui.menus.includes("setPreference:motionLook=tech"));
-    await page.evaluate(`[...document.querySelectorAll('[data-motion-timing] button')].find((b) => b.textContent === 'All at Once').click()`);
-    await arrived(() => m().timing === "together");
+    // No Look or Words to set: its style designs it, its words come in as said.
+    expect(await page.evaluate<boolean>("!document.querySelector('[data-motion-look]') && !document.querySelector('[data-motion-timing]')")).toBe(true);
     // The page it was drawn from, shown in Finder (beside its movie, in the project), to open in any editor.
     const revealed: (string | undefined)[] = [];
     const reveal = ui.core.reveal;
@@ -357,11 +351,8 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     expect(readFileSync(revealed[0]!, "utf8")).toContain(take.html.split("\n")[0]!);
     await expect(ui.core.reveal(ui.handle, "/etc/hosts")).rejects.toThrow("only files in the project's folder");
     // Edit Code… shows the code beside a live preview, and Save draws it as a new take, made by you.
-    // The timing change above draws it again 600 ms after (restyle's wait): let that run first, or Save is refused.
-    await Bun.sleep(700);
     await motionIdle();
     const takes = m().takes.length;
-    // Disabled while it is drawn again (a timing change above): clicked once the window shows it free.
     await page.until("!document.querySelector('[data-motion-code]').disabled", 20_000);
     await page.evaluate("document.querySelector('[data-motion-code]').click()");
     await page.until("!!document.querySelector('[data-motion-code-dialog]')");
@@ -413,9 +404,7 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     expect(m().takes.at(-1)!.html).toBe("<div class=w data-t=0.1>Typed by hand</div>");
     expect((m().takes.at(-1) as { by?: string }).by).toBe("you");
     await page.until("!document.querySelector('[data-motion-code-dialog]')");
-    // No Use for All: each graphic's Look is its own.
-    expect(await page.evaluate<boolean>("!document.querySelector('[data-motion-look-all]')")).toBe(true);
-    // With OpenAI, a made graphic is edited by asking: Revise first, no Make Again, and a design of its own hides Look.
+    // With OpenAI, a made graphic is edited by asking: Revise first, no Make Again.
     await ui.core.setPreference("motionPlanner", "openai");
     await page.until("(document.querySelector('[data-motion-revise]')?.textContent ?? '') === 'Revise · ~$0.15'");
     expect(await page.evaluate<boolean>("document.querySelector('[data-motion-revise]').disabled && !document.querySelector('[data-motion-make]') && !document.querySelector('[data-motion-look]') && !document.querySelector('[data-motion-prompt]')")).toBe(true);
@@ -428,7 +417,6 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     expect(clips().some((c) => c.type === "motion")).toBe(false);
   } finally {
     delete process.env.BEACON_WRITER;
-    await ui.core.setPreference("motionLook", "clean");
   }
 }, 90_000);
 
@@ -466,9 +454,10 @@ test.skipIf(skip)("Motion Graphics Style: the Style button opens the styles, a r
     await page.until("!!document.querySelector('[data-motion-style]')");
     await page.evaluate("document.querySelector('[data-motion-style]').scrollIntoView({ block: 'center' })");
     await page.click(...(await centre("[data-motion-style]")));
-    await page.until("document.querySelector('[data-style-picker]')?.dataset.styleCount === '3'");
-    expect(await page.evaluate<string>("[...document.querySelectorAll('[data-style-name]')].map((n) => n.textContent).join()")).toBe("2D Pop,Blue Glass,Runaway");
-    // The project is 16:9: its cards are, nothing made yet, and making both says what it costs.
+    await page.until("document.querySelector('[data-style-picker]')?.dataset.styleCount === '6'");
+    expect(await page.evaluate<string>("[...document.querySelectorAll('[data-style-name]')].map((n) => n.textContent).join()")).toBe("Blue Glass,2D Pop,3D Diorama,2D Pop,Blue Glass,Runaway");
+    // The project is 16:9: its cards are. Beacon's own play at once; the user's aren't made yet, and making them says what it costs.
+    await page.until("document.querySelectorAll('[data-style-playing]').length === 3", 15_000);
     const card = "(() => { const r = document.querySelector('[data-style-card]').getBoundingClientRect(); return r.width > r.height; })()";
     expect(await page.evaluate<boolean>(card)).toBe(true);
     expect(await page.evaluate<number>("document.querySelectorAll('[data-style-make]').length")).toBe(3);
@@ -476,20 +465,20 @@ test.skipIf(skip)("Motion Graphics Style: the Style button opens the styles, a r
     await page.click(...(await centre("[data-style-make-all]")));
     await page.until("document.querySelectorAll('[data-style-making]').length === 3");
     // Made, each plays: its page in the frame, told the time on a loop. The one that navigates away is taken down.
-    await page.until("document.querySelectorAll('[data-style-playing]').length === 2", 15_000);
+    await page.until("document.querySelectorAll('[data-style-playing]').length === 5", 15_000);
     await page.until("!!document.querySelector('[data-style=\"skill-away\"] [data-style-left]') && !document.querySelector('[data-style=\"skill-away\"] iframe')");
     expect(readdirSync(cache, { recursive: true }).filter((f) => String(f).endsWith("-wide.html"))).toHaveLength(3);
     // Closed and opened again, a made preview isn't offered again.
     await page.key("Escape", "Escape");
     await page.until("!document.querySelector('[data-style-picker]')");
     await page.click(...(await centre("[data-motion-style]")));
-    await page.until("document.querySelectorAll('[data-style-playing]').length === 2", 15_000);
+    await page.until("document.querySelectorAll('[data-style-playing]').length === 5", 15_000);
     expect(await page.evaluate<number>("document.querySelectorAll('[data-style-make]').length")).toBe(0);
-    // 9:16 is made apart: tall cards, none made.
+    // 9:16 is made apart: tall cards, only Beacon's made.
     await page.evaluate(`[...document.querySelectorAll('[data-style-shape] button')].find((b) => b.textContent === '9:16').click()`);
-    await page.until(`!${card} && document.querySelectorAll('[data-style-make]').length === 3 && !document.querySelector('[data-style-playing]')`);
+    await page.until(`!${card} && document.querySelectorAll('[data-style-make]').length === 3 && document.querySelectorAll('[data-style-playing]').length === 3`, 15_000);
     await page.click(...(await centre('[data-style="skill-glass"] [data-style-make]')));
-    await page.until("document.querySelectorAll('[data-style-playing]').length === 1", 15_000);
+    await page.until("document.querySelectorAll('[data-style-playing]').length === 4", 15_000);
     // Use picks it for the clip (and new ones), and closes.
     await page.click(...(await centre('[data-style="skill-glass"] [data-style-use]')));
     await page.until("!document.querySelector('[data-style-picker]')");
@@ -505,7 +494,7 @@ test.skipIf(skip)("Motion Graphics Style: the Style button opens the styles, a r
     for (let n = (await ui.core.history(ui.handle)).undo.length - steps; n > 0; n--) await ui.core.undo(ui.handle);
     await select([]);
   }
-});
+}, 60_000);
 
 test.skipIf(skip)("a counting text callout shows its number counting from From to To, edited in its Count rows", async () => {
   await select([callout.id]);

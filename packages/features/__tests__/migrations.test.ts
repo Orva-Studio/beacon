@@ -204,10 +204,11 @@ test("motion v2 to v4: a motion graphics clip made before Looks, then from callo
   const group = { id: "g1", type: "group", start: 20, duration: 10, props: { group: { width: 1920, height: 1080, tracks: [{ id: "t2", name: "", clips: [motion("c2")] }] } }, effects: [], animations: [] };
   doc.tracks = [{ id: "t1", name: "Motion graphics", clips: [motion("c1"), group] }];
   const out = migrateProject(doc, registry);
-  expect(out.features.motion).toBe(4);
+  expect(out.features.motion).toBe(5);
   const inner = (out.tracks[0]!.clips[1]!.props.group as { tracks: { clips: { props: Record<string, unknown> }[] }[] }).tracks[0]!.clips[0]!;
   for (const c of [out.tracks[0]!.clips[0]!, inner]) {
-    expect(c.props.motion).toMatchObject({ look: "clean", timing: "speech", manual: "Hi" });
+    expect(c.props.motion).toMatchObject({ manual: "Hi" });
+    expect(c.props.motion).not.toHaveProperty("look");
     expect(c.props.motion).not.toHaveProperty("backdrop");
     expect((c.props.motion as { takes: { html: string }[] }).takes[0]!.html).toContain("Hello");
     expect(c.props.group).toBeUndefined();
@@ -230,11 +231,22 @@ test("motion v4: a background set on the clip becomes the first thing in each ta
   });
   doc.tracks = [{ id: "t1", name: "Motion graphics", clips: [motion("c1", { kind: "card", color: [0, 0, 0, 0.5] }, 0), motion("c2", { kind: "none", color: [0, 0, 0, 0.6] }, 10)] }];
   const out = migrateProject(doc, registry);
-  expect(out.features.motion).toBe(4);
+  expect(out.features.motion).toBe(5);
   const [card, none] = out.tracks[0]!.clips.map((c) => c.props.motion as { takes: { html: string }[] });
   for (const t of card!.takes) expect(t.html).toMatch(/^<div style="position: absolute; inset: min\(5vw, 5vh\); border-radius: min\(3vw, 3vh\); background: rgba\(0, 0, 0, 0\.5\);[^"]*"><\/div>\n<b>/);
   expect(none!.takes.map((t) => t.html)).toEqual(["<b>Hi</b>", "<b>Yo</b>"]);
   for (const m of [card, none]) expect(m).not.toHaveProperty("backdrop");
+});
+
+test("motion v5: no Look or timing (a style designs it, words come in as said); the rest kept", () => {
+  const registry = createRegistry();
+  const doc = createProject(registry) as any;
+  doc.features.motion = 4;
+  const m = { prompt: "", why: "", source: "manual", manual: "Hi", look: "bold", timing: "together", skill: "beacon-blue-glass", takes: [{ prompt: "Hi", html: "<b>Hi</b>" }], shown: 0 };
+  doc.tracks = [{ id: "t1", name: "Motion graphics", clips: [{ id: "c1", type: "motion", start: 0, duration: 4, props: { motion: m, motionBox: { width: 1920, height: 1080 } }, effects: [], animations: [] }] }];
+  const out = migrateProject(doc, registry);
+  expect(out.features.motion).toBe(5);
+  expect(out.tracks[0]!.clips[0]!.props.motion).toEqual({ prompt: "", why: "", source: "manual", manual: "Hi", skill: "beacon-blue-glass", takes: [{ prompt: "Hi", html: "<b>Hi</b>" }], shown: 0 });
 });
 
 test("device-frame v2: Monitor's grade becomes a Film Look on the clip at its strength, the settings it no longer has go and zoom comes in, so a project the dev app saved opens", () => {
