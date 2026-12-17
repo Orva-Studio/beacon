@@ -15,6 +15,8 @@ const previews = readdirSync(join(import.meta.dir, PREVIEWS)).filter((f) => f.en
 
 export default {
   app: { name: "Beacon", identifier: "dev.beacon.editor", version },
+  // As other Mac apps: closing the last window (⌘W) leaves Beacon running; only Quit (⌘Q) ends it.
+  runtime: { exitOnLastWindowClosed: false },
   scripts: { postBuild: "build-hook.ts", postWrap: "build-hook.ts", postPackage: "package-hook.ts" },
   // Check for Updates reads <baseUrl>/stable-macos-arm64-update.json, which each GitHub release carries (the latest
   // release's files are always at this URL). No delta patches: they would be made by downloading the previous release.

@@ -5,6 +5,19 @@ the real app; **headless** is an agent (UI-harness flows, renders, core queries)
 window. A change to something after its check moves it back to *Not checked yet*. Update this file when a
 feature lands and when it is checked.
 
+
+## Beacon stays open when its last window closes (`fix/stay-open-last-window`)
+
+### Checked headless only
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **⌘W never quits Beacon**: closing the last window leaves it running, as other Mac apps (Electrobun's `exitOnLastWindowClosed` off); a Dock click with no window opens the start screen | 2026-12-17 | (this branch) | app test; the built app's `build.json` carries the setting. Closing a window by script needs Accessibility, not granted here |
+
+### Not checked yet
+
+- By hand: ⌘W with one project open (Beacon stays in the Dock, nothing open), then a Dock click (the start screen), ⌘N and ⌘O with no window, and ⌘Q still quitting.
+
 ## Send to AI (`feat/send-to-ai`)
 
 ### Checked headless only

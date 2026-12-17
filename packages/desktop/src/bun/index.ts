@@ -719,6 +719,10 @@ const quit = () => {
   quitLog("closed");
 };
 Electrobun.events.on("before-quit", quit);
+// The Dock icon clicked with every window closed: the start screen again.
+Electrobun.events.on("reopen", () => {
+  if (!windows.size) openWindow();
+});
 // A project double-clicked in Finder, or dropped on the Dock icon.
 Electrobun.events.on("open-url", (e: { data: { url: string } }) => {
   if (!e.data.url.startsWith("file://")) return;
