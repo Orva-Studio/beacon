@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { closeSync, constants, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, constants, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import { z } from "zod";
 import { ensureFonts, renderHtml } from "@beacon/media";
@@ -565,12 +565,21 @@ const preview = defineAction({
           // Recorded once, from the page made: played as a video, it shows at once.
           const record = async (html: string) => {
             env.progress(0.8, `Recording ${found.name}`);
-            mkdirSync(dirname(videoFile(named, shape)), { recursive: true });
-            await renderHtml({ html: pageOf(html, d), width: d.width, height: d.height, fps: FPS, seconds: d.length, out: videoFile(named, shape), preview: VIDEO_SIZE[shape] });
+            const out = videoFile(named, shape);
+            mkdirSync(dirname(out), { recursive: true });
+            // Under its name only once whole: a recording cut short would pass for one.
+            const part = out.replace(/\.mp4$/, ".part.mp4");
+            try {
+              await renderHtml({ html: pageOf(html, d), width: d.width, height: d.height, fps: FPS, seconds: d.length, out: part, preview: VIDEO_SIZE[shape] });
+              renameSync(part, out);
+            } finally {
+              rmSync(part, { force: true });
+            }
           };
           const made = builtInPreview(style, shape) ?? readPreview(named, shape);
           if (made !== undefined) {
-            if (!builtInVideo(style, shape) && !hasVideo(named, shape)) {
+            // scripts/style-previews.ts records Beacon's own again, a shipped one missing.
+            if ((process.env.BEACON_RECORD_BUILT_IN === "1" || !builtInVideo(style, shape)) && !hasVideo(named, shape)) {
               previewing.add(busy);
               try {
                 await record(made);

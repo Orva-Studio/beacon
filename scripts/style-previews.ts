@@ -17,6 +17,7 @@ const OUT = join(import.meta.dir, "../packages/features/src/motion/builtin/previ
 const VIDEOS = join(import.meta.dir, "../packages/ui/src/style-previews");
 const work = mkdtempSync(join(tmpdir(), "beacon-style-previews-"));
 process.env.BEACON_CACHE_DIR = join(work, "cache");
+process.env.BEACON_RECORD_BUILT_IN = "1";
 // Its own settings (OpenAI makes them), the Keychain's key.
 const core = new LocalCore({ configDir: join(work, "config"), cacheDir: join(work, "cache") });
 try {
