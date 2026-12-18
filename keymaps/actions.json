@@ -46,6 +46,11 @@
       "description": "Open a Beacon project or a Camtasia .cmproj"
     },
     {
+      "id": "app.startScreen",
+      "name": "Start Screen",
+      "description": "New Project, Open… and your recent projects, as Beacon shows when it opens"
+    },
+    {
       "id": "app.save",
       "name": "Save",
       "description": "Every change is saved as it is made: says so for a moment"

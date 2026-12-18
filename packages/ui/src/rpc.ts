@@ -521,6 +521,8 @@ export type AppRPC = {
       preferences: PreferenceInfo[];
       /** Tools › Command Palette…: open it. */
       palette: {};
+      /** File › Start Screen: New Project, Open… and the recent projects, over the open one; `open: false` takes it down (a project opened from the menus). */
+      startScreen: { open?: boolean };
       /** Edit › Project Settings… (or ui_open): the project's own settings, in a dialog of their own. */
       projectSettings: {};
       /** Help › Send Feedback…: its dialog. */

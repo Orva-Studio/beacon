@@ -994,6 +994,33 @@ test.skipIf(skip)("New Project starts Standalone ticked when the last project wa
   await page.until("!document.body.innerText.includes('New Project')");
 });
 
+test.skipIf(skip)("File › Start Screen (⇧⌘1) shows the start screen over the open project; Escape goes back to it, and Open… leaves it for the dialog", async () => {
+  const shown = "!!document.querySelector('[data-start-screen]')";
+  expect(await page.evaluate<boolean>(shown)).toBe(false);
+  expect(ui.core.doc(ui.handle)).toBeDefined();
+  const keys = (await ui.core.shortcuts()).find((a) => a.id === "app.startScreen");
+  expect(keys?.name).toBe("Start Screen");
+  expect(keys?.keys).toEqual([{ key: "1", modifiers: ["shift", "command"] }]);
+  ui.send("startScreen", {});
+  await page.until(shown);
+  await page.key("Escape", "Escape");
+  await page.until(`!${shown}`);
+  // The project is still there under it.
+  expect(await page.evaluate<boolean>("!!document.querySelector('[data-timeline]')")).toBe(true);
+  ui.send("startScreen", {});
+  await page.until(shown);
+  const asked = ui.menus.length;
+  // A project opened from the menus (⌘O, Open Recent, its right-click Open) takes it down, as its own buttons do.
+  ui.send("startScreen", { open: false });
+  await page.until(`!${shown}`);
+  ui.send("startScreen", {});
+  await page.until(shown);
+  // Its own Open…, not the toolbar's under it.
+  await page.evaluate("document.querySelector('[data-start-open]').click()");
+  await page.until(`!${shown}`);
+  expect(ui.menus.slice(asked)).toContain("openDialog");
+});
+
 test.skipIf(skip)("opened without a project, the start screen offers New Project, the last eight projects (two rows, then scrolled) with when each was opened, and Open…", async () => {
   const path = join(dir, "start.beproj");
   const core = new LocalCore();

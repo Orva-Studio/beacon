@@ -10,6 +10,7 @@ feature lands and when it is checked.
 
 ## Warm Sweep (`feat/warm-flash`)
 ## Even text outlines (`fix/text-outline`)
+## Start Screen again (`feat/start-screen`)
 
 ### Checked headless only
 
@@ -52,6 +53,11 @@ feature lands and when it is checked.
 ### Not checked yet
 
 - By hand: the user's outlined title ("Finding a Job…") in the app, zoomed in.
+| **File › Start Screen (⇧⌘1)**: the start screen (New Project, Open…, recent projects) over the open project; Escape goes back to the project, and what it opens goes to a window of its own | 2026-12-17 | (this branch) | UI flow (sent as the menu item sends it; its name and keys from the shortcut list) |
+
+### Not checked yet
+
+- By hand in the app: the File menu item and ⇧⌘1, then opening a recent project from it (a new window).
 
 ## Send to AI (`feat/send-to-ai`)
 

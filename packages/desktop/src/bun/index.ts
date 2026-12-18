@@ -381,7 +381,8 @@ function relaunch() {
 
 /** The app's own actions, from their menu items, the command palette or keys a window matched, in that window. */
 function appAction(id: string, w: Win | undefined = focused): void {
-  if (id === "app.open") return void projects.openDialog().catch(report);
+  // Over a project, the start screen goes as a project is opened from the menus, as its own buttons take it down.
+  if (id === "app.open") return void (w?.message("startScreen", { open: false }), projects.openDialog().catch(report));
   if (id === "app.checkUpdates") return void checkForUpdates({ status, stopped: () => stopped });
   if (id === "app.diagnostics") return void saveDiagnostics().catch(report);
   if (id.startsWith("app.privacy:")) return openPrivacy(id.slice(12));
@@ -403,6 +404,7 @@ function appAction(id: string, w: Win | undefined = focused): void {
   if (id === "app.shortcuts") return void openSettings(target, "shortcuts");
   if (id === "app.projectSettings") return void target.message("projectSettings", {});
   if (id === "app.palette") return void target.message("palette", {});
+  if (id === "app.startScreen") return void target.message("startScreen", {});
 }
 
 const menus = createMenus({
