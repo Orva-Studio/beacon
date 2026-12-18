@@ -5,6 +5,19 @@ the real app; **headless** is an agent (UI-harness flows, renders, core queries)
 window. A change to something after its check moves it back to *Not checked yet*. Update this file when a
 feature lands and when it is checked.
 
+
+## Style previews play as videos (`feat/motion-styles`)
+
+### Checked headless only
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **The Style picker's previews start at once**: Beacon's own play as small loops recorded from their pages (640 px, H.264, shipped beside the editor's page by `scripts/style-previews.ts`); a style the user makes a preview of is recorded once into the cache after its Make; one made before (no recording) or not recorded plays its page live, as before | 2026-12-18 | (this branch) | core test (the shipped videos listed and present, a made one recorded as an MP4); Style flow (Beacon's three as playing videos, no frames; made ones play after reopening) |
+
+### Not checked yet
+
+- By hand: open the Style picker in 16:9 and 9:16 (Beacon's three play at once), make a preview of your own style (it plays, and at once when reopened).
+
 ## Motion graphics styles (`feat/motion-styles`)
 
 ### Checked headless only

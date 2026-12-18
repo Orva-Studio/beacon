@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { closeSync, constants, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, extname, join } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import { z } from "zod";
 import { ensureFonts, renderHtml } from "@beacon/media";
 import {
@@ -34,7 +34,7 @@ import { KIND_GUIDE, KINDS, PieceSchema, tidy } from "./blocks";
 import { compose, revise, writeIdea, type Said } from "./compose";
 import { css, cssFamilies, page, template } from "./html";
 import { DEFAULT_LOOK, lookOf } from "./looks";
-import { BUILT_IN, builtInPreview, PREVIEW_SECONDS, previewKey, readPreview, SAMPLE, SAMPLE_SAID, SHAPES, writePreview, type Shape } from "./styles";
+import { BUILT_IN, builtInPreview, builtInVideo, hasVideo, PREVIEW_SECONDS, previewKey, readPreview, SAMPLE, SAMPLE_SAID, SHAPES, VIDEO_SIZE, videoFile, writePreview, type Shape } from "./styles";
 
 export { KINDS, KIND_GUIDE, type Piece } from "./blocks";
 export { type Look } from "./looks";
@@ -547,7 +547,8 @@ const preview = defineAction({
   args: z.strictObject({ style: z.string().min(1), shape: ShapeArg }),
   resolve: ({ style, shape }, ctx) => {
     const planner = String(ctx.pref(PLANNER));
-    if (planner === "apple") throw new Error("a style's preview needs OpenAI or Claude to make it: choose one in Settings › AI");
+    // Beacon's own are made already: at most recorded, which needs no model.
+    if (planner === "apple" && !BUILT_IN.some((b) => b.id === style)) throw new Error("a style's preview needs OpenAI or Claude to make it: choose one in Settings › AI");
     const d = previewDrawing(shape, ctx);
     return {
       label: "Make Style Preview",
@@ -559,12 +560,27 @@ const preview = defineAction({
           if (!found) throw new Error(`no style "${style}": motion.previews lists them`);
           const named = previewKey(style, found.version);
           const done = () => ({ label: "Make Style Preview", steps: [] });
-          if ((builtInPreview(style, shape) ?? readPreview(named, shape)) !== undefined) {
+          const busy = `${named} ${shape}`;
+          if (previewing.has(busy)) throw new Error(`${found.name}'s preview is being made already`);
+          // Recorded once, from the page made: played as a video, it shows at once.
+          const record = async (html: string) => {
+            env.progress(0.8, `Recording ${found.name}`);
+            mkdirSync(dirname(videoFile(named, shape)), { recursive: true });
+            await renderHtml({ html: pageOf(html, d), width: d.width, height: d.height, fps: FPS, seconds: d.length, out: videoFile(named, shape), preview: VIDEO_SIZE[shape] });
+          };
+          const made = builtInPreview(style, shape) ?? readPreview(named, shape);
+          if (made !== undefined) {
+            if (!builtInVideo(style, shape) && !hasVideo(named, shape)) {
+              previewing.add(busy);
+              try {
+                await record(made);
+              } finally {
+                previewing.delete(busy);
+              }
+            }
             env.progress(1, `${found.name} was made already`);
             return done;
           }
-          const busy = `${named} ${shape}`;
-          if (previewing.has(busy)) throw new Error(`${found.name}'s preview is being made already`);
           previewing.add(busy);
           try {
             env.progress(0.05, `${WHO[planner] ?? planner} is making ${found.name}`);
@@ -574,6 +590,8 @@ const preview = defineAction({
             // As draw() does: the page embeds only fonts already here.
             await ensureFonts([...cssFamilies(html), d.look.heading.font, d.look.body.font, d.fallbackFont]);
             writePreview(named, shape, html);
+            // Not recorded, it plays as its page: slower to start, as before.
+            await record(html).catch((e) => console.warn(`${found.name}'s preview wasn't recorded: ${(e as Error).message}`));
             env.progress(1, `${found.name} made`);
             return done;
           } finally {
@@ -902,13 +920,14 @@ export const motion = defineFeature({
     defineQuery({
       id: "motion.previews",
       description:
-        "The styles a motion graphic can take (Beacon's own, the user's skills on this Mac, then Beacon Cloud's when signed in), for a `shape`: each one's id, name, description, whether it is Beacon's (`builtIn`) or in Beacon Cloud, whether its preview is made (`made`, with `previewId`, which changes when it is made again) or being made (`making`). motion.previewPage gives a made one's page, motion.preview makes one. A clip takes one with motion.style `style`",
+        "The styles a motion graphic can take (Beacon's own, the user's skills on this Mac, then Beacon Cloud's when signed in), for a `shape`: each one's id, name, description, whether it is Beacon's (`builtIn`) or in Beacon Cloud, whether its preview is made (`made`, with `previewId`, which changes when it is made again) or being made (`making`), and `video` when it is recorded: a path beside the editor's page for Beacon's own, \"made\" for one motion.previewVideo sends. motion.previewPage gives a made one's page, motion.preview makes one. A clip takes one with motion.style `style`",
       args: z.strictObject({ shape: ShapeArg }),
       run: async ({ shape }, ctx) =>
         (await styles(ctx)).map(({ version, ...k }) => {
           const key = previewKey(k.id, version);
           const made = (builtInPreview(k.id, shape) ?? readPreview(key, shape)) !== undefined;
-          return { ...k, made, ...(made ? { previewId: `${key}-${shape}` } : {}), making: previewing.has(`${key} ${shape}`) };
+          const video = builtInVideo(k.id, shape) ?? (hasVideo(key, shape) ? "made" : undefined);
+          return { ...k, made, ...(made ? { previewId: `${key}-${shape}` } : {}), ...(made && video ? { video } : {}), making: previewing.has(`${key} ${shape}`) };
         }),
     }),
     defineQuery({
@@ -920,6 +939,16 @@ export const motion = defineFeature({
         const html = builtInPreview(style, shape) ?? readPreview(previewKey(style, found.version), shape) ?? fail(`${found.name}'s ${SHAPES[shape].label} preview isn't made yet: motion.preview makes it`);
         const d = previewDrawing(shape, ctx);
         return { page: pageOf(html, d), width: d.width, height: d.height, length: d.length };
+      },
+    }),
+    defineQuery({
+      id: "motion.previewVideo",
+      description: "A style's preview in a `shape` as recorded on this Mac (motion.previews' `video` is \"made\"): the MP4, base64",
+      args: z.strictObject({ style: z.string().min(1), shape: ShapeArg }),
+      run: async ({ style, shape }, ctx) => {
+        const found = (await styles(ctx)).find((k) => k.id === style) ?? fail(`no style "${style}": motion.previews lists them`);
+        const path = videoFile(previewKey(style, found.version), shape);
+        return { data: (existsSync(path) ? readFileSync(path) : fail(`${found.name}'s ${SHAPES[shape].label} preview isn't recorded`)).toString("base64") };
       },
     }),
     defineQuery({

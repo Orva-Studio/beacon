@@ -17,12 +17,24 @@ export const BUILT_IN = [
   { id: "beacon-3d-diorama", name: "3D Diorama", text: diorama },
 ];
 
-/** A built-in style's shipped preview, made from its text as it is now (an older one isn't shown). */
-export function builtInPreview(id: string, shape: Shape): string | undefined {
+type Shipped = { version: string; html: string; video?: string };
+const shipped = (id: string, shape: Shape): Shipped | undefined => {
   const k = BUILT_IN.find((b) => b.id === id);
-  const kept = (previews as Record<string, Partial<Record<Shape, { version: string; html: string }>>>)[id]?.[shape];
-  return k && kept?.version === previewKey(id, k.text) ? kept.html : undefined;
+  const kept = (previews as Record<string, Partial<Record<Shape, Shipped>>>)[id]?.[shape];
+  return k && kept?.version === previewKey(id, k.text) ? kept : undefined;
+};
+
+/** A built-in style's shipped preview, made from its text as it is now (an older one isn't shown). */
+export const builtInPreview = (id: string, shape: Shape): string | undefined => shipped(id, shape)?.html;
+
+/** Where the editor's page finds a built-in's preview recorded from that page (`packages/ui/src/style-previews`). */
+export function builtInVideo(id: string, shape: Shape): string | undefined {
+  const kept = shipped(id, shape);
+  return kept?.video && kept.video === kept.version ? `style-previews/${id}-${shape}.mp4` : undefined;
 }
+
+/** A preview's recorded size: the card's longer side at twice its points, for a Retina screen. */
+export const VIDEO_SIZE = { wide: { width: 640, height: 360 }, tall: { width: 360, height: 640 } } as const;
 
 /** A style's preview: a sample graphic made in it once per shape, its composition kept and played live. */
 export const SHAPES = {
@@ -68,6 +80,9 @@ const RECIPE = "2";
 export const previewKey = (id: string, version: string) => `${id.replace(/[^\w-]/g, "_")}-${createHash("sha256").update(`${RECIPE}\n${version}`).digest("hex").slice(0, 12)}`;
 
 const file = (key: string, shape: Shape) => join(dir(), `${key}-${shape}.html`);
+/** A made preview recorded once, played as a video: a live page holds its libraries, slow to start. */
+export const videoFile = (key: string, shape: Shape) => join(dir(), `${key}-${shape}.mp4`);
+export const hasVideo = (key: string, shape: Shape) => existsSync(videoFile(key, shape));
 
 export const readPreview = (key: string, shape: Shape): string | undefined => (existsSync(file(key, shape)) ? readFileSync(file(key, shape), "utf8") : undefined);
 

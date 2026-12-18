@@ -12,6 +12,9 @@ const staged = existsSync(join(import.meta.dir, STAGE)) ? readdirSync(join(impor
 // The Transitions panel's previews, beside styles.css (scripts/transition-previews.ts).
 const PREVIEWS = "../ui/src/transition-art";
 const previews = readdirSync(join(import.meta.dir, PREVIEWS)).filter((f) => f.endsWith(".webp"));
+// The built-in motion graphics styles' previews, recorded (scripts/style-previews.ts).
+const STYLES = "../ui/src/style-previews";
+const styleVideos = existsSync(join(import.meta.dir, STYLES)) ? readdirSync(join(import.meta.dir, STYLES)).filter((f) => f.endsWith(".mp4")) : [];
 
 export default {
   app: { name: "Beacon", identifier: "dev.beacon.editor", version },
@@ -32,6 +35,7 @@ export default {
       "../../THIRD_PARTY_NOTICES": "THIRD_PARTY_NOTICES",
       ...Object.fromEntries(staged.map((f) => [`${STAGE}/${f}`, `engine/${f}`])),
       ...Object.fromEntries(previews.map((f) => [`${PREVIEWS}/${f}`, `views/mainview/transition-art/${f}`])),
+      ...Object.fromEntries(styleVideos.map((f) => [`${STYLES}/${f}`, `views/mainview/style-previews/${f}`])),
     },
     watch: ["../ui/src", "../core/src", "../model/src", "../render/src", "../media/src", "../features/src"],
     mac: { bundleCEF: false, codesign: false, notarize: false },

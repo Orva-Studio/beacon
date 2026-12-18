@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { motionPage, regionOfClip, type MotionProps, type MotionState } from "@beacon/features";
@@ -510,7 +510,7 @@ test("styles: each skill's preview made once per shape by the AI on the same sam
   try {
     const h = await core.create({ path: join(dir, "styles.beproj") });
     await core.setPreference("motionSkills", JSON.stringify([{ id: "skill-pop", name: "2D pop", text: "# 2D Pop\n\nFlat colourful starfields." }]));
-    type Listed = { id: string; name: string; description: string; builtIn: boolean; cloud: boolean; made: boolean; previewId?: string; making: boolean };
+    type Listed = { id: string; name: string; description: string; builtIn: boolean; cloud: boolean; made: boolean; previewId?: string; video?: string; making: boolean };
     type Page = { page: string; width: number; height: number; length: number };
     const pageOf = async (style: string, shape: "wide" | "tall", at = h) => (await core.query(at, "motion.previewPage", { style, shape })) as Page;
     const everything = async (shape: "wide" | "tall") => (await core.query(h, "motion.previews", { shape })) as Listed[];
@@ -526,6 +526,9 @@ test("styles: each skill's preview made once per shape by the AI on the same sam
     expect(all[3]).toEqual({ id: "skill-pop", name: "2D pop", description: "Flat colourful starfields.", builtIn: false, cloud: false, made: false, making: false });
     // The list stays small (it is asked for again as Makes move on); each page is asked for on its own.
     expect(JSON.stringify(all).length).toBeLessThan(5_000);
+    // Beacon's own play as the videos recorded from them, shipped beside the editor's page.
+    expect(all.find((k) => k.id === "beacon-3d-diorama")!.video).toBe("style-previews/beacon-3d-diorama-wide.mp4");
+    for (const k of all.filter((x) => x.builtIn)) for (const shape of ["wide", "tall"]) expect(existsSync(join(import.meta.dir, "../../ui/src/style-previews", `${k.id}-${shape}.mp4`))).toBe(true);
     const shipped = await pageOf("beacon-3d-diorama", "wide");
     expect(shipped.page).toContain("window.__seek");
     expect(shipped.page).toContain("three.js");
@@ -553,6 +556,10 @@ test("styles: each skill's preview made once per shape by the AI on the same sam
     const [wide] = await list("wide");
     expect(wide!.made).toBe(true);
     expect(wide!.previewId).toEndWith("-wide");
+    // Recorded once made, a small loop the picker plays in place of the page.
+    expect(wide!.video).toBe("made");
+    const { data } = (await core.query(h, "motion.previewVideo", { style: "skill-pop", shape: "wide" })) as { data: string };
+    expect(Buffer.from(data, "base64").subarray(4, 8).toString()).toBe("ftyp");
     const made = await pageOf("skill-pop", "wide");
     expect(made).toMatchObject({ width: 1920, height: 1080, length: 5 });
     expect(made.page).toContain("window.__seek");

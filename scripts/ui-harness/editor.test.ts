@@ -458,6 +458,9 @@ test.skipIf(skip)("Motion Graphics Style: the Style button opens the styles, a r
     expect(await page.evaluate<string>("[...document.querySelectorAll('[data-style-name]')].map((n) => n.textContent).join()")).toBe("Blue Glass,2D Pop,3D Diorama,2D Pop,Blue Glass,Runaway");
     // The project is 16:9: its cards are. Beacon's own play at once; the user's aren't made yet, and making them says what it costs.
     await page.until("document.querySelectorAll('[data-style-playing]').length === 3", 15_000);
+    // As the videos recorded from them, shipped: no page to start.
+    expect(await page.evaluate<number>("document.querySelectorAll('[data-style-card] video[data-style-playing]').length")).toBe(3);
+    expect(await page.evaluate<number>("document.querySelectorAll('[data-style-card] iframe').length")).toBe(0);
     const card = "(() => { const r = document.querySelector('[data-style-card]').getBoundingClientRect(); return r.width > r.height; })()";
     expect(await page.evaluate<boolean>(card)).toBe(true);
     expect(await page.evaluate<number>("document.querySelectorAll('[data-style-make]').length")).toBe(3);

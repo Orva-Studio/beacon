@@ -15,6 +15,8 @@ interface Listed {
   made: boolean;
   /** Its preview's, changed when it is made again. */
   previewId?: string;
+  /** Its preview recorded: a path beside this page for Beacon's own, "made" for one in this Mac's cache. */
+  video?: string;
   /** Being made now (maybe asked for before the dialog opened). */
   making: boolean;
 }
@@ -25,6 +27,29 @@ type Page = { page: string; width: number; height: number; length: number };
 function MadePreview({ host, style, shape, id, box }: { host: Host; style: string; shape: Shape; id: string; box: { w: number; h: number } }) {
   const page = useQuery<Page>(host, "motion.previewPage", { style, shape }, id);
   return page ? <LivePage {...page} box={box} /> : null;
+}
+
+/** A recorded preview on a loop: it shows at once, where a live page starts its libraries first. */
+function PreviewVideo({ host, style, shape, id, src }: { host: Host; style: string; shape: Shape; id: string; src: string }) {
+  const made = useQuery<{ data: string }>(host, src === "made" ? "motion.previewVideo" : "", { style, shape }, id);
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    if (src !== "made") return setUrl(src);
+    if (!made) return;
+    const blob = URL.createObjectURL(new Blob([Uint8Array.from(atob(made.data), (c) => c.charCodeAt(0))], { type: "video/mp4" }));
+    setUrl(blob);
+    return () => URL.revokeObjectURL(blob);
+  }, [src, made]);
+  const [playing, setPlaying] = useState(false);
+  const video = useRef<HTMLVideoElement>(null);
+  // React sets `muted` as a property only, which autoplay doesn't count: muted and started here.
+  useEffect(() => {
+    const v = video.current;
+    if (!v || !url) return;
+    v.muted = true;
+    void v.play().catch(() => {});
+  }, [url]);
+  return url ? <video ref={video} className="absolute inset-0 size-full object-cover" src={url} loop muted playsInline onPlaying={() => setPlaying(true)} data-style-video data-style-playing={playing || undefined} /> : null;
 }
 
 /** A card's longer side, in points: a 16:9 card is this wide, a 9:16 one this tall. */
@@ -198,7 +223,9 @@ export function StylePicker({
                   title={`Use ${s.name}`}
                   data-style-card
                 >
-                  {s.previewId ? (
+                  {s.previewId && s.video ? (
+                    <PreviewVideo host={host} style={s.id} shape={shape} id={s.previewId} src={s.video} />
+                  ) : s.previewId ? (
                     <MadePreview host={host} style={s.id} shape={shape} id={s.previewId} box={box} />
                   ) : (
                     <span className="absolute inset-0 flex items-center justify-center text-caption text-text-faint">
