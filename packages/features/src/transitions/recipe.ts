@@ -350,6 +350,17 @@ export const BUILTIN = {
           { primitive: "exposure", envelope: "peak", ease: "in", amount: 1, params: [4] },
         ],
       },
+      // The same warm light, travelling: it crosses the frame from one side to the other, white as it passes the cut.
+      sweep: {
+        name: "Warm Sweep",
+        title: "A warm flash travels across the frame, white as it passes the cut",
+        seconds: 0.5,
+        color: [1, 0.42, 0.16, 1],
+        passes: [
+          { primitive: "light-leak", envelope: "peak", ease: "smooth", amount: 2.5, seed: 5, params: [0.7, 3] },
+          { primitive: "exposure", envelope: "peak", ease: "in", amount: 0.6, params: [1.5] },
+        ],
+      },
     },
   },
   shake: { name: "Shake", title: "An impact: the frame jolts at the cut", tab: "stylised", seconds: 0.3, combine: "cut", passes: one("shake"), controls: ["strength"] },

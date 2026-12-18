@@ -6,6 +6,19 @@ window. A change to something after its check moves it back to *Not checked yet*
 feature lands and when it is checked.
 
 
+
+## Warm Sweep (`feat/warm-flash`)
+
+### Checked headless only
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **Flash › Warm Sweep**: the warm light travels across the frame from left to right, white as it passes the cut (0.5 s) | 2026-12-18 | (this branch) | its preview strip rendered and looked at; transition tests and flows |
+
+### Not checked yet
+
+- By hand: Flash › Warm Sweep on a cut: the light should read as crossing the frame; compare with Warm Flash.
+
 ## Warm Flash (`feat/warm-flash`)
 
 ### Checked headless only
