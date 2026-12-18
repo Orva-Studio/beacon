@@ -524,11 +524,10 @@ async function styles(ctx: { pref: ActionContext["pref"]; secret?: TaskEnv["secr
   if (ctx.secret && ctx.saveSecret)
     try {
       // A slow Beacon Cloud doesn't hold up Beacon's and this Mac's: past a few seconds, only those.
-      const got = await cloudInTurn(() => {
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        const slow = new Promise<never>((_, stop) => (timer = setTimeout(() => stop(new Error("Beacon Cloud is slow")), CLOUD_WAIT)));
-        return Promise.race([cloudSkills({ secret: ctx.secret, saveSecret: ctx.saveSecret }), slow]).finally(() => clearTimeout(timer));
-      });
+      // Its turn's wait counts too: past a few seconds in all, only Beacon's and this Mac's.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const slow = new Promise<never>((_, stop) => (timer = setTimeout(() => stop(new Error("Beacon Cloud is slow")), CLOUD_WAIT)));
+      const got = await Promise.race([cloudInTurn(() => cloudSkills({ secret: ctx.secret, saveSecret: ctx.saveSecret })), slow]).finally(() => clearTimeout(timer));
       cloud = got.map((k) => ({ id: k.id, name: k.name, description: k.description, version: String(k.updated), builtIn: false, cloud: true }));
     } catch {
       // Signed out or offline: only this Mac's.

@@ -301,9 +301,25 @@ export function StylePicker({
     wasRunning.current = running;
   }, [running]);
   // Once the list says one is being made it speaks for it: failed or cancelled, it's offered again though others run.
+  // A job ending (even one failing before it was seen running) asks the list again, and what it doesn't call being made
+  // is offered again.
+  const ended = useView((v) => v.tasks.filter((t) => t.label.startsWith("Style Preview") && t.state !== "running").length);
+  const settle = useRef(false);
   useEffect(() => {
-    const told = new Set((listed ?? []).filter((k) => k.making || k.made).map((k) => `${k.id} ${shape}`));
-    setMaking((was) => (was.some((k) => told.has(k)) ? was.filter((k) => !told.has(k)) : was));
+    if (!ended) return;
+    settle.current = true;
+    setTick((n) => n + 1);
+  }, [ended]);
+  useEffect(() => {
+    if (!listed) return;
+    const settling = settle.current;
+    settle.current = false;
+    const making = new Set(listed.filter((k) => k.making).map((k) => `${k.id} ${shape}`));
+    const told = new Set(listed.filter((k) => k.making || k.made).map((k) => `${k.id} ${shape}`));
+    setMaking((was) => {
+      const kept = was.filter((k) => (settling ? making.has(k) : !told.has(k)));
+      return kept.length === was.length ? was : kept;
+    });
   }, [listed, shape]);
   const busy = (s: Listed) => s.making || making.includes(`${s.id} ${shape}`);
   const missing = (styles ?? []).filter((s) => !s.made && !busy(s));

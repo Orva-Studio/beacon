@@ -20,7 +20,12 @@ type Secrets = Pick<QueryContext, "secret" | "saveSecret">;
 /** Notes sent with SKILL.md to whatever follows the skill, in bytes; get a longer one's by name (`cloud.skills` `file`). */
 const NOTES = 60_000;
 
-const at = (id: string, file?: string) => `/skills/${encodeURIComponent(id)}${file === undefined ? "" : `/files/${file.split("/").map(encodeURIComponent).join("/")}?words=true`}`;
+// encodeURIComponent leaves "." and ".." as they are, and fetch resolves them: refused, so no ask leaves the skill.
+const segment = (s: string) => {
+  if (!s || s === "." || s === "..") throw new Error(`"${s}" isn't a skill's name or file`);
+  return encodeURIComponent(s);
+};
+const at = (id: string, file?: string) => `/skills/${segment(id)}${file === undefined ? "" : `/files/${file.split("/").map(segment).join("/")}?words=true`}`;
 
 /** Beacon Cloud's ids, so one is told from a skill kept on this Mac. */
 export const isCloudSkill = (id: string) => id.startsWith("skl-");
