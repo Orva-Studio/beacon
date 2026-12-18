@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Modal, Toggle } from "./controls";
 import { useQuery } from "./query";
 import { useView } from "./store";
@@ -30,16 +30,29 @@ function MadePreview({ host, style, shape, id, box }: { host: Host; style: strin
 }
 
 /** A recorded preview on a loop: it shows at once, where a live page starts its libraries first. */
-function PreviewVideo({ host, style, shape, id, src }: { host: Host; style: string; shape: Shape; id: string; src: string }) {
+function PreviewVideo({ host, style, shape, id, src, onFail }: { host: Host; style: string; shape: Shape; id: string; src: string; onFail: () => void }) {
   const made = useQuery<{ data: string }>(host, src === "made" ? "motion.previewVideo" : "", { style, shape }, id);
   const [url, setUrl] = useState<string>();
+  // Always played from a blob: the app's views:// scheme serves images but WebKit's video can't load from it.
   useEffect(() => {
-    if (src !== "made") return setUrl(src);
-    if (!made) return;
-    const blob = URL.createObjectURL(new Blob([Uint8Array.from(atob(made.data), (c) => c.charCodeAt(0))], { type: "video/mp4" }));
-    setUrl(blob);
-    return () => URL.revokeObjectURL(blob);
-  }, [src, made]);
+    let blob: string | undefined;
+    let live = true;
+    const bytes =
+      src === "made"
+        ? made && Promise.resolve(Uint8Array.from(atob(made.data), (c) => c.charCodeAt(0)))
+        : fetch(src).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`${r.status}`))));
+    void bytes
+      ?.then((b) => {
+        if (!live) return;
+        blob = URL.createObjectURL(new Blob([b], { type: "video/mp4" }));
+        setUrl(blob);
+      })
+      .catch(() => live && onFail());
+    return () => {
+      live = false;
+      if (blob) URL.revokeObjectURL(blob);
+    };
+  }, [src, made, onFail]);
   const [playing, setPlaying] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   // React sets `muted` as a property only, which autoplay doesn't count: muted and started here.
@@ -49,7 +62,7 @@ function PreviewVideo({ host, style, shape, id, src }: { host: Host; style: stri
     v.muted = true;
     void v.play().catch(() => {});
   }, [url]);
-  return url ? <video ref={video} className="absolute inset-0 size-full object-cover" src={url} loop muted playsInline onPlaying={() => setPlaying(true)} data-style-video data-style-playing={playing || undefined} /> : null;
+  return url ? <video ref={video} className="absolute inset-0 size-full object-cover" src={url} loop muted playsInline onPlaying={() => setPlaying(true)} onError={onFail} data-style-video data-style-playing={playing || undefined} /> : null;
 }
 
 /** A card's longer side, in points: a 16:9 card is this wide, a 9:16 one this tall. */
@@ -163,6 +176,14 @@ export function StylePicker({
   onClose: () => void;
 }) {
   const [shape, setShape] = useState<Shape>(wide ? "wide" : "tall");
+  // A recording that won't play: its page plays live in its place.
+  const [unplayable, setUnplayable] = useState<ReadonlySet<string>>(new Set());
+  const fails = useMemo(() => new Map<string, () => void>(), []);
+  const failed = (id: string) => {
+    let f = fails.get(id);
+    if (!f) fails.set(id, (f = () => setUnplayable((u) => new Set(u).add(id))));
+    return f;
+  };
   // Asked again as previews start and end, and when the skills change.
   const made = useView((v) => v.tasks.flatMap((t) => (t.label.startsWith("Style Preview") ? [t.state] : [])).join());
   const skills = useView((v) => v.preferences.find((p) => p.id === "motionSkills")?.value);
@@ -223,8 +244,8 @@ export function StylePicker({
                   title={`Use ${s.name}`}
                   data-style-card
                 >
-                  {s.previewId && s.video ? (
-                    <PreviewVideo host={host} style={s.id} shape={shape} id={s.previewId} src={s.video} />
+                  {s.previewId && s.video && !unplayable.has(s.previewId) ? (
+                    <PreviewVideo host={host} style={s.id} shape={shape} id={s.previewId} src={s.video} onFail={failed(s.previewId)} />
                   ) : s.previewId ? (
                     <MadePreview host={host} style={s.id} shape={shape} id={s.previewId} box={box} />
                   ) : (
