@@ -41,6 +41,11 @@
       "description": "Start a new project"
     },
     {
+      "id": "app.closeWindow",
+      "name": "Close Window",
+      "description": "Close the project's window; Beacon keeps running. No key unless you give it one, so ⌘W does nothing"
+    },
+    {
       "id": "app.open",
       "name": "Open Project…",
       "description": "Open a Beacon project or a Camtasia .cmproj"

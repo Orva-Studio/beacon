@@ -13,10 +13,11 @@ feature lands and when it is checked.
 | What | Date | Commit | How |
 |---|---|---|---|
 | **⌘W never quits Beacon**: closing the last window leaves it running, as other Mac apps (Electrobun's `exitOnLastWindowClosed` off); a Dock click with no window opens the start screen | 2026-12-17 | (this branch) | app test; the built app's `build.json` carries the setting. Closing a window by script needs Accessibility, not granted here |
+| **⌘W does nothing**: Window › Close Window is Beacon's own action (`app.closeWindow`) with no key by default, one can be given in Settings › Shortcuts; it closes the window in front | 2026-12-18 | (this branch) | keymap and app tests; the built app carries the action. The native menu isn't reachable by script here (no Accessibility) |
 
 ### Not checked yet
 
-- By hand: ⌘W with one project open (Beacon stays in the Dock, nothing open), then a Dock click (the start screen), ⌘N and ⌘O with no window, and ⌘Q still quitting.
+- By hand: ⌘W in a project does nothing; Window › Close Window closes it and Beacon stays in the Dock; a Dock click brings the start screen; ⌘N and ⌘O with no window; ⌘Q still quits; a key given to Close Window in Settings › Shortcuts works.
 
 ## Send to AI (`feat/send-to-ai`)
 

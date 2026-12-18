@@ -386,6 +386,7 @@ function appAction(id: string, w: Win | undefined = focused): void {
   if (id === "app.diagnostics") return void saveDiagnostics().catch(report);
   if (id.startsWith("app.privacy:")) return openPrivacy(id.slice(12));
   if (id === "app.relaunch") return relaunch();
+  if (id === "app.closeWindow") return void w?.win.close();
   if (id === "app.feedback") return void (w ?? openWindow()).message("feedback", {});
   // With every window closed (the app stays up while the recorder's are open), one comes back for it.
   const target = w ?? openWindow();
