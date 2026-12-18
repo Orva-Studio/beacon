@@ -231,7 +231,8 @@ export function createMenus(app: MenusApp) {
         submenu: [
           { role: "minimize", accelerator: "command+m" },
           { role: "zoom" },
-          { role: "close", accelerator: "command+w" },
+          // Beacon's own, keyless by default: ⌘W pressed out of habit mid-edit closed the project.
+          item("app.closeWindow"),
           SEPARATOR,
           { role: "toggleFullScreen", accelerator: "control+command+f" },
           { role: "bringAllToFront" },
