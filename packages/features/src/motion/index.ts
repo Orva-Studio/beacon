@@ -497,6 +497,19 @@ function readSkillFile(path: string): string {
 /** The styles a motion graphic can take: the user's skills on this Mac, then those in Beacon Cloud (signed out or offline: none). */
 const CLOUD_WAIT = 4000;
 
+/** Beacon Cloud's list, asked once for a few seconds: Make All's jobs, and the dialog's queries, share one ask. */
+let cloudList: { at: number; list: Promise<Awaited<ReturnType<typeof cloudSkills>>> } | undefined;
+function sharedCloudList(secrets: Parameters<typeof cloudSkills>[0]) {
+  if (!cloudList || Date.now() - cloudList.at > 5000) {
+    const list = cloudSkills(secrets);
+    cloudList = { at: Date.now(), list };
+    list.catch(() => {
+      if (cloudList?.list === list) cloudList = undefined;
+    });
+  }
+  return cloudList.list;
+}
+
 async function styles(ctx: { pref: ActionContext["pref"]; secret?: TaskEnv["secret"]; saveSecret?: TaskEnv["saveSecret"] }) {
   // Its first words that aren't a heading (the heading is mostly its name).
   const firstLine = (text: string) => text.split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("#") && !l.startsWith("---")) ?? "";
@@ -508,7 +521,7 @@ async function styles(ctx: { pref: ActionContext["pref"]; secret?: TaskEnv["secr
       // A slow Beacon Cloud doesn't hold up Beacon's and this Mac's: past a few seconds, only those.
       let timer: ReturnType<typeof setTimeout> | undefined;
       const slow = new Promise<never>((_, stop) => (timer = setTimeout(() => stop(new Error("Beacon Cloud is slow")), CLOUD_WAIT)));
-      const got = await Promise.race([cloudSkills({ secret: ctx.secret, saveSecret: ctx.saveSecret }), slow]).finally(() => clearTimeout(timer));
+      const got = await Promise.race([sharedCloudList({ secret: ctx.secret, saveSecret: ctx.saveSecret }), slow]).finally(() => clearTimeout(timer));
       cloud = got.map((k) => ({ id: k.id, name: k.name, description: k.description, version: String(k.updated), builtIn: false, cloud: true }));
     } catch {
       // Signed out or offline: only this Mac's.
@@ -639,12 +652,13 @@ const preview = defineAction({
           }
           previewing.add(busy);
           try {
-            // Read before waiting its turn: made from the text its key names, though the style is edited meanwhile.
-            const skill = found.cloud ? await followCloudSkill(env, style) : allSkills(env.pref).find((k) => k.id === style && k.text === found.version);
-            if (!skill) throw new Error(`the style "${found.name}" couldn't be read`);
-            // Changed in Beacon Cloud since it was listed: not paid for under the old version's name.
-            if (found.cloud && "updated" in skill && String(skill.updated) !== found.version) throw new Error(`${found.name} changed in Beacon Cloud just now: make its preview again`);
             return await inTurn(wait, async () => {
+              // Read in its turn (Beacon Cloud asked two at a time too), and only as the version its key names: one
+              // edited while it waited isn't paid for under the old version's name.
+              const skill = found.cloud ? await followCloudSkill(env, style) : allSkills(env.pref).find((k) => k.id === style);
+              if (!skill) throw new Error(`the style "${found.name}" couldn't be read`);
+              if (found.cloud ? "updated" in skill && String(skill.updated) !== found.version : skill.text !== found.version)
+                throw new Error(`${found.name} changed while its preview waited: make it again`);
               env.progress(0.05, `${WHO[planner] ?? planner} is making ${found.name}`);
               const html = await compose({ prompt: SAMPLE, said: SAMPLE_SAID, width: d.width, height: d.height, length: d.length, look: d.look, skill }, planner, key(env, planner), { cost: 0 });
               // As draw() does: the page embeds only fonts already here.

@@ -315,6 +315,7 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
               setPicking(false);
             }}
             onImport={() => void importSkill()}
+            importError={skillError}
             onClose={() => setPicking(false)}
           />
         )}

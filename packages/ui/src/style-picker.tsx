@@ -243,6 +243,7 @@ export function StylePicker({
   cost,
   onPick,
   onImport,
+  importError,
   onClose,
 }: {
   host: Host;
@@ -254,6 +255,8 @@ export function StylePicker({
   cost: number;
   onPick: (id: string | null) => void;
   onImport: () => void;
+  /** Why the last Import Style failed: shown here, the tab's own note being behind the dialog. */
+  importError?: string;
   onClose: () => void;
 }) {
   const [shape, setShape] = useState<Shape>(wide ? "wide" : "tall");
@@ -390,6 +393,11 @@ export function StylePicker({
           <Button look="quiet" disabled={!current} onClick={() => onPick(null)} data-style-none>
             No Style
           </Button>
+          {importError && (
+            <span className="text-caption text-danger" data-style-import-error>
+              {importError}
+            </span>
+          )}
           {planner !== "apple" && missing.length > 1 && (
             <div className="ml-auto">
               <Button look="quiet" onClick={() => make(missing.map((s) => s.id))} title={`One short sample in each, made by ${who} on your key`} data-style-make-all>
