@@ -66,18 +66,36 @@ const commands = [
   defineCommand({
     id: "clip.pasteProperties",
     description:
-      "Apply copied properties (from the editor's `properties.copy`, in its session) to clips: each prop group that applies to a clip's type replaces its own, and the copied effects that apply replace the clip's effects: with `type` (the clip type copied from), every effect such a clip could have, so one the copy didn't have is removed; without it, only those of the same types (Paste Properties)",
+      "Apply copied properties (from the editor's `properties.copy`, in its session) to clips: each prop group that applies to a clip's type replaces its own (with `at`, timeline seconds over the clip: an animated field changes where it is at that time, the end value of the animation block holding it then, as `clip.set` does), and the copied effects that apply replace the clip's effects: with `type` (the clip type copied from), every effect such a clip could have, so one the copy didn't have is removed; without it, only those of the same types (Paste Properties)",
     args: z.strictObject({
       clips: z.array(Id).min(1),
       props: z.record(z.string(), z.record(z.string(), z.unknown())),
       effects: z.array(EffectInstanceSchema).default([]),
       type: z.string().min(1).optional(),
+      at: Seconds.optional(),
     }),
-    apply(doc, { clips, props, effects, type }, ctx) {
+    apply(doc, { clips, props, effects, type, at }, ctx) {
       for (const id of clips) {
-        const { clip: c } = findClip(doc, ctx.registry, id);
+        const loc = findClip(doc, ctx.registry, id);
+        const c = loc.clip;
+        const t = at === undefined ? undefined : onTrack(doc, loc, at);
+        const media = t !== undefined && t >= c.start && t < c.start + c.duration ? mediaTimeAt(c, t) : undefined;
         const groups = new Set(ctx.registry.groupsFor(c.type).map((g) => g.id));
-        for (const [group, values] of Object.entries(props)) if (groups.has(group)) c.props[group] = clone(values);
+        for (const [group, values] of Object.entries(props)) {
+          if (!groups.has(group)) continue;
+          const base = clone(values);
+          if (media !== undefined)
+            for (const [field, value] of Object.entries(values)) {
+              const block = blockAt(c.animations, `${group}.${field}`, media);
+              if (!block) continue;
+              block.to[`${group}.${field}`] = clone(value);
+              // The base still holds the field before the block: only what shows at `at` changes.
+              const was = (c.props[group] as Record<string, unknown> | undefined)?.[field];
+              if (was === undefined) delete base[field];
+              else base[field] = was;
+            }
+          c.props[group] = base;
+        }
         const fits = effects.filter((e) => ctx.registry.effectFits(e.type, c.type));
         const types = new Set(fits.map((e) => e.type));
         const replaced = (e: { type: string }) => types.has(e.type) || (type !== undefined && ctx.registry.effectFits(e.type, type));

@@ -5,6 +5,19 @@ the real app; **headless** is an agent (UI-harness flows, renders, core queries)
 window. A change to something after its check moves it back to *Not checked yet*. Update this file when a
 feature lands and when it is checked.
 
+
+## Copy and Paste Properties on animated clips (`fix/transition-menu-order`)
+
+### Checked headless only
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **⇧⌘C copies what the clip shows at the playhead** (its animated position, size, crop… there, not the base its animations hide); **⇧⌘V pastes where the clip is at the playhead** (into the animation block holding it then, as an inspector edit; the base before the animations untouched), one undo step | 2026-12-18 | (this branch) | core test (copy at 2 s, paste at 4 s on a clip zoomed to 140% then 110%: 140% at 4 s, the start unchanged, undo exact); UI flow pressing ⇧⌘C / ⇧⌘V |
+
+### Not checked yet
+
+- By hand: on an animated clip (a stitched one too), park on a framing, ⇧⌘C, move the playhead past the last keyframe, ⇧⌘V: it holds that framing there; ⌘Z puts it back. On a clip with no animations, ⇧⌘V as before.
+
 ## Send to AI (`feat/send-to-ai`)
 
 ### Checked headless only
