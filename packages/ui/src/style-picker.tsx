@@ -32,15 +32,27 @@ function MadePreview({ host, style, shape, id, box }: { host: Host; style: strin
 }
 
 /**
- * Recorded previews as blob URLs, kept for the session (a few MB): shown again, switched between 16:9 and 9:16 or the
- * dialog reopened, a card plays at once instead of loading again. Always blobs: the app's views:// scheme serves
- * images, but WebKit's video can't load from it.
+ * Recorded previews as blob URLs, the last few dozen kept (well under 1 MB each): shown again, switched between 16:9 and
+ * 9:16 or the dialog reopened, a card plays at once instead of loading again. Always blobs: the app's views:// scheme
+ * serves images, but WebKit's video can't load from it.
  */
 const videos = new Map<string, Promise<string>>();
 const loaded = new Map<string, string>();
+const KEPT = 24;
 /** Each one's first frame, so a card shown again has a picture before its video starts. */
 const posters = new Map<string, string>();
 
+function keep(key: string, url: string) {
+  loaded.delete(key);
+  loaded.set(key, url);
+  while (loaded.size > KEPT) {
+    const [old, gone] = loaded.entries().next().value!;
+    loaded.delete(old);
+    videos.delete(old);
+    posters.delete(old);
+    URL.revokeObjectURL(gone);
+  }
+}
 const videoKey = (src: string, id: string) => (src === "made" ? `made:${id}` : src);
 
 function loadVideo(host: Host, style: string, shape: Shape, id: string, src: string): Promise<string> {
@@ -53,7 +65,7 @@ function loadVideo(host: Host, style: string, shape: Shape, id: string, src: str
         : fetch(src).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`${r.status}`))));
     p = bytes.then((b) => {
       const url = URL.createObjectURL(new Blob([b], { type: "video/mp4" }));
-      loaded.set(key, url);
+      keep(key, url);
       return url;
     });
     p.catch(() => videos.delete(key));
@@ -68,7 +80,10 @@ function PreviewVideo({ host, style, shape, id, src, onFail }: { host: Host; sty
   const [url, setUrl] = useState(() => loaded.get(key));
   useEffect(() => {
     const ready = loaded.get(key);
-    if (ready) return setUrl(ready);
+    if (ready) {
+      keep(key, ready);
+      return setUrl(ready);
+    }
     let live = true;
     loadVideo(host, style, shape, id, src).then(
       (u) => live && setUrl(u),
@@ -240,16 +255,24 @@ export function StylePicker({
   // Asked again as previews start and end, and when the skills change.
   const made = useView((v) => v.tasks.flatMap((t) => (t.label.startsWith("Style Preview") ? [t.state] : [])).join());
   const skills = useView((v) => v.preferences.find((p) => p.id === "motionSkills")?.value);
-  const listed = useQuery<Listed[]>(host, "motion.previews", { shape }, `${made} ${skills}`);
+  // One being made in another project's window says nothing here when done: asked again every few seconds meanwhile.
+  const [tick, setTick] = useState(0);
+  const listed = useQuery<Listed[]>(host, "motion.previews", { shape }, `${made} ${skills} ${tick}`);
+  const anyMaking = listed?.some((k) => k.making) ?? false;
+  useEffect(() => {
+    if (!anyMaking) return;
+    const t = setInterval(() => setTick((n) => n + 1), 2000);
+    return () => clearInterval(t);
+  }, [anyMaking]);
   // Just switched, the other shape's list is still the last answer: not shown as this one's.
   const styles = listed?.every((k) => k.shape === shape) ? listed : undefined;
-  // Both shapes' recordings loaded as the dialog opens, so switching shows them at once.
+  // Both shapes' first recordings loaded as the dialog opens, so switching shows them at once (the rest as scrolled to).
   useEffect(() => {
     for (const sh of ["wide", "tall"] as const)
       void host
         .query("motion.previews", { shape: sh })
         .then((list) => {
-          for (const k of list as Listed[]) if (k.previewId && k.video) void loadVideo(host, k.id, sh, k.previewId, k.video).catch(() => {});
+          for (const k of (list as Listed[]).filter((x) => x.previewId && x.video).slice(0, KEPT / 3)) void loadVideo(host, k.id, sh, k.previewId!, k.video!).catch(() => {});
         })
         .catch(() => {});
   }, [host, made, skills]);

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { closeSync, constants, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import { z } from "zod";
-import { ensureFonts, renderHtml } from "@beacon/media";
+import { ensureFonts, jobSignal, renderHtml } from "@beacon/media";
 import {
   clipEnd,
   defineAction,
@@ -495,6 +495,8 @@ function readSkillFile(path: string): string {
 }
 
 /** The styles a motion graphic can take: the user's skills on this Mac, then those in Beacon Cloud (signed out or offline: none). */
+const CLOUD_WAIT = 4000;
+
 async function styles(ctx: { pref: ActionContext["pref"]; secret?: TaskEnv["secret"]; saveSecret?: TaskEnv["saveSecret"] }) {
   // Its first words that aren't a heading (the heading is mostly its name).
   const firstLine = (text: string) => text.split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("#") && !l.startsWith("---")) ?? "";
@@ -503,7 +505,11 @@ async function styles(ctx: { pref: ActionContext["pref"]; secret?: TaskEnv["secr
   let cloud: ReturnType<typeof listed>[] = [];
   if (ctx.secret && ctx.saveSecret)
     try {
-      cloud = (await cloudSkills({ secret: ctx.secret, saveSecret: ctx.saveSecret })).map((k) => ({ id: k.id, name: k.name, description: k.description, version: String(k.updated), builtIn: false, cloud: true }));
+      // A slow Beacon Cloud doesn't hold up Beacon's and this Mac's: past a few seconds, only those.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const slow = new Promise<never>((_, stop) => (timer = setTimeout(() => stop(new Error("Beacon Cloud is slow")), CLOUD_WAIT)));
+      const got = await Promise.race([cloudSkills({ secret: ctx.secret, saveSecret: ctx.saveSecret }), slow]).finally(() => clearTimeout(timer));
+      cloud = got.map((k) => ({ id: k.id, name: k.name, description: k.description, version: String(k.updated), builtIn: false, cloud: true }));
     } catch {
       // Signed out or offline: only this Mac's.
     }
@@ -553,7 +559,21 @@ const previewQueue: (() => void)[] = [];
 async function inTurn<T>(waiting: () => void, work: () => Promise<T>): Promise<T> {
   if (previewsRunning >= PREVIEW_SLOTS) {
     waiting();
-    await new Promise<void>((go) => previewQueue.push(go));
+    // Cancelled while waiting: out of the queue at once, so it isn't still listed as being made.
+    const signal = jobSignal();
+    await new Promise<void>((go, stop) => {
+      const turn = () => {
+        signal?.removeEventListener("abort", left);
+        go();
+      };
+      const left = () => {
+        previewQueue.splice(previewQueue.indexOf(turn), 1);
+        stop(new Error("cancelled"));
+      };
+      signal?.throwIfAborted();
+      signal?.addEventListener("abort", left, { once: true });
+      previewQueue.push(turn);
+    });
   } else previewsRunning++;
   try {
     return await work();

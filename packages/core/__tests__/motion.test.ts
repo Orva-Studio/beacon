@@ -614,6 +614,12 @@ test("styles: each skill's preview made once per shape by the AI on the same sam
     for (let i = 0; i < 200 && asked.length < queued + 2; i++) await Bun.sleep(20);
     await Bun.sleep(300);
     expect(asked.length).toBe(queued + 2);
+    // The one waiting, cancelled: no longer listed as being made, and asked for again it waits again.
+    const third = (await core.jobs()).filter((j) => j.label.startsWith("Style Preview") && j.state === "running").at(-1)!;
+    await core.cancelJob(third.id);
+    for (let i = 0; i < 100 && (await list("wide"))[1]!.making; i++) await Bun.sleep(20);
+    expect((await list("wide"))[1]!.making).toBe(false);
+    await core.run(h, "motion.preview", { style: "skl-1", shape: "wide" });
     go();
     hold = undefined;
     await settled(core);
