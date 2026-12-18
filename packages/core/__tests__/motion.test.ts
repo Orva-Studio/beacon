@@ -472,7 +472,8 @@ test("a skill of the user's: read from its SKILL.md, kept for every project, pic
   await later.setPreference("motionSkills", "[]");
   await later.run(h2, "motion.make", {});
   await settled(later);
-  expect(JSON.stringify(asked.at(-1)!.input)).not.toContain("own skill");
+  expect(JSON.stringify(asked.at(-1)!.input)).not.toContain("Follow the style");
+  expect(JSON.stringify(asked.at(-1)!.input)).not.toContain("cream torn-paper cards");
   await later.run(h2, "motion.style", { clips: [second], skill: null });
   expect((later.doc(h2).tracks.flatMap((t) => t.clips).find((c) => c.id === second)!.props.motion as MotionProps).skill).toBeUndefined();
   // One in Beacon Cloud: read when it is made, with its notes but not its scripts; signed out, Make says so.

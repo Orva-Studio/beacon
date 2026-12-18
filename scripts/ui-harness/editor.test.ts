@@ -471,20 +471,23 @@ test.skipIf(skip)("Motion Graphics Style: the Style button opens the styles, a r
     await page.click(...(await centre("[data-style-make-all]")));
     await page.until("document.querySelectorAll('[data-style-making]').length === 3");
     // Made, each plays: its page in the frame, told the time on a loop. The one that navigates away is taken down.
-    await page.until("document.querySelectorAll('[data-style-playing]').length === 5", 15_000);
+    // Recordings and pages load as their cards come near the view: each scrolled to in turn.
+    const allPlaying = async (n: number) => {
+      await page.until("!!document.querySelector('[data-style-card]')");
+      for (let i = 0; i < 8; i++) {
+        await page.evaluate(`document.querySelectorAll('[data-style-card]')[${i}]?.scrollIntoView({ block: 'nearest' })`);
+        await Bun.sleep(150);
+      }
+      await page.until(`document.querySelectorAll('[data-style-playing]').length === ${n}`, 15_000);
+    };
+    await allPlaying(5);
     await page.until("!!document.querySelector('[data-style=\"skill-away\"] [data-style-left]') && !document.querySelector('[data-style=\"skill-away\"] iframe')");
     expect(readdirSync(cache, { recursive: true }).filter((f) => String(f).endsWith("-wide.html"))).toHaveLength(3);
     // Closed and opened again, a made preview isn't offered again.
     await page.key("Escape", "Escape");
     await page.until("!document.querySelector('[data-style-picker]')");
     await page.click(...(await centre("[data-motion-style]")));
-    // Recordings load as their cards come near the view: each scrolled to in turn.
-    await page.until("!!document.querySelector('[data-style-card]')");
-    for (let i = 0; i < 6; i++) {
-      await page.evaluate(`document.querySelectorAll('[data-style-card]')[${i}]?.scrollIntoView({ block: 'nearest' })`);
-      await Bun.sleep(150);
-    }
-    await page.until("document.querySelectorAll('[data-style-playing]').length === 5", 15_000);
+    await allPlaying(5);
     expect(await page.evaluate<number>("document.querySelectorAll('[data-style-make]').length")).toBe(0);
     // 9:16 is made apart: tall cards, only Beacon's made.
     await page.evaluate(`[...document.querySelectorAll('[data-style-shape] button')].find((b) => b.textContent === '9:16').click()`);
@@ -496,7 +499,7 @@ test.skipIf(skip)("Motion Graphics Style: the Style button opens the styles, a r
     await page.until(`!${card} && document.querySelectorAll('[data-style-card] video').length === 3`);
     expect([await fetched("-wide.mp4"), await fetched("-tall.mp4")]).toEqual([3, 3]);
     await page.click(...(await centre('[data-style="skill-glass"] [data-style-make]')));
-    await page.until("document.querySelectorAll('[data-style-playing]').length === 4", 15_000);
+    await allPlaying(4);
     // Use picks it for the clip (and new ones), and closes.
     await page.click(...(await centre('[data-style="skill-glass"] [data-style-use]')));
     await page.until("!document.querySelector('[data-style-picker]')");

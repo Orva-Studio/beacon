@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Modal, Toggle } from "./controls";
 import { useQuery } from "./query";
 import { useView } from "./store";
@@ -26,9 +26,29 @@ interface Listed {
 type Page = { page: string; width: number; height: number; length: number };
 
 /** A made preview, asked for on its own: each page holds its libraries, too much to send again with every change to the list. */
-function MadePreview({ host, style, shape, id, box }: { host: Host; style: string; shape: Shape; id: string; box: { w: number; h: number } }) {
+function MadePreview(props: { host: Host; style: string; shape: Shape; id: string; box: { w: number; h: number } }) {
+  // Asked for and run only near the view: a long list's pages below aren't all loaded at once.
+  const box = useRef<HTMLSpanElement>(null);
+  const near = useNear(box);
+  return <span ref={box} className="absolute inset-0">{near && <MadePage {...props} />}</span>;
+}
+
+function MadePage({ host, style, shape, id, box }: { host: Host; style: string; shape: Shape; id: string; box: { w: number; h: number } }) {
   const page = useQuery<Page>(host, "motion.previewPage", { style, shape, previewId: id }, id);
   return page ? <LivePage {...page} box={box} /> : null;
+}
+
+/** Whether the element is within 200 px of the view. */
+function useNear(el: RefObject<HTMLElement | null>) {
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const at = el.current;
+    if (!at) return;
+    const watch = new IntersectionObserver(([e]) => setSeen(!!e?.isIntersecting), { rootMargin: "200px" });
+    watch.observe(at);
+    return () => watch.disconnect();
+  }, [el]);
+  return seen;
 }
 
 /**
@@ -80,14 +100,7 @@ function PreviewVideo({ host, style, shape, id, src, onFail }: { host: Host; sty
   const [url, setUrl] = useState(() => loaded.get(key));
   // Loaded once near the view, played only in it: a long list's cards below aren't all fetched and decoded at once.
   const box = useRef<HTMLSpanElement>(null);
-  const [seen, setSeen] = useState(false);
-  useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const watch = new IntersectionObserver(([e]) => setSeen(!!e?.isIntersecting), { rootMargin: "200px" });
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, []);
+  const seen = useNear(box);
   const near = seen || !!url;
   useEffect(() => {
     if (!near) return;
@@ -282,16 +295,17 @@ export function StylePicker({
   }, [listed]);
   // Just switched, the other shape's list is still the last answer: not shown as this one's.
   const styles = listed?.every((k) => k.shape === shape) ? listed : undefined;
-  // Both shapes' first recordings loaded as the dialog opens, so switching shows them at once (the rest as scrolled to).
+  // The other shape's first recordings loaded as the dialog opens, so switching shows them at once (the rest as
+  // scrolled to); this shape's load as their cards show.
   useEffect(() => {
-    for (const sh of ["wide", "tall"] as const)
+    for (const sh of [shape === "wide" ? "tall" : "wide"] as const)
       void host
         .query("motion.previews", { shape: sh })
         .then((list) => {
           for (const k of (list as Listed[]).filter((x) => x.previewId && x.video).slice(0, KEPT / 3)) void loadVideo(host, k.id, sh, k.previewId!, k.video!).catch(() => {});
         })
         .catch(() => {});
-  }, [host, made, skills]);
+  }, [host, made, skills, shape]);
   const [making, setMaking] = useState<string[]>([]);
   // Done (made or failed) once none is running: a failed one is offered again.
   const running = useView((v) => v.tasks.some((t) => t.label.startsWith("Style Preview") && t.state === "running"));
