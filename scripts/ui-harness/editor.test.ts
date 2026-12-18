@@ -498,6 +498,10 @@ test.skipIf(skip)("Motion Graphics Style: the Style button opens the styles, a r
     await page.until("document.querySelector('[data-motion-style]').textContent === 'Blue Glass'");
   } finally {
     await page.key("Escape", "Escape");
+    // A Make records its preview after: done before the cache goes, its notice gone before the next flow clicks. Runaway's
+    // page never answers a seek, so its recording fails at beacon-html's 30 s watchdog and it plays live.
+    for (let i = 0; i < 600 && (await ui.core.jobs()).some((j) => j.state === "running"); i++) await Bun.sleep(100);
+    await page.evaluate("for (const t of window.harness.replica.get().tasks) if (t.state !== 'running') window.harness.replica.dismissTask(t.id)");
     delete process.env.BEACON_OPENAI_URL;
     delete process.env.BEACON_CACHE_DIR;
     openai.stop(true);
@@ -506,7 +510,7 @@ test.skipIf(skip)("Motion Graphics Style: the Style button opens the styles, a r
     for (let n = (await ui.core.history(ui.handle)).undo.length - steps; n > 0; n--) await ui.core.undo(ui.handle);
     await select([]);
   }
-}, 60_000);
+}, 120_000);
 
 test.skipIf(skip)("a counting text callout shows its number counting from From to To, edited in its Count rows", async () => {
   await select([callout.id]);

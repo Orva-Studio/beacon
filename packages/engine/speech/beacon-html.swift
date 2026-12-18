@@ -38,6 +38,14 @@ final class Grabber: NSObject, WKNavigationDelegate {
   let view: WKWebView
   let window: NSWindow
   var frame = 0
+  // A page that never finishes loading (one that navigates while it loads stops its own load) or whose seek never
+  // returns would hold the job forever: past this, it fails instead.
+  var watchdog: Timer?
+
+  func arm(_ seconds: TimeInterval, _ message: String) {
+    watchdog?.invalidate()
+    watchdog = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { _ in fail(message) }
+  }
 
   init(_ request: Request) {
     self.request = request
@@ -66,6 +74,7 @@ final class Grabber: NSObject, WKNavigationDelegate {
 
   func next() {
     if frame >= request.frames { exit(0) }
+    arm(30, "the page stopped answering at frame \(frame)")
     view.callAsyncJavaScript(SEEK, arguments: ["t": Double(frame) / request.fps], in: nil, in: .page) { result in
       if case .failure(let error) = result { fail("the page couldn't be seeked to frame \(self.frame): \(error.localizedDescription)") }
       let config = WKSnapshotConfiguration()
@@ -91,4 +100,5 @@ app.setActivationPolicy(.prohibited)
 let grabber = Grabber(request)
 let page = URL(fileURLWithPath: request.page)
 grabber.view.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
+grabber.arm(20, "the page didn't finish loading")
 app.run()

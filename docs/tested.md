@@ -13,6 +13,7 @@ feature lands and when it is checked.
 | What | Date | Commit | How |
 |---|---|---|---|
 | **The Style picker's previews start at once**: Beacon's own play as small loops recorded from their pages (640 px, H.264, shipped beside the editor's page by `scripts/style-previews.ts`); a style the user makes a preview of is recorded once into the cache after its Make; one made before (no recording) or not recorded plays its page live, as before | 2026-12-18 | (this branch) | core test (the shipped videos listed and present, a made one recorded as an MP4); Style flow (Beacon's three as playing videos, no frames; made ones play after reopening) |
+| **beacon-html can't hang a job**: a page that never finishes loading, or whose seek never returns (one that navigates away while loading), fails after 20 s or 30 s a frame; before, it held a Make (and a preview's recording) forever | 2026-12-18 | (this branch) | a page navigating to about:blank: failed at 30 s (hung past 2 min before); Style flow with its Runaway style then the next flow |
 
 ### Not checked yet
 
