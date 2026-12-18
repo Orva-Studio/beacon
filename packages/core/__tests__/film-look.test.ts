@@ -237,7 +237,9 @@ test.skipIf(!existsSync(VIDEO))("Copy and Paste Properties on an animated clip: 
     return resolveProps(core.registry, c, mediaTimeAt(c, secondsToTicks(t))).transform as Record<string, number>;
   };
   await core.run(h, "animation.add", { clip: clip.id, end: 1, duration: 0.5, to: { "transform.scaleX": 1.4, "transform.scaleY": 1.4, "transform.x": 200 } });
-  await core.run(h, "animation.add", { clip: clip.id, end: 3, duration: 0.5, to: { "transform.scaleX": 1.1, "transform.scaleY": 1.1, "transform.x": 10 } });
+  await core.run(h, "animation.add", { clip: clip.id, end: 3, duration: 0.5, to: { "transform.scaleX": 1.1, "transform.scaleY": 1.1, "transform.x": 10, "crop.left": 40 } });
+  // Its crop only animated, never stored: the paste still leaves a whole crop.
+  expect(clip.props.crop).toBeUndefined();
   const before = JSON.stringify(core.doc(h).tracks);
   const shownAt2 = transform(2);
   expect(shownAt2).toMatchObject({ scaleX: 1.4, x: 200 });

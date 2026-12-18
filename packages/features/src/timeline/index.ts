@@ -90,9 +90,7 @@ const commands = [
               if (!block) continue;
               block.to[`${group}.${field}`] = clone(value);
               // The base still holds the field before the block: only what shows at `at` changes.
-              const was = (c.props[group] as Record<string, unknown> | undefined)?.[field];
-              if (was === undefined) delete base[field];
-              else base[field] = was;
+              base[field] = (c.props[group] as Record<string, unknown> | undefined)?.[field] ?? ctx.registry.group(c.type, group)!.defaults()[field];
             }
           c.props[group] = base;
         }
