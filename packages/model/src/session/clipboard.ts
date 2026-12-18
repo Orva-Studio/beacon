@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { clipSpeed, mediaTimeAt, resolveProps } from "../evaluate";
-import { clone, copyClips } from "../edit";
+import { clone, copyClips, editedValue } from "../edit";
 import { secondsToTicks, ticksToSeconds } from "../ticks";
 import { topClips, sessionCommand, type Session, type SessionCommandDef, type CopiedProperties } from "./shared";
 
@@ -78,11 +78,15 @@ export const CLIPBOARD_COMMANDS: SessionCommandDef[] = [
       // What the clip shows at the playhead, not the base its animations hide.
       const at = secondsToTicks(s.playhead);
       if (c.animations.length && at >= c.start && at < c.start + c.duration) {
-        const shown = resolveProps(registry, c, mediaTimeAt(c, at));
+        const media = mediaTimeAt(c, at);
+        const shown = resolveProps(registry, c, media);
         for (const g of registry.groupsFor(c.type)) {
           if (own.has(g.id) || !g.animatable?.length) continue;
           if (!props[g.id] && !c.animations.some((a) => Object.keys(a.to).some((k) => k.startsWith(`${g.id}.`)))) continue;
-          props[g.id] = { ...props[g.id], ...Object.fromEntries(g.animatable.map((f) => [f, shown[g.id]![f]])) };
+          const stored = { ...g.defaults(), ...props[g.id] };
+          const sampled = { ...stored, ...Object.fromEntries(g.animatable.map((f) => [f, shown[g.id]![f]])) };
+          // An overshooting ease (backOut) can pass a field's limits mid-block: then the values held there.
+          props[g.id] = g.schema.safeParse(sampled).success ? sampled : { ...stored, ...Object.fromEntries(g.animatable.map((f) => [f, editedValue(c, g.id, f, media, stored[f])])) };
         }
       }
       s.properties = clone({ props, effects: c.effects, type: c.type });
