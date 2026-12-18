@@ -74,7 +74,7 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
     return () => window.removeEventListener("focus", back);
   }, []);
   // Every style (Beacon's, this Mac's, Beacon Cloud's when signed in), for the clip's one's name.
-  const styles = useQuery<{ id: string; name: string; description: string }[]>(host, "motion.previews", { shape: "wide" }, `${settingsOpen} ${online} ${returned} ${skills.length}`);
+  const styles = useQuery<{ id: string; name: string; description: string }[]>(host, "motion.previews", { shape: "wide" }, `${settingsOpen} ${online} ${returned} ${useView((v) => v.preferences.find((p) => p.id === "motionSkills")?.value)}`);
   const inCloud = m.skill?.startsWith("skl-") ?? false;
   // One in Beacon Cloud that can't be listed now is still the clip's: shown as that, not as None.
   // One in Beacon Cloud that can't be listed now (signed out, offline) is still the clip's: shown as that, not as None.
@@ -255,7 +255,13 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
       <div className="flex flex-col gap-3 py-1" data-motion-tab data-motion-mode={made ? "edit" : "make"}>
         {made ? (
           <>
-            {revising ? revise : (
+            {revising ? (
+              <>
+                {/* Changed or cleared on a made one too: a Beacon Cloud style signed out of would otherwise block Revise. */}
+                {skillPicker}
+                {revise}
+              </>
+            ) : (
               <>
                 {prompt}
                 {makeButton}

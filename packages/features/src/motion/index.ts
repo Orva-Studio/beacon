@@ -510,6 +510,11 @@ async function styles(ctx: { pref: ActionContext["pref"]; secret?: TaskEnv["secr
   return [...mine, ...cloud];
 }
 
+/** One style: Beacon's or this Mac's without asking Beacon Cloud, which is asked only for one of its own. */
+async function styleOf(ctx: Parameters<typeof styles>[0], id: string) {
+  return (await styles({ pref: ctx.pref })).find((k) => k.id === id) ?? (await styles(ctx)).find((k) => k.id === id);
+}
+
 /** How a style's preview is drawn: the sample's shape and length in the default Look, its words as the sample says them. */
 const previewDrawing = (shape: Shape, ctx: Pick<CommandContext, "registry">) => ({
   width: SHAPES[shape].width,
@@ -577,7 +582,7 @@ const preview = defineAction({
       task: {
         label: `Style Preview (${SHAPES[shape].label})`,
         run: async (env) => {
-          const found = (await styles({ pref: env.pref, secret: env.secret, saveSecret: env.saveSecret })).find((k) => k.id === style);
+          const found = await styleOf({ pref: env.pref, secret: env.secret, saveSecret: env.saveSecret }, style);
           if (!found) throw new Error(`no style "${style}": motion.previews lists them`);
           const named = previewKey(style, found.version);
           const done = () => ({ label: "Make Style Preview", steps: [] });
@@ -614,10 +619,11 @@ const preview = defineAction({
           }
           previewing.add(busy);
           try {
+            // Read before waiting its turn: made from the text its key names, though the style is edited meanwhile.
+            const skill = found.cloud ? await followCloudSkill(env, style) : allSkills(env.pref).find((k) => k.id === style && k.text === found.version);
+            if (!skill) throw new Error(`the style "${found.name}" couldn't be read`);
             return await inTurn(wait, async () => {
               env.progress(0.05, `${WHO[planner] ?? planner} is making ${found.name}`);
-              const skill = found.cloud ? await followCloudSkill(env, style) : allSkills(env.pref).find((k) => k.id === style);
-              if (!skill) throw new Error(`the style "${found.name}" couldn't be read`);
               const html = await compose({ prompt: SAMPLE, said: SAMPLE_SAID, width: d.width, height: d.height, length: d.length, look: d.look, skill }, planner, key(env, planner), { cost: 0 });
               // As draw() does: the page embeds only fonts already here.
               await ensureFonts([...cssFamilies(html), d.look.heading.font, d.look.body.font, d.fallbackFont]);
@@ -970,7 +976,7 @@ export const motion = defineFeature({
       description: "A style's preview in a `shape`, once made (motion.previews says which are): the whole page, its size and length; `window.__seek(t)` sets its time. Each page holds its libraries, so it can be large (three.js alone is 750 KB)",
       args: z.strictObject({ style: z.string().min(1), shape: ShapeArg }),
       run: async ({ style, shape }, ctx) => {
-        const found = (await styles(ctx)).find((k) => k.id === style) ?? fail(`no style "${style}": motion.previews lists them`);
+        const found = (await styleOf(ctx, style)) ?? fail(`no style "${style}": motion.previews lists them`);
         const html = builtInPreview(style, shape) ?? readPreview(previewKey(style, found.version), shape) ?? fail(`${found.name}'s ${SHAPES[shape].label} preview isn't made yet: motion.preview makes it`);
         const d = previewDrawing(shape, ctx);
         return { page: pageOf(html, d), width: d.width, height: d.height, length: d.length };
@@ -981,7 +987,7 @@ export const motion = defineFeature({
       description: "A style's preview in a `shape` as recorded on this Mac (motion.previews' `video` is \"made\"): the MP4, base64",
       args: z.strictObject({ style: z.string().min(1), shape: ShapeArg }),
       run: async ({ style, shape }, ctx) => {
-        const found = (await styles(ctx)).find((k) => k.id === style) ?? fail(`no style "${style}": motion.previews lists them`);
+        const found = (await styleOf(ctx, style)) ?? fail(`no style "${style}": motion.previews lists them`);
         const path = videoFile(previewKey(style, found.version), shape);
         return { data: (existsSync(path) ? readFileSync(path) : fail(`${found.name}'s ${SHAPES[shape].label} preview isn't recorded`)).toString("base64") };
       },
