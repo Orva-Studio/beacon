@@ -655,6 +655,8 @@ export const transitions = defineFeature({
         const info = infoOf(kind, saved);
         const styles = own.styles;
         if (style !== undefined && !styles?.[style]) throw new Error(styles ? `${kind} has the styles ${Object.keys(styles).join(", ")}` : `${kind} has no styles`);
+        // A style may last a length of its own (Warm Flash's quick pop, Warm Sweep's crossing).
+        const seconds = (style !== undefined ? styles?.[style]?.seconds : undefined) ?? info.seconds;
         if (id && own.overlay) {
           // An overlay plays over the whole picture: dropped on a clip's edge, it goes on the cut there.
           const clip = ctx.scope.tracks.flatMap((t) => t.clips).find((c) => c.id === id);
@@ -678,7 +680,7 @@ export const transitions = defineFeature({
           const room = Math.min(...halves.map((h) => ticksToSeconds(h.clip.duration)));
           const params: ClipTransition = {
             kind,
-            duration: Math.min(duration ?? was?.duration ?? info.seconds / 2, room),
+            duration: Math.min(duration ?? was?.duration ?? seconds / 2, room),
             strength: was?.strength ?? 0.5,
             direction: was?.direction ?? "left",
             color: was?.kind === kind && (style === undefined || style === was.style) ? was.color : startColor(kind, style ?? (was?.kind === kind ? was.style : undefined), saved),
@@ -701,7 +703,7 @@ export const transitions = defineFeature({
         const t = nearestCut(ctx.project, secondsToTicks(time ?? ctx.session.playhead))!;
         const there = at(ctx.project, t);
         const props = kindProps(kind, there?.clip.props.transition as TransitionProps | undefined, style, saved);
-        const ticks = fit(ctx.project, duration ?? info.seconds, t, all);
+        const ticks = fit(ctx.project, duration ?? seconds, t, all);
         const plan: ActionPlan = {
           label: `Add ${info.name} Transition`,
           steps: place(ctx, [{ t, props, ticks, keep: duration === undefined }]),

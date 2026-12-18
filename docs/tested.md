@@ -8,6 +8,8 @@ feature lands and when it is checked.
 
 ## Style previews play as videos (`feat/motion-styles`)
 
+## Warm Sweep (`feat/warm-flash`)
+
 ### Checked headless only
 
 | What | Date | Commit | How |
@@ -20,6 +22,13 @@ feature lands and when it is checked.
 - By hand: open the Style picker in 16:9 and 9:16 (Beacon's three play at once), make a preview of your own style (it plays, and at once when reopened).
 
 ## Motion graphics styles (`feat/motion-styles`)
+| **Flash › Warm Sweep**: the warm light travels across the frame from left to right, white as it passes the cut (0.5 s) | 2026-12-18 | (this branch) | its preview strip rendered and looked at; transition tests and flows |
+
+### Not checked yet
+
+- By hand: Flash › Warm Sweep on a cut: the light should read as crossing the frame; compare with Warm Flash.
+
+## Warm Flash (`feat/warm-flash`)
 
 ### Checked headless only
 
@@ -32,6 +41,11 @@ feature lands and when it is checked.
 ### Not checked yet
 
 - By hand in the app: the three built-ins' shipped previews and their style texts (read them in the PR), a real Make in each; with the user's own skills and a real planner: how the previews look, and whether the sample brief shows each style well (made by AI: a preview can come out unlike the skill's own template).
+| **Warm Flash**: a Flash style, from a reference reel's flashes (measured: ~5 frames, warm leak building over the shot going out, one white frame on the cut, a white haze clearing off the next); Beacon's own light-leak (before the cut only) and exposure passes, 0.24 s | 2026-12-17 | (this branch) | its preview strip, frame by frame against the reel's |
+
+### Not checked yet
+
+- By hand on real footage: how warm and how long it feels beside the reel.
 
 ## Send to AI (`feat/send-to-ai`)
 
