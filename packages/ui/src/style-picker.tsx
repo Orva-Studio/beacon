@@ -29,30 +29,53 @@ function MadePreview({ host, style, shape, id, box }: { host: Host; style: strin
   return page ? <LivePage {...page} box={box} /> : null;
 }
 
-/** A recorded preview on a loop: it shows at once, where a live page starts its libraries first. */
-function PreviewVideo({ host, style, shape, id, src, onFail }: { host: Host; style: string; shape: Shape; id: string; src: string; onFail: () => void }) {
-  const made = useQuery<{ data: string }>(host, src === "made" ? "motion.previewVideo" : "", { style, shape }, id);
-  const [url, setUrl] = useState<string>();
-  // Always played from a blob: the app's views:// scheme serves images but WebKit's video can't load from it.
-  useEffect(() => {
-    let blob: string | undefined;
-    let live = true;
+/**
+ * Recorded previews as blob URLs, kept for the session (a few MB): shown again, switched between 16:9 and 9:16 or the
+ * dialog reopened, a card plays at once instead of loading again. Always blobs: the app's views:// scheme serves
+ * images, but WebKit's video can't load from it.
+ */
+const videos = new Map<string, Promise<string>>();
+const loaded = new Map<string, string>();
+/** Each one's first frame, so a card shown again has a picture before its video starts. */
+const posters = new Map<string, string>();
+
+const videoKey = (src: string, id: string) => (src === "made" ? `made:${id}` : src);
+
+function loadVideo(host: Host, style: string, shape: Shape, id: string, src: string): Promise<string> {
+  const key = videoKey(src, id);
+  let p = videos.get(key);
+  if (!p) {
     const bytes =
       src === "made"
-        ? made && Promise.resolve(Uint8Array.from(atob(made.data), (c) => c.charCodeAt(0)))
+        ? host.query("motion.previewVideo", { style, shape }).then((r) => Uint8Array.from(atob((r as { data: string }).data), (c) => c.charCodeAt(0)))
         : fetch(src).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`${r.status}`))));
-    void bytes
-      ?.then((b) => {
-        if (!live) return;
-        blob = URL.createObjectURL(new Blob([b], { type: "video/mp4" }));
-        setUrl(blob);
-      })
-      .catch(() => live && onFail());
+    p = bytes.then((b) => {
+      const url = URL.createObjectURL(new Blob([b], { type: "video/mp4" }));
+      loaded.set(key, url);
+      return url;
+    });
+    p.catch(() => videos.delete(key));
+    videos.set(key, p);
+  }
+  return p;
+}
+
+/** A recorded preview on a loop: it shows at once, where a live page starts its libraries first. */
+function PreviewVideo({ host, style, shape, id, src, onFail }: { host: Host; style: string; shape: Shape; id: string; src: string; onFail: () => void }) {
+  const key = videoKey(src, id);
+  const [url, setUrl] = useState(() => loaded.get(key));
+  useEffect(() => {
+    const ready = loaded.get(key);
+    if (ready) return setUrl(ready);
+    let live = true;
+    loadVideo(host, style, shape, id, src).then(
+      (u) => live && setUrl(u),
+      () => live && onFail(),
+    );
     return () => {
       live = false;
-      if (blob) URL.revokeObjectURL(blob);
     };
-  }, [src, made, onFail]);
+  }, [host, style, shape, id, src, key, onFail]);
   const [playing, setPlaying] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   // React sets `muted` as a property only, which autoplay doesn't count: muted and started here.
@@ -62,7 +85,35 @@ function PreviewVideo({ host, style, shape, id, src, onFail }: { host: Host; sty
     v.muted = true;
     void v.play().catch(() => {});
   }, [url]);
-  return url ? <video ref={video} className="absolute inset-0 size-full object-cover" src={url} loop muted playsInline onPlaying={() => setPlaying(true)} onError={onFail} data-style-video data-style-playing={playing || undefined} /> : null;
+  const keepPoster = () => {
+    const v = video.current;
+    if (!v || posters.has(key) || !v.videoWidth) return;
+    const c = document.createElement("canvas");
+    [c.width, c.height] = [v.videoWidth, v.videoHeight];
+    c.getContext("2d")?.drawImage(v, 0, 0);
+    posters.set(key, c.toDataURL("image/jpeg", 0.85));
+  };
+  const poster = posters.get(key);
+  return (
+    <>
+      {poster && <img className="absolute inset-0 size-full object-cover" src={poster} alt="" />}
+      {url && (
+        <video
+          ref={video}
+          className="absolute inset-0 size-full object-cover"
+          src={url}
+          loop
+          muted
+          playsInline
+          onLoadedData={keepPoster}
+          onPlaying={() => setPlaying(true)}
+          onError={onFail}
+          data-style-video
+          data-style-playing={playing || undefined}
+        />
+      )}
+    </>
+  );
 }
 
 /** A card's longer side, in points: a 16:9 card is this wide, a 9:16 one this tall. */
@@ -188,6 +239,16 @@ export function StylePicker({
   const made = useView((v) => v.tasks.flatMap((t) => (t.label.startsWith("Style Preview") ? [t.state] : [])).join());
   const skills = useView((v) => v.preferences.find((p) => p.id === "motionSkills")?.value);
   const styles = useQuery<Listed[]>(host, "motion.previews", { shape }, `${made} ${skills}`);
+  // Both shapes' recordings loaded as the dialog opens, so switching shows them at once.
+  useEffect(() => {
+    for (const sh of ["wide", "tall"] as const)
+      void host
+        .query("motion.previews", { shape: sh })
+        .then((list) => {
+          for (const k of list as Listed[]) if (k.previewId && k.video) void loadVideo(host, k.id, sh, k.previewId, k.video).catch(() => {});
+        })
+        .catch(() => {});
+  }, [host, made, skills]);
   const [making, setMaking] = useState<string[]>([]);
   // Done (made or failed) once none is running: a failed one is offered again.
   const running = useView((v) => v.tasks.some((t) => t.label.startsWith("Style Preview") && t.state === "running"));

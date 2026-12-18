@@ -461,6 +461,9 @@ test.skipIf(skip)("Motion Graphics Style: the Style button opens the styles, a r
     // As the videos recorded from them, shipped: no page to start.
     expect(await page.evaluate<number>("document.querySelectorAll('[data-style-card] video[data-style-playing]').length")).toBe(3);
     expect(await page.evaluate<number>("document.querySelectorAll('[data-style-card] iframe').length")).toBe(0);
+    // 9:16's are loaded too before that tab is opened, so switching shows them at once.
+    const fetched = (end: string) => page.evaluate<number>(`performance.getEntriesByType('resource').filter((e) => e.name.includes('/style-previews/') && e.name.endsWith('${end}')).length`);
+    await page.until("performance.getEntriesByType('resource').filter((e) => e.name.includes('/style-previews/') && e.name.endsWith('-tall.mp4')).length === 3");
     const card = "(() => { const r = document.querySelector('[data-style-card]').getBoundingClientRect(); return r.width > r.height; })()";
     expect(await page.evaluate<boolean>(card)).toBe(true);
     expect(await page.evaluate<number>("document.querySelectorAll('[data-style-make]').length")).toBe(3);
@@ -480,6 +483,12 @@ test.skipIf(skip)("Motion Graphics Style: the Style button opens the styles, a r
     // 9:16 is made apart: tall cards, only Beacon's made.
     await page.evaluate(`[...document.querySelectorAll('[data-style-shape] button')].find((b) => b.textContent === '9:16').click()`);
     await page.until(`!${card} && document.querySelectorAll('[data-style-make]').length === 3 && document.querySelectorAll('[data-style-playing]').length === 3`, 15_000);
+    // Switched back and forth, nothing is loaded again: each of Beacon's six once.
+    await page.evaluate(`[...document.querySelectorAll('[data-style-shape] button')].find((b) => b.textContent === '16:9').click()`);
+    await page.until(`${card} && document.querySelectorAll('[data-style-card] video').length === 5`);
+    await page.evaluate(`[...document.querySelectorAll('[data-style-shape] button')].find((b) => b.textContent === '9:16').click()`);
+    await page.until(`!${card} && document.querySelectorAll('[data-style-card] video').length === 3`);
+    expect([await fetched("-wide.mp4"), await fetched("-tall.mp4")]).toEqual([3, 3]);
     await page.click(...(await centre('[data-style="skill-glass"] [data-style-make]')));
     await page.until("document.querySelectorAll('[data-style-playing]').length === 4", 15_000);
     // Use picks it for the clip (and new ones), and closes.
