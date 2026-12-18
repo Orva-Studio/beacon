@@ -34,7 +34,7 @@ import { KIND_GUIDE, KINDS, PieceSchema, tidy } from "./blocks";
 import { compose, revise, writeIdea, type Said } from "./compose";
 import { css, cssFamilies, page, template } from "./html";
 import { DEFAULT_LOOK, lookOf } from "./looks";
-import { BUILT_IN, builtInPreview, builtInVideo, hasVideo, PREVIEW_SECONDS, previewKey, readPreview, SAMPLE, SAMPLE_SAID, SHAPES, VIDEO_SIZE, videoFile, writePreview, type Shape } from "./styles";
+import { BUILT_IN, builtInPreview, builtInVideo, hasPreview, hasVideo, PREVIEW_SECONDS, previewKey, readPreview, SAMPLE, SAMPLE_SAID, SHAPES, VIDEO_SIZE, videoFile, writePreview, type Shape } from "./styles";
 
 export { KINDS, KIND_GUIDE, type Piece } from "./blocks";
 export { type Look } from "./looks";
@@ -479,7 +479,8 @@ const skillOf = (m: MotionProps, pref: ActionContext["pref"]) => (m.skill ? allS
 const allSkills = (pref: ActionContext["pref"]): CustomStyle[] => [...BUILT_IN, ...skills(pref)];
 
 /** The skill Make and Revise follow: one in Beacon Cloud is read as it is now, when they run. */
-const followed = async (m: MotionProps, kept: CustomStyle | undefined, env: TaskEnv) => (m.skill && isCloudSkill(m.skill) ? followCloudSkill(env, m.skill) : kept);
+// One kept on this Mac wins: an id that only looks like Beacon Cloud's (`skl-`) isn't asked of it.
+const followed = async (m: MotionProps, kept: CustomStyle | undefined, env: TaskEnv) => kept ?? (m.skill && isCloudSkill(m.skill) ? followCloudSkill(env, m.skill) : undefined);
 
 /** A skill file's text (a `.md` skill, a `.txt`): only a regular file, not a pipe or a device, which would block. */
 function readSkillFile(path: string): string {
@@ -497,18 +498,6 @@ function readSkillFile(path: string): string {
 /** The styles a motion graphic can take: the user's skills on this Mac, then those in Beacon Cloud (signed out or offline: none). */
 const CLOUD_WAIT = 4000;
 
-/** Beacon Cloud's list, asked once for a few seconds: Make All's jobs, and the dialog's queries, share one ask. */
-let cloudList: { at: number; list: Promise<Awaited<ReturnType<typeof cloudSkills>>> } | undefined;
-function sharedCloudList(secrets: Parameters<typeof cloudSkills>[0]) {
-  if (!cloudList || Date.now() - cloudList.at > 5000) {
-    const list = cloudSkills(secrets);
-    cloudList = { at: Date.now(), list };
-    list.catch(() => {
-      if (cloudList?.list === list) cloudList = undefined;
-    });
-  }
-  return cloudList.list;
-}
 
 async function styles(ctx: { pref: ActionContext["pref"]; secret?: TaskEnv["secret"]; saveSecret?: TaskEnv["saveSecret"] }) {
   // Its first words that aren't a heading (the heading is mostly its name).
@@ -521,7 +510,7 @@ async function styles(ctx: { pref: ActionContext["pref"]; secret?: TaskEnv["secr
       // A slow Beacon Cloud doesn't hold up Beacon's and this Mac's: past a few seconds, only those.
       let timer: ReturnType<typeof setTimeout> | undefined;
       const slow = new Promise<never>((_, stop) => (timer = setTimeout(() => stop(new Error("Beacon Cloud is slow")), CLOUD_WAIT)));
-      const got = await Promise.race([sharedCloudList({ secret: ctx.secret, saveSecret: ctx.saveSecret }), slow]).finally(() => clearTimeout(timer));
+      const got = await Promise.race([cloudSkills({ secret: ctx.secret, saveSecret: ctx.saveSecret }), slow]).finally(() => clearTimeout(timer));
       cloud = got.map((k) => ({ id: k.id, name: k.name, description: k.description, version: String(k.updated), builtIn: false, cloud: true }));
     } catch {
       // Signed out or offline: only this Mac's.
@@ -1002,7 +991,7 @@ export const motion = defineFeature({
       run: async ({ shape }, ctx) =>
         (await styles(ctx)).map(({ version, ...k }) => {
           const key = previewKey(k.id, version);
-          const made = (builtInPreview(k.id, shape) ?? readPreview(key, shape)) !== undefined;
+          const made = builtInPreview(k.id, shape) !== undefined || hasPreview(key, shape);
           const video = builtInVideo(k.id, shape) ?? (hasVideo(key, shape) ? "made" : undefined);
           return { ...k, shape, made, ...(made ? { previewId: `${key}-${shape}` } : {}), ...(made && video ? { video } : {}), making: previewing.has(`${key} ${shape}`) };
         }),

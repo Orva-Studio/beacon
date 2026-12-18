@@ -83,6 +83,8 @@ const file = (key: string, shape: Shape) => join(dir(), `${key}-${shape}.html`);
 /** A made preview recorded once, played as a video: a live page holds its libraries, slow to start. */
 export const videoFile = (key: string, shape: Shape) => join(dir(), `${key}-${shape}.mp4`);
 export const hasVideo = (key: string, shape: Shape) => existsSync(videoFile(key, shape));
+/** Made, without reading it: the list asks for every style's at once. */
+export const hasPreview = (key: string, shape: Shape) => existsSync(file(key, shape));
 
 export const readPreview = (key: string, shape: Shape): string | undefined => (existsSync(file(key, shape)) ? readFileSync(file(key, shape), "utf8") : undefined);
 
