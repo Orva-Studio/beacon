@@ -232,6 +232,10 @@ pub fn render(spec: &TextSpec) -> Result<Pixels> {
     let ctx = crate::cursor::bitmap(&mut data, pw, ph);
     ctx.set_should_antialias(true);
     ctx.set_allows_font_smoothing(false);
+    // Filled glyphs would snap to a quarter pixel and an outline (a stroked path) wouldn't: off by up to a pixel, the
+    // outline thin on one side of a letter and thick on the other.
+    ctx.set_allows_font_subpixel_quantization(false);
+    ctx.set_should_subpixel_quantize_fonts(false);
     ctx.set_line_join(core_graphics::context::CGLineJoin::CGLineJoinRound);
     let draw = |lines: &[core_text::line::CTLine], at: &[(f64, f64)]| {
         for (line, (x, y)) in lines.iter().zip(at) {
@@ -393,6 +397,43 @@ mod tests {
         assert!((9..=15).contains(&red), "{red} red pixels");
         assert!(white.abs_diff(before.len()) <= 2, "{white} white of {}", before.len());
         assert!(after.first().unwrap()[1] < 60 && after.last().unwrap()[1] < 60);
+    }
+
+    /// Runs of red (the outline) along a row or column of pixels, as (start, length).
+    fn red_runs(px: impl Iterator<Item = [u8; 4]>) -> Vec<(usize, usize)> {
+        let mut runs: Vec<(usize, usize)> = vec![];
+        for (i, p) in px.enumerate() {
+            let red = p[3] > 200 && p[0] > 200 && p[1] < 90;
+            match runs.last_mut() {
+                Some((s, n)) if red && *s + *n == i => *n += 1,
+                _ if red => runs.push((i, 1)),
+                _ => {}
+            }
+        }
+        runs
+    }
+
+    #[test]
+    fn an_outline_is_as_thick_on_every_side_of_every_letter() {
+        // Two centred lines of stems, wide enough that a whole line's offset would show.
+        let mut s = spec(Some(Outline { color: [1.0, 0.0, 0.0, 1.0], width: 8.0 }));
+        (s.text, s.width, s.height, s.size) = ("IIIIIIII IIIIIIII\nIIIIII".into(), 1400.0, 400.0, 120.0);
+        let p = render(&s).unwrap();
+        let (w, h) = (p.width as usize, p.height as usize);
+        let at = |x: usize, y: usize| -> [u8; 4] { p.data[(y * w + x) * 4..][..4].try_into().unwrap() };
+        for y in [h * 3 / 10, h * 7 / 10] {
+            let runs = red_runs((0..w).map(|x| at(x, y)));
+            assert!(runs.len() >= 12, "{} runs on row {y}", runs.len());
+            // Each stem: the red before it as wide as the red after it.
+            for pair in runs.chunks(2) {
+                if let [l, r] = pair {
+                    assert!(l.1.abs_diff(r.1) <= 1, "row {y}: {} px left of a stem, {} px right: {runs:?}", l.1, r.1);
+                }
+            }
+        }
+        let x = red_runs((0..w).map(|x| at(x, h * 3 / 10)))[0].0 + 12;
+        let runs = red_runs((0..h).map(|y| at(x, y)));
+        assert!(runs.len() >= 2 && runs[0].1.abs_diff(runs[1].1) <= 1, "above and below a stem: {runs:?}");
     }
 
     #[test]
