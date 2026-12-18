@@ -347,6 +347,8 @@ export const BUILTIN = {
         color: [1, 0.42, 0.16, 1],
         passes: [
           { primitive: "light-leak", envelope: "into", ease: "smooth", amount: 4, seed: 5, params: [1.4, 0.8] },
+          // Screened, so a dark next shot is lit too: exposure alone leaves black black, and the flash would vanish.
+          { primitive: "light-leak", envelope: "after", ease: "in", amount: 2, seed: 5, params: [1.4, 0.8] },
           { primitive: "exposure", envelope: "peak", ease: "in", amount: 1, params: [4] },
         ],
       },

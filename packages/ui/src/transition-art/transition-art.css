@@ -101,8 +101,8 @@
 }
 .tr-flash--warm {
   background-image: url("transition-art/flash--warm.webp");
-  --tr-n: 20;
-  --tr-mid: 47.37%;
+  --tr-n: 18;
+  --tr-mid: 35.29%;
 }
 .tr-flash {
   background-image: url("transition-art/flash.webp");
