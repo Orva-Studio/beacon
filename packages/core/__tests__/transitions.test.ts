@@ -46,6 +46,12 @@ test("a transition at a cut works on the whole picture: Dip is black at the cut,
   expect(t.duration).toBe(secondsToTicks(0.6));
   expect(core.doc(h).tracks.find((x) => x.clips.includes(t))!.name).toBe("Transitions");
   expect((await core.session(h)).selection).toEqual([t.id]);
+  // A style with a length of its own lasts that long: Flash's Warm Sweep, 0.5 s on the cut at 4 s.
+  await core.run(h, "edit.addTransition", { kind: "flash", style: "sweep", time: 4 });
+  const sweep = all().find((c) => c.type === "transition" && c.start > secondsToTicks(3))!;
+  // Centred on the cut, it rounds to an even count of frames.
+  expect(Math.abs(ticksToSeconds(sweep.duration) - 0.5)).toBeLessThan(0.04);
+  await core.undo(h);
 
   const { width, height } = core.doc(h).settings;
   const fps = core.doc(h).settings.fps;
