@@ -260,15 +260,18 @@ test.skipIf(!existsSync(VIDEO))("Copy and Paste Properties on an animated clip: 
   for (const j of (await core.import(h, [copy], { at: 20 })).jobs) await core.cancelJob(j).catch(() => {});
   const plain = core.doc(h).tracks.flatMap((t) => t.clips).find((c) => c.type === "video" && c.id !== clip.id)!;
   await core.run(h, "clip.set", { clip: clip.id, props: { transform: { opacity: 0.2 } } });
-  await core.run(h, "animation.add", { clip: clip.id, end: 4.4, duration: 1, easing: "backOut", to: { "transform.opacity": 1 } });
+  await core.run(h, "animation.add", { clip: clip.id, end: 4.4, duration: 1, easing: "backOut", to: { "transform.opacity": 1, "transform.x": 300 } });
   await core.run(h, "playhead.set", { time: 4.1 });
   expect(transform(4.1).opacity).toBeGreaterThan(1);
+  const xShown = transform(4.1).x;
+  expect(xShown).not.toBe(300);
   await core.run(h, "properties.copy", { clip: clip.id });
   await core.run(h, "playhead.set", { time: 0 });
   await core.run(h, "selection.set", { clips: [plain.id] });
   await core.run(h, "edit.pasteProperties", {});
   const pasted = core.doc(h).tracks.flatMap((t) => t.clips).find((c) => c.id === plain.id)!.props;
-  expect(pasted.transform).toMatchObject({ opacity: 1, scaleX: 1.1 });
+  // Only the field past its limit takes the held value; the framing is as shown.
+  expect(pasted.transform).toMatchObject({ opacity: 1, scaleX: 1.1, x: xShown });
   expect(pasted.crop).toMatchObject({ left: 40, top: 0, right: 0, bottom: 0 });
   await core.close(h);
 });

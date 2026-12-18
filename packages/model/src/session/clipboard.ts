@@ -85,8 +85,10 @@ export const CLIPBOARD_COMMANDS: SessionCommandDef[] = [
           if (!props[g.id] && !c.animations.some((a) => Object.keys(a.to).some((k) => k.startsWith(`${g.id}.`)))) continue;
           const stored = { ...g.defaults(), ...props[g.id] };
           const sampled = { ...stored, ...Object.fromEntries(g.animatable.map((f) => [f, shown[g.id]![f]])) };
-          // An overshooting ease (backOut) can pass a field's limits mid-block: then the values held there.
-          props[g.id] = g.schema.safeParse(sampled).success ? sampled : { ...stored, ...Object.fromEntries(g.animatable.map((f) => [f, editedValue(c, g.id, f, media, stored[f])])) };
+          // An overshooting ease (backOut) can pass a field's limits mid-block: that field takes the value held there.
+          const bad = new Set(g.schema.safeParse(sampled).error?.issues.map((i) => String(i.path[0])) ?? []);
+          for (const f of g.animatable) if (bad.has(f)) sampled[f] = editedValue(c, g.id, f, media, stored[f]);
+          props[g.id] = sampled;
         }
       }
       s.properties = clone({ props, effects: c.effects, type: c.type });
