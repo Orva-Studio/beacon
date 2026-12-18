@@ -300,6 +300,11 @@ export function StylePicker({
     if (wasRunning.current && !running) setMaking([]);
     wasRunning.current = running;
   }, [running]);
+  // Once the list says one is being made it speaks for it: failed or cancelled, it's offered again though others run.
+  useEffect(() => {
+    const told = new Set((listed ?? []).filter((k) => k.making || k.made).map((k) => `${k.id} ${shape}`));
+    setMaking((was) => (was.some((k) => told.has(k)) ? was.filter((k) => !told.has(k)) : was));
+  }, [listed, shape]);
   const busy = (s: Listed) => s.making || making.includes(`${s.id} ${shape}`);
   const missing = (styles ?? []).filter((s) => !s.made && !busy(s));
   const who = planner === "claude" ? "Claude" : planner === "gemini" ? "Gemini" : "OpenAI";

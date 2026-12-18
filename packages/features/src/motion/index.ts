@@ -498,6 +498,22 @@ function readSkillFile(path: string): string {
 /** The styles a motion graphic can take: the user's skills on this Mac, then those in Beacon Cloud (signed out or offline: none). */
 const CLOUD_WAIT = 4000;
 
+// Beacon Cloud's list asked two at a time: Make All's jobs don't all ask at once. Each its own ask, so one job's
+// cancel or a sign-out ends only its own.
+let cloudAsking = 0;
+const cloudWaiting: (() => void)[] = [];
+async function cloudInTurn<T>(ask: () => Promise<T>): Promise<T> {
+  if (cloudAsking >= 2) await new Promise<void>((go) => cloudWaiting.push(go));
+  else cloudAsking++;
+  try {
+    return await ask();
+  } finally {
+    const next = cloudWaiting.shift();
+    if (next) next();
+    else cloudAsking--;
+  }
+}
+
 
 async function styles(ctx: { pref: ActionContext["pref"]; secret?: TaskEnv["secret"]; saveSecret?: TaskEnv["saveSecret"] }) {
   // Its first words that aren't a heading (the heading is mostly its name).
@@ -508,14 +524,18 @@ async function styles(ctx: { pref: ActionContext["pref"]; secret?: TaskEnv["secr
   if (ctx.secret && ctx.saveSecret)
     try {
       // A slow Beacon Cloud doesn't hold up Beacon's and this Mac's: past a few seconds, only those.
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const slow = new Promise<never>((_, stop) => (timer = setTimeout(() => stop(new Error("Beacon Cloud is slow")), CLOUD_WAIT)));
-      const got = await Promise.race([cloudSkills({ secret: ctx.secret, saveSecret: ctx.saveSecret }), slow]).finally(() => clearTimeout(timer));
+      const got = await cloudInTurn(() => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const slow = new Promise<never>((_, stop) => (timer = setTimeout(() => stop(new Error("Beacon Cloud is slow")), CLOUD_WAIT)));
+        return Promise.race([cloudSkills({ secret: ctx.secret, saveSecret: ctx.saveSecret }), slow]).finally(() => clearTimeout(timer));
+      });
       cloud = got.map((k) => ({ id: k.id, name: k.name, description: k.description, version: String(k.updated), builtIn: false, cloud: true }));
     } catch {
       // Signed out or offline: only this Mac's.
     }
-  return [...mine, ...cloud];
+  // An id kept twice (one of this Mac's named like Beacon's or Beacon Cloud's) is listed as it's followed: the first.
+  const all = [...mine, ...cloud];
+  return all.filter((k, i) => all.findIndex((o) => o.id === k.id) === i);
 }
 
 /** One style: Beacon's or this Mac's without asking Beacon Cloud, which is asked only for one of its own. */
