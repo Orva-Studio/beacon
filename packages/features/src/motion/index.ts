@@ -34,7 +34,7 @@ import { KIND_GUIDE, KINDS, PieceSchema, tidy } from "./blocks";
 import { compose, revise, writeIdea, type Said } from "./compose";
 import { css, cssFamilies, page, template } from "./html";
 import { DEFAULT_LOOK, lookOf } from "./looks";
-import { BUILT_IN, builtInPreview, builtInVideo, hasPreview, hasVideo, PREVIEW_SECONDS, previewKey, readPreview, SAMPLE, SAMPLE_SAID, SHAPES, VIDEO_SIZE, videoFile, writePreview, type Shape } from "./styles";
+import { BUILT_IN, builtInPreview, builtInVideo, hasPreview, hasVideo, keyOfPreview, PREVIEW_SECONDS, previewKey, readPreview, SAMPLE, SAMPLE_SAID, SHAPES, VIDEO_SIZE, videoFile, writePreview, type Shape } from "./styles";
 
 export { KINDS, KIND_GUIDE, type Piece } from "./blocks";
 export { type Look } from "./looks";
@@ -1034,11 +1034,13 @@ export const motion = defineFeature({
     }),
     defineQuery({
       id: "motion.previewPage",
-      description: "A style's preview in a `shape`, once made (motion.previews says which are): the whole page, its size and length; `window.__seek(t)` sets its time. Each page holds its libraries, so it can be large (three.js alone is 750 KB)",
-      args: z.strictObject({ style: z.string().min(1), shape: ShapeArg }),
-      run: async ({ style, shape }, ctx) => {
-        const found = (await styleOf(ctx, style)) ?? fail(`no style "${style}": motion.previews lists them`);
-        const html = builtInPreview(style, shape) ?? readPreview(previewKey(style, found.version), shape) ?? fail(`${found.name}'s ${SHAPES[shape].label} preview isn't made yet: motion.preview makes it`);
+      description: "A style's preview in a `shape`, once made (motion.previews says which are): the whole page, its size and length (`previewId` from motion.previews reads it without listing the styles again); `window.__seek(t)` sets its time. Each page holds its libraries, so it can be large (three.js alone is 750 KB)",
+      args: z.strictObject({ style: z.string().min(1), shape: ShapeArg, previewId: z.string().optional() }),
+      run: async ({ style, shape, previewId }, ctx) => {
+        const known = previewId === undefined ? undefined : keyOfPreview(style, shape, previewId);
+        const kept = builtInPreview(style, shape) ?? (known ? readPreview(known, shape) : undefined);
+        const found = kept ? undefined : ((await styleOf(ctx, style)) ?? fail(`no style "${style}": motion.previews lists them`));
+        const html = kept ?? readPreview(previewKey(style, found!.version), shape) ?? fail(`${found!.name}'s ${SHAPES[shape].label} preview isn't made yet: motion.preview makes it`);
         const d = previewDrawing(shape, ctx);
         return { page: pageOf(html, d), width: d.width, height: d.height, length: d.length };
       },
@@ -1046,11 +1048,13 @@ export const motion = defineFeature({
     defineQuery({
       id: "motion.previewVideo",
       description: "A style's preview in a `shape` as recorded on this Mac (motion.previews' `video` is \"made\"): the MP4, base64",
-      args: z.strictObject({ style: z.string().min(1), shape: ShapeArg }),
-      run: async ({ style, shape }, ctx) => {
-        const found = (await styleOf(ctx, style)) ?? fail(`no style "${style}": motion.previews lists them`);
-        const path = videoFile(previewKey(style, found.version), shape);
-        return { data: (existsSync(path) ? readFileSync(path) : fail(`${found.name}'s ${SHAPES[shape].label} preview isn't recorded`)).toString("base64") };
+      args: z.strictObject({ style: z.string().min(1), shape: ShapeArg, previewId: z.string().optional() }),
+      run: async ({ style, shape, previewId }, ctx) => {
+        // Its listed previewId names the file: no Beacon Cloud listing for each card.
+        const known = previewId === undefined ? undefined : keyOfPreview(style, shape, previewId);
+        const found = known ? undefined : ((await styleOf(ctx, style)) ?? fail(`no style "${style}": motion.previews lists them`));
+        const path = videoFile(known ?? previewKey(style, found!.version), shape);
+        return { data: (existsSync(path) ? readFileSync(path) : fail(`${found?.name ?? style}'s ${SHAPES[shape].label} preview isn't recorded`)).toString("base64") };
       },
     }),
     defineQuery({

@@ -27,7 +27,7 @@ type Page = { page: string; width: number; height: number; length: number };
 
 /** A made preview, asked for on its own: each page holds its libraries, too much to send again with every change to the list. */
 function MadePreview({ host, style, shape, id, box }: { host: Host; style: string; shape: Shape; id: string; box: { w: number; h: number } }) {
-  const page = useQuery<Page>(host, "motion.previewPage", { style, shape }, id);
+  const page = useQuery<Page>(host, "motion.previewPage", { style, shape, previewId: id }, id);
   return page ? <LivePage {...page} box={box} /> : null;
 }
 
@@ -61,7 +61,7 @@ function loadVideo(host: Host, style: string, shape: Shape, id: string, src: str
   if (!p) {
     const bytes =
       src.startsWith("made:")
-        ? host.query("motion.previewVideo", { style, shape }).then((r) => Uint8Array.from(atob((r as { data: string }).data), (c) => c.charCodeAt(0)))
+        ? host.query("motion.previewVideo", { style, shape, previewId: id }).then((r) => Uint8Array.from(atob((r as { data: string }).data), (c) => c.charCodeAt(0)))
         : fetch(src).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`${r.status}`))));
     p = bytes.then((b) => {
       const url = URL.createObjectURL(new Blob([b], { type: "video/mp4" }));

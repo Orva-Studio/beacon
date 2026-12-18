@@ -77,12 +77,21 @@ const dir = () => join(process.env.BEACON_CACHE_DIR ?? join(homedir(), "Library/
 /** Raised when how a preview is asked for changes (the sample, a style's instructions): every preview is made again. */
 const RECIPE = "2";
 
-// An id changed to fit a file name ("brand/a", "brand.a") hashed too, so two don't share one; others keep the keys
-// already made under them.
+/** An id as the start of a file name: word characters, at most 80 of them. */
+const safeId = (id: string) => id.replace(/[^\w-]/g, "_").slice(0, 80);
+
+// An id changed to fit a file name ("brand/a", "brand.a", a long one) hashed too, so two don't share one; others keep
+// the keys already made under them.
 export const previewKey = (id: string, version: string) => {
-  const safe = id.replace(/[^\w-]/g, "_");
+  const safe = safeId(id);
   return `${safe}-${createHash("sha256").update(`${RECIPE}\n${safe === id ? "" : `${id}\n`}${version}`).digest("hex").slice(0, 12)}`;
 };
+
+/** The key in a listed `previewId` (`<key>-<shape>`), if it is one of this style's: read without listing the styles. */
+export function keyOfPreview(id: string, shape: Shape, previewId: string) {
+  const m = new RegExp(`^(${safeId(id).replace(/[^\w]/g, "\\$&")}-[0-9a-f]{12})-${shape}$`).exec(previewId);
+  return m?.[1];
+}
 
 const file = (key: string, shape: Shape) => join(dir(), `${key}-${shape}.html`);
 /** A made preview recorded once, played as a video: a live page holds its libraries, slow to start. */
