@@ -472,14 +472,14 @@ export const actions = [
   defineAction({
     id: "edit.pasteProperties",
     duplicates: "clip.pasteProperties",
-    description: "Apply the copied properties and effects to the selected clips (⇧⌘V)",
+    description: "Apply the copied properties and effects to the selected clips (⇧⌘V); an animated clip under the playhead takes them where it is at the playhead",
     args: none,
     resolve: (_, ctx) => {
       const copied = ctx.session.properties;
       if (!copied) throw new Error("no properties have been copied");
       const clips = selectedClips(ctx);
       if (!clips.length) throw new Error("select media first");
-      return { label: "Paste Properties", steps: [{ command: "clip.pasteProperties", args: { clips: clips.map((c) => c.id), ...copied } }] };
+      return { label: "Paste Properties", steps: [{ command: "clip.pasteProperties", args: { clips: clips.map((c) => c.id), ...copied, at: playhead(ctx) } }] };
     },
   }),
   defineAction({

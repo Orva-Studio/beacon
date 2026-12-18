@@ -93,23 +93,28 @@ export function TransitionTab({ clip, host }: { clip: Clip; host: Host }) {
   const mid = ticksToSeconds(clip.start + clip.duration / 2);
   const { controls } = styled(recipe(t.kind, t.recipe), t.style);
   const yours = useYours();
-  const kinds = [
-    ...Object.entries(TRANSITION_RECIPES).map(([id, { name }]) => ({ id, name })),
+  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+  const builtIn = Object.entries(TRANSITION_RECIPES)
+    .map(([id, { name }]) => ({ id, name }))
+    .sort(byName);
+  const saved = [
     ...yours.map((y) => ({ id: y.kind, name: y.recipe.name })),
     // One whose saved recipe was deleted since still draws from its copy.
     ...(t.recipe && !yours.some((y) => y.kind === t.kind) ? [{ id: t.kind, name: t.recipe.name }] : []),
-  ];
+  ].sort(byName);
+  const option = ({ id, name }: { id: string; name: string }) => (
+    <option key={id} value={id}>
+      {name}
+    </option>
+  );
   return (
     <Section>
       <div className="flex flex-col gap-3 py-1" data-transition-tab>
         <label className="flex flex-col gap-1">
           <Heading>Transition</Heading>
           <Select value={t.kind} onChange={(e) => host.run("edit.addTransition", { kind: e.target.value, time: mid })} data-transition-kind>
-            {kinds.map(({ id, name }) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
+            {builtIn.map(option)}
+            {saved.length > 0 && <optgroup label="Yours">{saved.map(option)}</optgroup>}
           </Select>
         </label>
         <Slider

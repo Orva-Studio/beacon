@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { clipSpeed } from "../evaluate";
-import { clone, copyClips } from "../edit";
+import { clipSpeed, mediaTimeAt, resolveProps } from "../evaluate";
+import { clone, copyClips, editedValue } from "../edit";
 import { secondsToTicks, ticksToSeconds } from "../ticks";
 import { topClips, sessionCommand, type Session, type SessionCommandDef, type CopiedProperties } from "./shared";
 
@@ -66,7 +66,7 @@ export const CLIPBOARD_COMMANDS: SessionCommandDef[] = [
   sessionCommand({
     id: "properties.copy",
     description:
-      "Copy a clip's properties (transform, crop, cursor, audio, callout style... and its effects) for `clip.pasteProperties`: the given clip, else the first selected one (Copy Properties, ⇧⌘C)",
+      "Copy a clip's properties (transform, crop, cursor, audio, callout style... and its effects) for `clip.pasteProperties`: the given clip, else the first selected one (Copy Properties, ⇧⌘C). Animated fields are copied as they are at the playhead when it is over the clip",
     args: z.strictObject({ clip: z.string().optional() }),
     apply: (s, { clip }, { project, registry }) => {
       const id = clip ?? s.selection[0];
@@ -75,6 +75,22 @@ export const CLIPBOARD_COMMANDS: SessionCommandDef[] = [
       // Which stream it shows and a group's own tracks belong to the clip, not its look.
       const own = new Set(registry.groupsFor(c.type).filter((g) => g.nested || g.identity).map((g) => g.id));
       const props = Object.fromEntries(Object.entries(c.props).filter(([k]) => !own.has(k))) as CopiedProperties["props"];
+      // What the clip shows at the playhead, not the base its animations hide.
+      const at = secondsToTicks(s.playhead);
+      if (c.animations.length && at >= c.start && at < c.start + c.duration) {
+        const media = mediaTimeAt(c, at);
+        const shown = resolveProps(registry, c, media);
+        for (const g of registry.groupsFor(c.type)) {
+          if (own.has(g.id) || !g.animatable?.length) continue;
+          if (!props[g.id] && !c.animations.some((a) => Object.keys(a.to).some((k) => k.startsWith(`${g.id}.`)))) continue;
+          const stored = { ...g.defaults(), ...props[g.id] };
+          const sampled = { ...stored, ...Object.fromEntries(g.animatable.map((f) => [f, shown[g.id]![f]])) };
+          // An overshooting ease (backOut) can pass a field's limits mid-block: that field takes the value held there.
+          const bad = new Set(g.schema.safeParse(sampled).error?.issues.map((i) => String(i.path[0])) ?? []);
+          for (const f of g.animatable) if (bad.has(f)) sampled[f] = editedValue(c, g.id, f, media, stored[f]);
+          props[g.id] = sampled;
+        }
+      }
       s.properties = clone({ props, effects: c.effects, type: c.type });
     },
   }),

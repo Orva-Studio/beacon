@@ -12,6 +12,7 @@ feature lands and when it is checked.
 ## Even text outlines (`fix/text-outline`)
 ## Start Screen again (`feat/start-screen`)
 ## Beacon stays open when its last window closes (`fix/stay-open-last-window`)
+## Copy and Paste Properties on animated clips (`fix/transition-menu-order`)
 
 ### Checked headless only
 
@@ -65,6 +66,11 @@ feature lands and when it is checked.
 ### Not checked yet
 
 - By hand: ⌘W in a project does nothing; Window › Close Window closes it and Beacon stays in the Dock; a Dock click brings the start screen; ⌘N and ⌘O with no window; ⌘Q still quits; a key given to Close Window in Settings › Shortcuts works.
+| **⇧⌘C copies what the clip shows at the playhead** (its animated position, size, crop… there, not the base its animations hide); **⇧⌘V pastes where the clip is at the playhead** (into the animation block holding it then, as an inspector edit; the base before the animations untouched), one undo step | 2026-12-18 | (this branch) | core test (copy at 2 s, paste at 4 s on a clip zoomed to 140% then 110%: 140% at 4 s, the start unchanged, undo exact); UI flow pressing ⇧⌘C / ⇧⌘V |
+
+### Not checked yet
+
+- By hand: on an animated clip (a stitched one too), park on a framing, ⇧⌘C, move the playhead past the last keyframe, ⇧⌘V: it holds that framing there; ⌘Z puts it back. On a clip with no animations, ⇧⌘V as before.
 
 ## Send to AI (`feat/send-to-ai`)
 

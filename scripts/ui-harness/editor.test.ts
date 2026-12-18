@@ -4,7 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { asAuthor, LocalCore } from "@beacon/core";
 import { DerivedData } from "@beacon/render";
-import { assetName, EASINGS, ease, evaluate, keysLabel, mediaBounds, projectDuration, secondsToTicks, ticksToSeconds, trimBounds, type Clip, type SourceDef } from "@beacon/model";
+import { assetName, EASINGS, ease, evaluate, keysLabel, mediaBounds, mediaTimeAt, resolveProps, projectDuration, secondsToTicks, ticksToSeconds, trimBounds, type Clip, type SourceDef } from "@beacon/model";
 import { openPage } from "./browser";
 import { serveUi } from "./serve";
 import { setOpenPage } from "../../packages/features/src/cloud/auth";
@@ -7581,6 +7581,12 @@ test.skipIf(skip)("Yours: a transition an agent saved shows in the Transitions p
   expect(t.props.transition).toMatchObject({ kind, recipe });
   await page.until("!!document.querySelector('[data-transition-kind]')");
   expect(await page.evaluate<string>("document.querySelector('[data-transition-kind]').value")).toBe(kind);
+  // The menu: Beacon's transitions A–Z, then the user's own in a group of their own.
+  const menu = await page.evaluate<{ builtIn: string[]; yours: string[] }>(`(() => { const s = document.querySelector('[data-transition-kind]'); return { builtIn: [...s.children].filter((o) => o.tagName === 'OPTION').map((o) => o.textContent), yours: [...s.querySelectorAll('optgroup[label="Yours"] option')].map((o) => o.textContent) }; })()`);
+  expect(menu.builtIn.length).toBeGreaterThan(30);
+  expect(menu.builtIn).toEqual([...menu.builtIn].sort((a, b) => a.localeCompare(b)));
+  expect(menu.builtIn[0]).toBe("Blocks");
+  expect(menu.yours).toEqual(["Centre Iris"]);
   // Deleted from Yours: gone from the tab, while the placed one keeps its copy and its name in the menu.
   await page.hover(...(await centre(`[data-item="transition:${kind}"]`)));
   await page.click(...(await centre(`[data-yours-delete="${kind}"]`)));
@@ -7839,5 +7845,29 @@ test.skipIf(skip)("Send to AI: shown while there are comments; the first press a
   } finally {
     for (const c of comments()) await run("comment.remove", { comment: c.id });
     await page.evaluate("for (const t of window.harness.replica.get().tasks) if (t.state !== 'running') window.harness.replica.dismissTask(t.id)");
+  }
+}, 30_000);
+
+test.skipIf(skip)("Copy and Paste Properties (⇧⌘C, ⇧⌘V) on an animated clip: the framing shown at one time is pasted where the clip is at the playhead", async () => {
+  const steps = (await ui.core.history(ui.handle)).undo.length;
+  const c = clips().find((x) => x.type === "screen")!;
+  const from = ticksToSeconds(c.start);
+  const shown = (t: number) => {
+    const k = clip(c.id);
+    return resolveProps(ui.core.registry, k, mediaTimeAt(k, secondsToTicks(t))).transform as { scaleX: number };
+  };
+  try {
+    await run("animation.add", { clip: c.id, end: from + 1, duration: 0.5, to: { "transform.scaleX": 1.4, "transform.scaleY": 1.4 } });
+    await run("animation.add", { clip: c.id, end: from + 3, duration: 0.5, to: { "transform.scaleX": 1.1, "transform.scaleY": 1.1 } });
+    await select([c.id]);
+    await run("playhead.set", { time: from + 2 });
+    await page.key("c", "KeyC", ["meta", "shift"]);
+    await Bun.sleep(300);
+    await run("playhead.set", { time: from + 4 });
+    await page.key("v", "KeyV", ["meta", "shift"]);
+    await arrived(() => Math.abs(shown(from + 4).scaleX - 1.4) < 1e-6);
+    expect(shown(from + 4).scaleX).toBeCloseTo(shown(from + 2).scaleX, 6);
+  } finally {
+    for (let n = (await ui.core.history(ui.handle)).undo.length - steps; n > 0; n--) await ui.core.undo(ui.handle);
   }
 }, 30_000);
