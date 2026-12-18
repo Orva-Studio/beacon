@@ -77,7 +77,12 @@ const dir = () => join(process.env.BEACON_CACHE_DIR ?? join(homedir(), "Library/
 /** Raised when how a preview is asked for changes (the sample, a style's instructions): every preview is made again. */
 const RECIPE = "2";
 
-export const previewKey = (id: string, version: string) => `${id.replace(/[^\w-]/g, "_")}-${createHash("sha256").update(`${RECIPE}\n${version}`).digest("hex").slice(0, 12)}`;
+// An id changed to fit a file name ("brand/a", "brand.a") hashed too, so two don't share one; others keep the keys
+// already made under them.
+export const previewKey = (id: string, version: string) => {
+  const safe = id.replace(/[^\w-]/g, "_");
+  return `${safe}-${createHash("sha256").update(`${RECIPE}\n${safe === id ? "" : `${id}\n`}${version}`).digest("hex").slice(0, 12)}`;
+};
 
 const file = (key: string, shape: Shape) => join(dir(), `${key}-${shape}.html`);
 /** A made preview recorded once, played as a video: a live page holds its libraries, slow to start. */

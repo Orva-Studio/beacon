@@ -538,8 +538,12 @@ async function styles(ctx: { pref: ActionContext["pref"]; secret?: TaskEnv["secr
     try {
       // A slow Beacon Cloud doesn't hold up Beacon's and this Mac's: past a few seconds, only those.
       // Its turn's wait counts too: past a few seconds in all, only Beacon's and this Mac's (the ask given up on).
-      const deadline = patient ? undefined : AbortSignal.timeout(CLOUD_WAIT);
-      const got = await cloudInTurn(() => cloudSkills({ secret: ctx.secret, saveSecret: ctx.saveSecret }, deadline), deadline);
+      // A job's own cancel takes it out of the queue; the picker's deadline bounds the sign-in's renewal too.
+      const deadline = patient ? jobSignal() : AbortSignal.timeout(CLOUD_WAIT);
+      const ask = cloudInTurn(() => cloudSkills({ secret: ctx.secret, saveSecret: ctx.saveSecret }, deadline), deadline);
+      const given = patient || !deadline ? undefined : new Promise<never>((_, stop) => deadline.addEventListener("abort", () => stop(deadline.reason), { once: true }));
+      given?.catch(() => {});
+      const got = await (given ? Promise.race([ask, given]) : ask);
       cloud = got.map((k) => ({ id: k.id, name: k.name, description: k.description, version: String(k.updated), builtIn: false, cloud: true }));
     } catch {
       // Signed out or offline: only this Mac's.
