@@ -1,7 +1,8 @@
-import { closeSync, constants, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, extname, join } from "node:path";
+import { createHash } from "node:crypto";
+import { closeSync, constants, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, extname, join } from "node:path";
 import { z } from "zod";
-import { ensureFonts, renderHtml } from "@beacon/media";
+import { ensureFonts, jobSignal, renderHtml } from "@beacon/media";
 import {
   clipEnd,
   defineAction,
@@ -27,14 +28,16 @@ import {
 } from "@beacon/model";
 import { streamOf } from "../media";
 import { heardWords, regionOfClip, timelineSpan, trackIndex } from "../broll";
+import { cloudSkills, followCloudSkill, isCloudSkill } from "../cloud/skills";
 import { CustomStylesSchema, styleFromFile, type CustomStyle } from "../text-file";
 import { KIND_GUIDE, KINDS, PieceSchema, tidy } from "./blocks";
 import { compose, revise, writeIdea, type Said } from "./compose";
 import { css, cssFamilies, page, template } from "./html";
-import { DEFAULT_LOOK, lookOf, LOOKS } from "./looks";
+import { DEFAULT_LOOK, lookOf } from "./looks";
+import { BUILT_IN, builtInPreview, builtInVideo, hasPreview, hasVideo, keyOfPreview, PREVIEW_SECONDS, previewKey, readPreview, SAMPLE, SAMPLE_SAID, SHAPES, VIDEO_SIZE, videoFile, writePreview, type Shape } from "./styles";
 
 export { KINDS, KIND_GUIDE, type Piece } from "./blocks";
-export { LOOKS, type Look } from "./looks";
+export { type Look } from "./looks";
 export { CONTRACT as MOTION_CONTRACT, page as motionPage } from "./html";
 
 const TRACK = "Motion graphics";
@@ -59,12 +62,9 @@ const motionGroup = z.strictObject({
   /** Which prompt it is made from: Auto's (`prompt`) or the one typed (`manual`). */
   source: z.enum(["auto", "manual"]),
   manual: z.string().max(1000),
-  /** Its design (a Look's id), and whether words come in as they are said or all at once. */
-  look: z.string(),
-  timing: z.enum(["speech", "together"]),
   /** An image (an asset) whose design Make recreates and animates. */
   reference: z.string().optional().meta({ asset: "image" }),
-  /** One of the user's skills (`motion.skills`) Make and Revise follow: its look and rules. */
+  /** Its style: one of Beacon's (`beacon-…`), the user's skills (`motion.skills`) or Beacon Cloud's, which Make and Revise follow. */
   skill: z.string().optional(),
   /** Every composition made (the inside of its page's body) and its drawing, an earlier one picked again; `shown` is the one in the clip. */
   takes: z.array(z.strictObject({ prompt: z.string(), html: z.string(), assetId: z.string().optional(), cost: z.number().nonnegative().optional(), by: z.string().optional() })),
@@ -169,16 +169,19 @@ const commands = [
   defineCommand({
     id: "motion.style",
     description:
-      "Change motion graphics clips' Look (`look`, a motion.looks id), `timing` (speech: each word as it is said; together: all at once) or `skill` (a motion.skills id the next Make and Revise follow, one not there read as none; null: none): `clips`, else every motion graphic in the project. Their drawings change once motion.render draws them again; a skill only changes what is made next",
-    args: z.strictObject({ clips: z.array(z.string().min(1)).optional(), look: z.string().min(1).optional(), timing: z.enum(["speech", "together"]).optional(), skill: z.string().min(1).nullable().optional() }),
-    apply(doc, { clips, look, timing, skill }, ctx) {
-      if (look && !LOOKS.some((l) => l.id === look)) throw new Error(`no Look "${look}"; there are: ${LOOKS.map((l) => l.id).join(", ")}`);
+      "Change motion graphics clips' style (`style`, or `skill` as older agents say: an id motion.previews lists, Beacon's own, the user's skills or Beacon Cloud's, that the next Make and Revise follow, one not there read as none; null: none): `clips`, else every motion graphic in the project. Only what is made next changes",
+    args: z.strictObject({
+      clips: z.array(z.string().min(1)).optional(),
+      skill: z.string().min(1).nullable().optional(),
+      style: z.string().min(1).nullable().optional(),
+    }),
+    apply(doc, { clips, skill: asSkill, style }, ctx) {
+      // The app calls them styles; the saved field and older agents say skill.
+      const skill = asSkill === undefined ? style : asSkill;
       const chosen = clips ? clips.map((id) => findClip(doc, ctx.registry, id).clip) : motionClips(doc);
       for (const c of chosen) {
         const m = motionOf(c);
         if (c.type !== "motion" || !m) throw new Error(`clip "${c.id}" isn't a motion graphic`);
-        if (look) m.look = look;
-        if (timing) m.timing = timing;
         if (skill === null) delete m.skill;
         else if (skill) m.skill = skill;
       }
@@ -237,11 +240,10 @@ const key = (env: { secret: (id: string) => Promise<string | undefined> }, plann
  * is drawn up to the clip's end in its own time, so a clip trimmed at its start keeps playing from where it was cut.
  */
 function drawing(clip: Clip, ctx: Pick<ActionContext, "project" | "registry">, keep: boolean) {
-  const m = motionOf(clip)!;
   const [, , w, h] = regionOfClip(clip, ctx.project, ctx.registry);
   // Even, as the encoder wants.
   const even = (v: number) => Math.max(2, Math.round(v / 2) * 2);
-  return { width: even(w), height: even(h), length: ticksToSeconds((keep ? (clip.mediaStart ?? 0) : 0) + clip.duration), look: lookOf(m.look), timing: m.timing, fallbackFont: textFont(ctx), keep };
+  return { width: even(w), height: even(h), length: ticksToSeconds((keep ? (clip.mediaStart ?? 0) : 0) + clip.duration), look: lookOf(DEFAULT_LOOK), timing: "speech" as const, fallbackFont: textFont(ctx), keep };
 }
 
 /** A composition drawn into the project's media/Motion graphics folder, its page kept beside it, as `asset.add` takes it. */
@@ -286,9 +288,7 @@ const add = defineAction({
         why: "",
         source: prompt ? "manual" : "auto",
         manual: prompt ?? "",
-        look: lookOf(String(ctx.pref("motionLook"))).id,
-        ...(skills(ctx.pref).some((k) => k.id === lastSkill(ctx.pref)) ? { skill: lastSkill(ctx.pref) } : {}),
-        timing: "speech",
+        ...(isCloudSkill(lastSkill(ctx.pref)) || allSkills(ctx.pref).some((k) => k.id === lastSkill(ctx.pref)) ? { skill: lastSkill(ctx.pref) } : {}),
         takes: [],
         shown: -1,
       } satisfies MotionProps,
@@ -473,7 +473,14 @@ const lastSkill = (pref: ActionContext["pref"]): string => {
 };
 
 /** A clip's skill, as the author is given it; one deleted since it was picked is none. */
-const skillOf = (m: MotionProps, pref: ActionContext["pref"]) => (m.skill ? skills(pref).find((k) => k.id === m.skill) : undefined);
+const skillOf = (m: MotionProps, pref: ActionContext["pref"]) => (m.skill ? allSkills(pref).find((k) => k.id === m.skill) : undefined);
+
+/** Beacon's own styles, then the user's skills on this Mac. */
+const allSkills = (pref: ActionContext["pref"]): CustomStyle[] => [...BUILT_IN, ...skills(pref)];
+
+/** The skill Make and Revise follow: one in Beacon Cloud is read as it is now, when they run. */
+// One kept on this Mac wins: an id that only looks like Beacon Cloud's (`skl-`) isn't asked of it.
+const followed = async (m: MotionProps, kept: CustomStyle | undefined, env: TaskEnv) => kept ?? (m.skill && isCloudSkill(m.skill) ? followCloudSkill(env, m.skill) : undefined);
 
 /** A skill file's text (a `.md` skill, a `.txt`): only a regular file, not a pipe or a device, which would block. */
 function readSkillFile(path: string): string {
@@ -487,6 +494,213 @@ function readSkillFile(path: string): string {
     closeSync(fd);
   }
 }
+
+/** The styles a motion graphic can take: the user's skills on this Mac, then those in Beacon Cloud (signed out or offline: none). */
+const CLOUD_WAIT = 4000;
+
+// Beacon Cloud's list asked two at a time: Make All's jobs don't all ask at once. Each its own ask, so one job's
+// cancel or a sign-out ends only its own; one given up on (its deadline passed) leaves the queue, or its ask is aborted.
+let cloudAsking = 0;
+const cloudWaiting: (() => void)[] = [];
+async function cloudInTurn<T>(ask: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (cloudAsking >= 2)
+    await new Promise<void>((go, stop) => {
+      const turn = () => {
+        signal?.removeEventListener("abort", left);
+        go();
+      };
+      const left = () => {
+        cloudWaiting.splice(cloudWaiting.indexOf(turn), 1);
+        stop(signal!.reason);
+      };
+      signal?.throwIfAborted();
+      signal?.addEventListener("abort", left, { once: true });
+      cloudWaiting.push(turn);
+    });
+  else cloudAsking++;
+  try {
+    return await ask();
+  } finally {
+    const next = cloudWaiting.shift();
+    if (next) next();
+    else cloudAsking--;
+  }
+}
+
+/** Every style. `patient` (a job making one): Beacon Cloud is waited for, its turn and answer, however long. */
+async function styles(ctx: { pref: ActionContext["pref"]; secret?: TaskEnv["secret"]; saveSecret?: TaskEnv["saveSecret"] }, patient = false) {
+  // Its first words that aren't a heading (the heading is mostly its name).
+  const firstLine = (text: string) => text.split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("#") && !l.startsWith("---")) ?? "";
+  const listed = (k: CustomStyle, builtIn: boolean) => ({ id: k.id, name: k.name, description: firstLine(k.text).slice(0, 200), version: k.text, builtIn, cloud: false });
+  const mine = [...BUILT_IN.map((k) => listed(k, true)), ...skills(ctx.pref).map((k) => listed(k, false))];
+  let cloud: ReturnType<typeof listed>[] = [];
+  if (ctx.secret && ctx.saveSecret)
+    try {
+      // A slow Beacon Cloud doesn't hold up Beacon's and this Mac's: past a few seconds, only those.
+      // Its turn's wait counts too: past a few seconds in all, only Beacon's and this Mac's (the ask given up on).
+      // A job's own cancel takes it out of the queue; the picker's deadline bounds the sign-in's renewal too.
+      const deadline = patient ? jobSignal() : AbortSignal.timeout(CLOUD_WAIT);
+      const ask = cloudInTurn(() => cloudSkills({ secret: ctx.secret, saveSecret: ctx.saveSecret }, deadline), deadline);
+      const given = patient || !deadline ? undefined : new Promise<never>((_, stop) => deadline.addEventListener("abort", () => stop(deadline.reason), { once: true }));
+      given?.catch(() => {});
+      const got = await (given ? Promise.race([ask, given]) : ask);
+      cloud = got.map((k) => ({ id: k.id, name: k.name, description: k.description, version: String(k.updated), builtIn: false, cloud: true }));
+    } catch {
+      // Signed out or offline: only this Mac's.
+    }
+  // An id kept twice (one of this Mac's named like Beacon's or Beacon Cloud's) is listed as it's followed: the first.
+  const all = [...mine, ...cloud];
+  return all.filter((k, i) => all.findIndex((o) => o.id === k.id) === i);
+}
+
+/** One style: Beacon's or this Mac's without asking Beacon Cloud, which is asked only for one of its own. */
+async function styleOf(ctx: Parameters<typeof styles>[0], id: string, patient = false) {
+  return (await styles({ pref: ctx.pref })).find((k) => k.id === id) ?? (await styles(ctx, patient)).find((k) => k.id === id);
+}
+
+/** How a style's preview is drawn: the sample's shape and length in the default Look, its words as the sample says them. */
+const previewDrawing = (shape: Shape, ctx: Pick<CommandContext, "registry">) => ({
+  width: SHAPES[shape].width,
+  height: SHAPES[shape].height,
+  length: PREVIEW_SECONDS,
+  look: lookOf(DEFAULT_LOOK),
+  timing: "speech" as const,
+  fallbackFont: textFont(ctx),
+});
+
+/**
+ * Previews' pages as built last, by their composition and drawing: a page embeds its libraries (three.js is 750 KB), and
+ * the dialog asks for the list again each time a preview's Make moves on.
+ */
+const pages = new Map<string, string>();
+function pageOf(html: string, d: ReturnType<typeof previewDrawing>): string {
+  const key = `${createHash("sha256").update(html).digest("hex")} ${d.width}x${d.height} ${d.fallbackFont}`;
+  const built = pages.get(key) ?? page(html, d);
+  pages.delete(key);
+  pages.set(key, built);
+  // The dialog's styles in both shapes, with room to spare.
+  if (pages.size > 40) pages.delete(pages.keys().next().value!);
+  return built;
+}
+
+/** Previews being made (`<key> <shape>`), so one asked for twice (the dialog reopened meanwhile, an agent) is paid for once. */
+const previewing = new Set<string>();
+
+/**
+ * At most two previews made at once, the rest waiting their turn: Make All on many styles would otherwise ask the
+ * model for them all together and draw each at full size side by side.
+ */
+const PREVIEW_SLOTS = 2;
+let previewsRunning = 0;
+const previewQueue: (() => void)[] = [];
+async function inTurn<T>(waiting: () => void, work: () => Promise<T>): Promise<T> {
+  if (previewsRunning >= PREVIEW_SLOTS) {
+    waiting();
+    // Cancelled while waiting: out of the queue at once, so it isn't still listed as being made.
+    const signal = jobSignal();
+    await new Promise<void>((go, stop) => {
+      const turn = () => {
+        signal?.removeEventListener("abort", left);
+        go();
+      };
+      const left = () => {
+        previewQueue.splice(previewQueue.indexOf(turn), 1);
+        stop(new Error("cancelled"));
+      };
+      signal?.throwIfAborted();
+      signal?.addEventListener("abort", left, { once: true });
+      previewQueue.push(turn);
+    });
+  } else previewsRunning++;
+  try {
+    return await work();
+  } finally {
+    const next = previewQueue.shift();
+    if (next) next();
+    else previewsRunning--;
+  }
+}
+
+const ShapeArg = z.enum(["wide", "tall"]).describe("wide: 16:9 (1920×1080), tall: 9:16 (1080×1920)");
+
+const preview = defineAction({
+  id: "motion.preview",
+  description:
+    "Make a style's preview (`style`: an id motion.previews lists) in a `shape`: the model chosen in Settings › AI makes the same short sample graphic in that style, kept in Beacon's cache for every project and shown by motion.previews and the Style dialog. It costs a Make (about $0.15 with OpenAI, $0.30 with Claude) on the user's key: ask them first. Made again only when the style's text changes. Runs as a job; nothing in the project changes",
+  args: z.strictObject({ style: z.string().min(1), shape: ShapeArg }),
+  resolve: ({ style, shape }, ctx) => {
+    const planner = String(ctx.pref(PLANNER));
+    // Beacon's own are made already: at most recorded, which needs no model.
+    if (planner === "apple" && !BUILT_IN.some((b) => b.id === style)) throw new Error("a style's preview needs OpenAI or Claude to make it: choose one in Settings › AI");
+    const d = previewDrawing(shape, ctx);
+    return {
+      label: "Make Style Preview",
+      steps: [],
+      task: {
+        label: `Style Preview (${SHAPES[shape].label})`,
+        run: async (env) => {
+          const found = await styleOf({ pref: env.pref, secret: env.secret, saveSecret: env.saveSecret }, style, true);
+          if (!found) throw new Error(`no style "${style}": motion.previews lists them`);
+          const named = previewKey(style, found.version);
+          const done = () => ({ label: "Make Style Preview", steps: [] });
+          const busy = `${named} ${shape}`;
+          if (previewing.has(busy)) throw new Error(`${found.name}'s preview is being made already`);
+          // Recorded once, from the page made: played as a video, it shows at once.
+          const record = async (html: string) => {
+            env.progress(0.8, `Recording ${found.name}`);
+            const out = videoFile(named, shape);
+            mkdirSync(dirname(out), { recursive: true });
+            // Under its name only once whole: a recording cut short would pass for one.
+            const part = out.replace(/\.mp4$/, ".part.mp4");
+            try {
+              await renderHtml({ html: pageOf(html, d), width: d.width, height: d.height, fps: FPS, seconds: d.length, out: part, preview: VIDEO_SIZE[shape] });
+              renameSync(part, out);
+            } finally {
+              rmSync(part, { force: true });
+            }
+          };
+          const wait = () => env.progress(0.02, `${found.name} waits for another preview to finish`);
+          const made = builtInPreview(style, shape) ?? readPreview(named, shape);
+          if (made !== undefined) {
+            // scripts/style-previews.ts records Beacon's own again, a shipped one missing.
+            if ((process.env.BEACON_RECORD_BUILT_IN === "1" || !builtInVideo(style, shape)) && !hasVideo(named, shape)) {
+              previewing.add(busy);
+              try {
+                await inTurn(wait, () => record(made));
+              } finally {
+                previewing.delete(busy);
+              }
+            }
+            env.progress(1, `${found.name} was made already`);
+            return done;
+          }
+          previewing.add(busy);
+          try {
+            return await inTurn(wait, async () => {
+              // Read in its turn (Beacon Cloud asked two at a time too), and only as the version its key names: one
+              // edited while it waited isn't paid for under the old version's name.
+              const skill = found.cloud ? await followCloudSkill(env, style) : allSkills(env.pref).find((k) => k.id === style);
+              if (!skill) throw new Error(`the style "${found.name}" couldn't be read`);
+              if (found.cloud ? "updated" in skill && String(skill.updated) !== found.version : skill.text !== found.version)
+                throw new Error(`${found.name} changed while its preview waited: make it again`);
+              env.progress(0.05, `${WHO[planner] ?? planner} is making ${found.name}`);
+              const html = await compose({ prompt: SAMPLE, said: SAMPLE_SAID, width: d.width, height: d.height, length: d.length, look: d.look, skill }, planner, key(env, planner), { cost: 0 });
+              // As draw() does: the page embeds only fonts already here.
+              await ensureFonts([...cssFamilies(html), d.look.heading.font, d.look.body.font, d.fallbackFont]);
+              writePreview(named, shape, html);
+              // Not recorded, it plays as its page: slower to start, as before.
+              await record(html).catch((e) => console.warn(`${found.name}'s preview wasn't recorded: ${(e as Error).message}`));
+              env.progress(1, `${found.name} made`);
+              return done;
+            });
+          } finally {
+            previewing.delete(busy);
+          }
+        },
+      },
+    };
+  },
+});
 
 const make = defineAction({
   id: "motion.make",
@@ -505,7 +719,7 @@ const make = defineAction({
     const reference = m.reference ? ctx.project.assets[m.reference]?.path : undefined;
     if (reference && planner === "apple") throw new Error("a reference image needs OpenAI or Claude to make it: choose one in Settings › AI, or remove the image");
     const d = drawing(clip, ctx, false);
-    const skill = skillOf(m, ctx.pref);
+    const kept = skillOf(m, ctx.pref);
     const ids = [clip.id];
     return {
       label: "Make Motion Graphics",
@@ -516,6 +730,8 @@ const make = defineAction({
           env.progress(0.05, planner === "apple" ? "Apple's on-device model is picking the graphic" : `${WHO[planner] ?? planner} is designing the graphic`);
           const meter = { cost: 0 };
           const web = { progress: (stage: string) => env.progress(0.15, stage) };
+          // Apple's model takes no style: not fetched from Beacon Cloud, so an offline Make still works.
+          const skill = planner === "apple" ? undefined : await followed(m, kept, env);
           const html = await compose({ prompt, said, width: d.width, height: d.height, length: d.length, look: d.look, ...(reference ? { reference } : {}), ...(skill ? { skill } : {}) }, planner, key(env, planner), meter, web);
           env.progress(0.3, "Drawing it");
           const asset = await draw(env, html, d, prompt, (f) => env.progress(0.3 + f * 0.65, "Drawing it"));
@@ -554,7 +770,7 @@ const reviseAction = defineAction({
     const brief = (m.source === "auto" ? m.prompt : m.manual).trim() || take.prompt;
     const said = saidUnder(clip, ctx);
     const d = drawing(clip, ctx, true);
-    const skill = skillOf(m, ctx.pref);
+    const kept = skillOf(m, ctx.pref);
     const ids = [clip.id];
     return {
       label: "Revise Motion Graphics",
@@ -565,6 +781,8 @@ const reviseAction = defineAction({
           env.progress(0.05, `${WHO[planner] ?? planner} is revising the graphic`);
           const meter = { cost: 0 };
           const web = { progress: (stage: string) => env.progress(0.15, stage) };
+          // Apple's model takes no style: not fetched from Beacon Cloud, so an offline Make still works.
+          const skill = planner === "apple" ? undefined : await followed(m, kept, env);
           const html = await revise({ prompt: brief, said, width: d.width, height: d.height, length: d.length, look: d.look, ...(skill ? { skill } : {}) }, take.html, note, planner, key(env, planner), meter, web);
           env.progress(0.3, "Drawing it");
           const name = `Revised: ${note}`;
@@ -707,17 +925,32 @@ function backdropInHtml(doc: unknown): unknown {
 }
 
 /**
+ * v5: no Look or timing: a style (`skill`) designs it, its words come in as said, and the page takes the default Look.
+ * A graphic drawn in another keeps its drawing until it is drawn again.
+ */
+function noLooks(doc: unknown): unknown {
+  eachRawClip(doc, (o) => {
+    const m = o.props?.motion as Record<string, unknown> | undefined;
+    if (!m) return;
+    delete m.look;
+    delete m.timing;
+  });
+  return doc;
+}
+
+/**
  * Motion graphics: placeholder clips over the talk, made from a prompt (typed, or written from the words under them)
- * into an HTML composition in a Look, timed to the speech, drawn by WebKit with its transparency. A clip keeps its
- * prompt and every take, and is drawn again when its Look, timing, size or length change.
+ * into an HTML composition in its style, timed to the speech, drawn by WebKit with its transparency. A clip keeps its
+ * prompt and every take, and is drawn again when its size or length change.
  */
 export const motion = defineFeature({
   id: "motion",
-  version: 4,
+  version: 5,
   migrations: [
     { version: 2, migrate: withLooks },
     { version: 3, migrate: toHtml },
     { version: 4, migrate: backdropInHtml },
+    { version: 5, migrate: noLooks },
   ],
   clipTypes: [{ id: "motion", description: "Motion graphics: a placeholder (nothing in an export until made), then a composition drawn with its transparency from a prompt", traits: ["visual", "picture", "media", "video", "motion"] }],
   props: [
@@ -728,7 +961,7 @@ export const motion = defineFeature({
       traits: ["motion"],
       tab: { title: "Motion Graphics", icon: "sparkle", order: 2 },
       schema: motionGroup,
-      defaults: () => ({ prompt: "", why: "", source: "auto", manual: "", look: DEFAULT_LOOK, timing: "speech", takes: [], shown: -1 }),
+      defaults: () => ({ prompt: "", why: "", source: "auto", manual: "", takes: [], shown: -1 }),
       identity: true,
     },
     {
@@ -743,7 +976,7 @@ export const motion = defineFeature({
   ],
   commands,
   sessionCommands,
-  actions: [add, refer, write, make, reviseAction, code, render],
+  actions: [add, refer, write, make, reviseAction, code, render, preview],
   secrets: [
     { id: ANTHROPIC, title: "Anthropic API key" },
     { id: OPENROUTER, title: "OpenRouter API key" },
@@ -760,13 +993,6 @@ export const motion = defineFeature({
         { id: "gemini", title: "Gemini", description: "Designs anything, through OpenRouter, on your key", secret: OPENROUTER, online: true },
       ],
       default: "openai",
-    },
-    {
-      id: "motionLook",
-      title: "Motion graphics Look",
-      description: "The Look a new motion graphic takes; picking one on a clip makes it the one new ones take",
-      options: LOOKS.map((l) => ({ id: l.id, title: l.name, description: l.description })),
-      default: DEFAULT_LOOK,
     },
     {
       id: SKILLS,
@@ -787,16 +1013,49 @@ export const motion = defineFeature({
   ],
   queries: [
     defineQuery({
-      id: "motion.looks",
-      description: "The Looks a motion graphic can take (its `motion.look`): each one's id, name, fonts, colours, shadow and motion",
-      args: z.strictObject({}),
-      run: () => LOOKS,
-    }),
-    defineQuery({
       id: "motion.skills",
       description: "The user's motion graphics skills (Settings › AI › Motion Graphics, kept for every project): each one's id, name and text; a clip picks one with motion.style `skill`",
       args: z.strictObject({}),
       run: (_, { pref }) => skills(pref),
+    }),
+    defineQuery({
+      id: "motion.previews",
+      description:
+        "The styles a motion graphic can take (Beacon's own, the user's skills on this Mac, then Beacon Cloud's when signed in), for a `shape`: each one's id, name, description, whether it is Beacon's (`builtIn`) or in Beacon Cloud, whether its preview is made (`made`, with `previewId`, which changes when it is made again) or being made (`making`), and `video` when it is recorded: a path beside the editor's page for Beacon's own, \"made:<time>\" for one motion.previewVideo sends (the time changes when it is recorded again). motion.previewPage gives a made one's page, motion.preview makes one. A clip takes one with motion.style `style`",
+      args: z.strictObject({ shape: ShapeArg }),
+      run: async ({ shape }, ctx) =>
+        (await styles(ctx)).map(({ version, ...k }) => {
+          const key = previewKey(k.id, version);
+          const made = builtInPreview(k.id, shape) !== undefined || hasPreview(key, shape);
+          // Its time in the name: made again (the cache cleared, say), the picker loads it afresh.
+          const video = builtInVideo(k.id, shape) ?? (hasVideo(key, shape) ? `made:${statSync(videoFile(key, shape)).mtimeMs}` : undefined);
+          return { ...k, shape, made, ...(made ? { previewId: `${key}-${shape}` } : {}), ...(made && video ? { video } : {}), making: previewing.has(`${key} ${shape}`) };
+        }),
+    }),
+    defineQuery({
+      id: "motion.previewPage",
+      description: "A style's preview in a `shape`, once made (motion.previews says which are): the whole page, its size and length (`previewId` from motion.previews reads it without listing the styles again); `window.__seek(t)` sets its time. Each page holds its libraries, so it can be large (three.js alone is 750 KB)",
+      args: z.strictObject({ style: z.string().min(1), shape: ShapeArg, previewId: z.string().optional() }),
+      run: async ({ style, shape, previewId }, ctx) => {
+        const known = previewId === undefined ? undefined : keyOfPreview(style, shape, previewId);
+        const kept = builtInPreview(style, shape) ?? (known ? readPreview(known, shape) : undefined);
+        const found = kept ? undefined : ((await styleOf(ctx, style)) ?? fail(`no style "${style}": motion.previews lists them`));
+        const html = kept ?? readPreview(previewKey(style, found!.version), shape) ?? fail(`${found!.name}'s ${SHAPES[shape].label} preview isn't made yet: motion.preview makes it`);
+        const d = previewDrawing(shape, ctx);
+        return { page: pageOf(html, d), width: d.width, height: d.height, length: d.length };
+      },
+    }),
+    defineQuery({
+      id: "motion.previewVideo",
+      description: "A style's preview in a `shape` as recorded on this Mac (motion.previews' `video` is \"made\"): the MP4, base64",
+      args: z.strictObject({ style: z.string().min(1), shape: ShapeArg, previewId: z.string().optional() }),
+      run: async ({ style, shape, previewId }, ctx) => {
+        // Its listed previewId names the file: no Beacon Cloud listing for each card.
+        const known = previewId === undefined ? undefined : keyOfPreview(style, shape, previewId);
+        const found = known ? undefined : ((await styleOf(ctx, style)) ?? fail(`no style "${style}": motion.previews lists them`));
+        const path = videoFile(known ?? previewKey(style, found!.version), shape);
+        return { data: (existsSync(path) ? readFileSync(path) : fail(`${found?.name ?? style}'s ${SHAPES[shape].label} preview isn't recorded`)).toString("base64") };
+      },
     }),
     defineQuery({
       id: "motion.readSkill",

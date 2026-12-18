@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { motionPage, regionOfClip, type MotionProps, type MotionState } from "@beacon/features";
@@ -7,6 +7,7 @@ import { lookOf } from "@beacon/features/src/motion/looks";
 import { Web } from "@beacon/features/src/motion/web";
 import { secondsToTicks } from "@beacon/model";
 import { LocalCore } from "../src";
+import { signInStandIn } from "./helpers/cloud-sign-in";
 import { version as GSAP } from "../../features/node_modules/gsap/package.json";
 import { version as THREE } from "../../features/node_modules/three/package.json";
 
@@ -93,20 +94,15 @@ test("motion graphics designed by OpenAI as HTML, with examples from the catalog
   // Libraries only where used: the map, not three.js.
   expect(doc).toContain("BEACON_COUNTRIES");
   expect(doc).not.toContain(`three.js ${THREE}`);
-  // Another Look draws it again from the same composition: no AI asked.
+  // Drawn again with nothing changed: left as it is, no new file, no AI asked.
   const calls = asked.length;
-  await core.run(h, "motion.style", { clips: [id], look: "tech" });
-  await core.run(h, "motion.render", { clips: [id] });
-  await settled(core);
-  expect(asked.length).toBe(calls);
-  expect(clip().assetId).not.toBe(drawn.id);
-  expect(m().takes).toHaveLength(1);
-  expect(readFileSync(core.doc(h).assets[clip().assetId!]!.path.replace(/\.mov$/, ".html"), "utf8")).toContain("Menlo");
-  // Drawn again with nothing changed (a Look or timing the composition doesn't use): left as it is, no new file.
   const kept = clip().assetId;
+  expect(kept).toBe(drawn.id);
   const files = Object.keys(core.doc(h).assets).length;
   await core.run(h, "motion.render", { clips: [id] });
   await settled(core);
+  expect(asked.length).toBe(calls);
+  expect(m().takes).toHaveLength(1);
   expect(clip().assetId).toBe(kept);
   expect(Object.keys(core.doc(h).assets).length).toBe(files);
   // A brief naming a catalog item gets it as its base, with no picking.
@@ -312,7 +308,6 @@ test("a clip resized and lengthened while it is made keeps what the AI wrote: dr
   // Trimmed at its start, then drawn again: it plays on from where it was cut, not from the composition's start.
   await core.run(h, "clip.trim", { clip: id, start: 1 });
   expect(clip().mediaStart).toBe(secondsToTicks(1));
-  await core.run(h, "motion.style", { clips: [id], look: "tech" });
   await core.run(h, "motion.render", { clips: [id] });
   await settled(core);
   expect(clip().mediaStart).toBe(secondsToTicks(1));
@@ -462,7 +457,7 @@ test("a skill of the user's: read from its SKILL.md, kept for every project, pic
   await core.run(h, "motion.make", {});
   await settled(core);
   const system = JSON.stringify(asked.at(-1)!.input);
-  expect(system).toContain('Follow the user\'s own skill, \\"paper-cutout\\"');
+  expect(system).toContain('Follow the style \\"paper-cutout\\", below, as a skin over Beacon\'s engine');
   expect(system).toContain("cream torn-paper cards, orange accents #fa5d19");
   // Kept for every project: another opened later lists it, and a new clip takes the one last picked.
   await core.setPreference("motionSkill", JSON.stringify("skill-1"));
@@ -477,10 +472,174 @@ test("a skill of the user's: read from its SKILL.md, kept for every project, pic
   await later.setPreference("motionSkills", "[]");
   await later.run(h2, "motion.make", {});
   await settled(later);
-  expect(JSON.stringify(asked.at(-1)!.input)).not.toContain("own skill");
+  expect(JSON.stringify(asked.at(-1)!.input)).not.toContain("Follow the style");
+  expect(JSON.stringify(asked.at(-1)!.input)).not.toContain("cream torn-paper cards");
   await later.run(h2, "motion.style", { clips: [second], skill: null });
   expect((later.doc(h2).tracks.flatMap((t) => t.clips).find((c) => c.id === second)!.props.motion as MotionProps).skill).toBeUndefined();
+  // One in Beacon Cloud: read when it is made, with its notes but not its scripts; signed out, Make says so.
+  const { server, live } = signInStandIn();
+  process.env.BEACON_CLOUD_AUTH = `http://localhost:${server.port}`;
+  try {
+    live.add("at-x");
+    secrets.set("beacon-cloud-sign-in", JSON.stringify({ client: "c", access: "at-x", refresh: "r", expires: Date.now() + 3600_000 }));
+    await later.run(h2, "motion.style", { clips: [second], skill: "skl-1" });
+    await later.run(h2, "motion.make", {});
+    await settled(later);
+    const cloud = JSON.stringify(asked.at(-1)!.input);
+    expect(cloud).toContain('the style \\"Paper cutout\\"');
+    expect(cloud).toContain("Cream torn-paper cards.");
+    expect(cloud).toContain("Headlines in Caveat.");
+    secrets.delete("beacon-cloud-sign-in");
+    const before = asked.length;
+    await later.run(h2, "motion.make", {});
+    await settled(later);
+    expect(asked.length).toBe(before);
+    expect(JSON.stringify((await later.session(h2)).features)).toContain("not signed in to Beacon Cloud");
+  } finally {
+    delete process.env.BEACON_CLOUD_AUTH;
+    server.stop(true);
+  }
   await later.close(h2);
+}, 60_000);
+
+test("styles: each skill's preview made once per shape by the AI on the same sample, kept for every project, made again once the skill changes; listed with Beacon Cloud's when signed in; a clip takes one as `style`", async () => {
+  const cache = join(dir, "cache-styles");
+  process.env.BEACON_CACHE_DIR = cache;
+  const secrets = new Map<string, string>([["openai-api-key", "openai-key"]]);
+  const core = new LocalCore({ configDir: join(dir, "config-styles"), cacheDir: cache, secrets: { get: async (id) => secrets.get(id), set: async () => {} } });
+  const { server, live } = signInStandIn();
+  try {
+    const h = await core.create({ path: join(dir, "styles.beproj") });
+    await core.setPreference("motionSkills", JSON.stringify([{ id: "skill-pop", name: "2D pop", text: "# 2D Pop\n\nFlat colourful starfields." }]));
+    type Listed = { id: string; name: string; description: string; builtIn: boolean; cloud: boolean; shape: "wide" | "tall"; made: boolean; previewId?: string; video?: string; making: boolean };
+    type Page = { page: string; width: number; height: number; length: number };
+    const pageOf = async (style: string, shape: "wide" | "tall", at = h) => (await core.query(at, "motion.previewPage", { style, shape })) as Page;
+    const everything = async (shape: "wide" | "tall") => (await core.query(h, "motion.previews", { shape })) as Listed[];
+    const list = async (shape: "wide" | "tall") => (await everything(shape)).filter((k) => !k.builtIn);
+    // Beacon's own first, their previews shipped: then the user's.
+    const all = await everything("wide");
+    expect(all.map((k) => [k.id, k.builtIn, k.made])).toEqual([
+      ["beacon-blue-glass", true, true],
+      ["beacon-2d-pop", true, true],
+      ["beacon-3d-diorama", true, true],
+      ["skill-pop", false, false],
+    ]);
+    expect(all[3]).toEqual({ id: "skill-pop", name: "2D pop", description: "Flat colourful starfields.", builtIn: false, cloud: false, shape: "wide", made: false, making: false });
+    // The list stays small (it is asked for again as Makes move on); each page is asked for on its own.
+    expect(JSON.stringify(all).length).toBeLessThan(5_000);
+    // Beacon's own play as the videos recorded from them, shipped beside the editor's page.
+    expect(all.find((k) => k.id === "beacon-3d-diorama")!.video).toBe("style-previews/beacon-3d-diorama-wide.mp4");
+    for (const k of all.filter((x) => x.builtIn)) for (const shape of ["wide", "tall"]) expect(existsSync(join(import.meta.dir, "../../ui/src/style-previews", `${k.id}-${shape}.mp4`))).toBe(true);
+    const shipped = await pageOf("beacon-3d-diorama", "wide");
+    expect(shipped.page).toContain("window.__seek");
+    expect(shipped.page).toContain("three.js");
+    // Its words come in as the sample says them, not all at once.
+    expect(shipped.page).toContain("const together = false;");
+    await expect(pageOf("skill-pop", "wide")).rejects.toThrow("isn't made yet");
+    // A built-in's preview is never made again.
+    const shippedAsk = asked.length;
+    await core.run(h, "motion.preview", { style: "beacon-blue-glass", shape: "tall" });
+    await settled(core);
+    expect(asked.length).toBe(shippedAsk);
+
+    const before = asked.length;
+    await core.run(h, "motion.preview", { style: "skill-pop", shape: "wide" });
+    await settled(core);
+    // As a Make: examples picked from the catalog, then the design.
+    expect(asked.length).toBe(before + 2);
+    const brief = JSON.stringify(asked.at(-1)!.input);
+    expect(brief).toContain("Ship faster");
+    expect(brief).toContain("Flat colourful starfields.");
+    // A style is a skin over Beacon's pieces, and its sample is said aloud so its words land on the voice.
+    expect(brief).toContain("never write your own word reveal or counter");
+    expect(brief).toContain("0.30 Ship");
+    expect(brief).toContain("1920");
+    const [wide] = await list("wide");
+    expect(wide!.made).toBe(true);
+    expect(wide!.previewId).toEndWith("-wide");
+    // Recorded once made, a small loop the picker plays in place of the page.
+    expect(wide!.video).toStartWith("made:");
+    const { data } = (await core.query(h, "motion.previewVideo", { style: "skill-pop", shape: "wide" })) as { data: string };
+    expect(Buffer.from(data, "base64").subarray(4, 8).toString()).toBe("ftyp");
+    const made = await pageOf("skill-pop", "wide");
+    expect(made).toMatchObject({ width: 1920, height: 1080, length: 5 });
+    expect(made.page).toContain("window.__seek");
+    expect(made.page).toContain("Three");
+    // Made for that shape only, the project untouched, and kept for another project.
+    expect((await list("tall"))[0]!.made).toBe(false);
+    expect((await core.history(h)).undo).toHaveLength(0);
+    const h2 = await core.create({ path: join(dir, "styles-2.beproj") });
+    expect(((await core.query(h2, "motion.previews", { shape: "wide" })) as Listed[]).find((k) => !k.builtIn)).toEqual(wide!);
+    expect((await pageOf("skill-pop", "wide", h2)).page).toBe(made.page);
+    await core.close(h2);
+
+    // Asked again once made, it isn't paid for again; asked twice while it is made, once.
+    const once = asked.length;
+    await core.run(h, "motion.preview", { style: "skill-pop", shape: "wide" });
+    await settled(core);
+    expect(asked.length).toBe(once);
+    let release = () => {};
+    hold = new Promise((r) => (release = r));
+    await core.run(h, "motion.preview", { style: "skill-pop", shape: "tall" });
+    for (let i = 0; i < 100 && !(await list("tall"))[0]!.making; i++) await Bun.sleep(20);
+    expect((await list("tall"))[0]!.making).toBe(true);
+    await core.run(h, "motion.preview", { style: "skill-pop", shape: "tall" });
+    for (let i = 0; i < 100 && !(await core.jobs()).some((j) => j.state === "failed"); i++) await Bun.sleep(20);
+    expect((await core.jobs()).find((j) => j.state === "failed")?.error).toContain("being made already");
+    release();
+    hold = undefined;
+    await settled(core);
+    expect(asked.length).toBe(once + 2);
+    expect((await list("tall"))[0]).toMatchObject({ made: true, making: false });
+
+    // The skill changed: its preview is made again.
+    await core.setPreference("motionSkills", JSON.stringify([{ id: "skill-pop", name: "2D pop", text: "# 2D Pop\n\nNow with torn paper." }]));
+    expect((await list("wide"))[0]!.made).toBe(false);
+
+    // Signed in, Beacon Cloud's are listed after this Mac's, and made from their text there.
+    process.env.BEACON_CLOUD_AUTH = `http://localhost:${server.port}`;
+    live.add("at-s");
+    secrets.set("beacon-cloud-sign-in", JSON.stringify({ client: "c", access: "at-s", refresh: "r", expires: Date.now() + 3600_000 }));
+    expect((await list("tall")).map((k) => [k.id, k.name, k.cloud])).toEqual([["skill-pop", "2D pop", false], ["skl-1", "Paper cutout", true]]);
+    await core.run(h, "motion.preview", { style: "skl-1", shape: "tall" });
+    await settled(core);
+    expect(JSON.stringify(asked.at(-1)!.input)).toContain("Cream torn-paper cards.");
+    expect((await list("tall"))[1]).toMatchObject({ made: true });
+    expect(await pageOf("skl-1", "tall")).toMatchObject({ width: 1080, height: 1920 });
+
+    // Three asked for at once: two made together, the third waits its turn (Make All on many styles).
+    let go = () => {};
+    hold = new Promise((r) => (go = r));
+    const queued = asked.length;
+    for (const [style, shape] of [["skill-pop", "wide"], ["skill-pop", "tall"], ["skl-1", "wide"]] as const) await core.run(h, "motion.preview", { style, shape });
+    for (let i = 0; i < 200 && asked.length < queued + 2; i++) await Bun.sleep(20);
+    await Bun.sleep(300);
+    expect(asked.length).toBe(queued + 2);
+    // The one waiting, cancelled: no longer listed as being made, and asked for again it waits again.
+    const third = (await core.jobs()).filter((j) => j.label.startsWith("Style Preview") && j.state === "running").at(-1)!;
+    await core.cancelJob(third.id);
+    for (let i = 0; i < 100 && (await list("wide"))[1]!.making; i++) await Bun.sleep(20);
+    expect((await list("wide"))[1]!.making).toBe(false);
+    await core.run(h, "motion.preview", { style: "skl-1", shape: "wide" });
+    go();
+    hold = undefined;
+    await settled(core);
+    expect((await list("wide")).map((k) => k.made)).toEqual([true, true]);
+    expect((await list("tall"))[0]!.made).toBe(true);
+
+    // A clip takes a style as `style`; Apple's model can't make a preview.
+    await core.run(h, "motion.add", { time: 0, duration: 2, prompt: "Hi" });
+    const clip = (await core.session(h)).selection[0]!;
+    await core.run(h, "motion.style", { clips: [clip], style: "skl-1" });
+    expect((core.doc(h).tracks.flatMap((t) => t.clips).find((c) => c.id === clip)!.props.motion as MotionProps).skill).toBe("skl-1");
+    await core.setPreference("motionPlanner", "apple");
+    await expect(core.run(h, "motion.preview", { style: "skill-pop", shape: "wide" })).rejects.toThrow(/OpenAI or Claude/);
+    await core.close(h);
+  } finally {
+    delete process.env.BEACON_CLOUD_AUTH;
+    delete process.env.BEACON_CACHE_DIR;
+    server.stop(true);
+  }
 }, 60_000);
 
 test("the author's downloads stay on the public internet and small: this Mac and the local network refused, redirects checked, a big image stopped as it streams, text never taken for an SVG; images kept out of a revision leave its markup alone", async () => {

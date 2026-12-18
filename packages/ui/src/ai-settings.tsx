@@ -28,6 +28,7 @@ const STATES: Record<CloudAccount["edits"][number]["state"], string> = { uploadi
  */
 function CloudTab({ host }: { host: CloudHost }) {
   const [account, setAccount] = useState(lastAccount);
+  const [skills, setSkills] = useState<{ id: string; name: string }[]>();
   const [updating, setUpdating] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const live = useRef(true);
@@ -37,6 +38,8 @@ function CloudTab({ host }: { host: CloudHost }) {
     const a = (await host.appQuery("cloud.account").catch((e: Error) => ({ signedIn: false, accountUrl: CLOUD_APP, edits: [], error: e.message }))) as CloudAccount;
     lastAccount = a;
     if (live.current) (setAccount(a), setUpdating(false));
+    const kept = a.signedIn ? await host.appQuery("cloud.skills").catch(() => undefined) : undefined;
+    if (live.current) setSkills(kept as typeof skills);
     return a;
   };
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, when it opens
@@ -124,6 +127,23 @@ function CloudTab({ host }: { host: CloudHost }) {
             </div>
           ) : (
             <div className="text-caption text-text-faint">No edits yet: send one with Send to Beacon Cloud, or from the web app.</div>
+          )}
+          {skills && (
+            <>
+              <Heading>Your Skills</Heading>
+              {skills.length > 0 && (
+                <div className="flex flex-col" data-cloud-skills>
+                  {skills.map((s) => (
+                    <button type="button" key={s.id} className="rounded-md px-2 py-1.5 text-left text-text-strong hover:bg-control" onClick={() => host.openUrl(`${CLOUD_APP}/?page=skills`)} title="Change it on Beacon Cloud" data-cloud-skill={s.id}>
+                      <span className="block truncate">{s.name}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="text-caption text-text-faint">
+                {skills.length > 0 ? "Motion graphics can follow one (the Motion tab's Skill menu), and agents can read them. They're changed on Beacon Cloud." : "None yet: add one on Beacon Cloud."}
+              </div>
+            </>
           )}
         </>
       )}
@@ -233,7 +253,7 @@ export function AiSettings({ prefs, secrets, host, changed, keySet, waiting, sta
       <StylesList
         kind="motion"
         label="Your Skills"
-        hint="Listed in the Motion tab's Skill menu, for every project."
+        hint="Listed in the Motion tab's Skill menu, for every project, with those in Beacon Cloud once you're signed in."
         placeholder={{ name: "Name: Paper cutout", text: "Dark ground, cream torn-paper cards, orange accents" }}
         newLabel="New Skill"
         saveLabel="Save Skill"

@@ -89,6 +89,7 @@ export async function serveUi(project: string, opts: { cacheDir?: string; closed
       if (path === "/view.js") return new Response(js, { headers: { "content-type": "text/javascript" } });
       if (path === "/styles.css") return new Response(Bun.file(join(root, "packages/ui/dist/styles.css")));
       if (/^\/transition-art\/[a-z0-9-]+\.webp$/.test(path)) return new Response(Bun.file(join(root, "packages/ui/src", path)));
+      if (/^\/style-previews\/[a-z0-9-]+\.mp4$/.test(path)) return new Response(Bun.file(join(root, "packages/ui/src", path)));
       if (path === "/motion-frame.html") return new Response(Bun.file(join(root, "packages/ui/src/motion-frame.html")), { headers: { "content-type": "text/html" } });
       return new Response(html, { headers: { "content-type": "text/html" } });
     },

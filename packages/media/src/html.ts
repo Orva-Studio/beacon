@@ -11,8 +11,10 @@ export interface HtmlRender {
   height: number;
   fps: number;
   seconds: number;
-  /** Where the clip goes: a .mov, ProRes 4444 with its transparency. */
+  /** Where the clip goes: a .mov, ProRes 4444 with its transparency; with `preview`, an .mp4. */
   out: string;
+  /** A small opaque loop at this size in its place (a style's preview): H.264, or VP9 where the Mac's encoder isn't. */
+  preview?: { width: number; height: number };
   /** 0–1 as frames are drawn. */
   progress?: (fraction: number) => void;
 }
@@ -52,7 +54,14 @@ export async function renderHtml(r: HtmlRender): Promise<void> {
     }
     // ProRes 4444 with its alpha: the Mac's hardware encoder there, FFmpeg's own (prores_ks) elsewhere.
     const prores = ON_MAC ? ["-c:v", "prores_videotoolbox", "-profile:v", "4444", "-pix_fmt", "bgra"] : ["-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le"];
-    await runTool([...ffmpegArgs(), "-y", "-framerate", String(r.fps), "-i", join(frames, "f%05d.png"), ...prores, r.out]);
+    const small = r.preview && [
+      "-vf",
+      `scale=${r.preview.width}:${r.preview.height}:flags=lanczos,format=yuv420p`,
+      ...(ON_MAC ? ["-c:v", "h264_videotoolbox", "-b:v", "1200k", "-tag:v", "avc1"] : ["-c:v", "libvpx-vp9", "-b:v", "1200k"]),
+      "-movflags",
+      "+faststart",
+    ];
+    await runTool([...ffmpegArgs(), "-y", "-framerate", String(r.fps), "-i", join(frames, "f%05d.png"), ...(small || prores), r.out]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

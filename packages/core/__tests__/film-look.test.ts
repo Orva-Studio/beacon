@@ -3,7 +3,7 @@ import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileS
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { tool } from "@beacon/media";
-import { ticksToSeconds } from "@beacon/model";
+import { mediaTimeAt, resolveProps, secondsToTicks, ticksToSeconds } from "@beacon/model";
 import { renderProject } from "@beacon/render";
 import { LocalCore } from "../src";
 
@@ -222,5 +222,56 @@ test.skipIf(!existsSync(VIDEO))("Paste Properties gives a clip the copied clip's
   expect(effects(b!.id)).toEqual([]);
   await core.undo(h);
   expect(JSON.stringify(core.doc(h).tracks)).toBe(before);
+  await core.close(h);
+});
+
+test.skipIf(!existsSync(VIDEO))("Copy and Paste Properties on an animated clip: the framing shown at the playhead is copied, and pasted where the clip is at the playhead, one undo step", async () => {
+  const core = new LocalCore({ cacheDir: join(dir, "paste-at-cache") });
+  const h = await core.create({ path: join(dir, "paste-at.beproj") });
+  const copy = join(dir, "paste-at.mp4");
+  copyFileSync(VIDEO, copy);
+  for (const j of (await core.import(h, [copy], { at: 0 })).jobs) await core.cancelJob(j).catch(() => {});
+  const clip = core.doc(h).tracks.flatMap((t) => t.clips).find((c) => c.type === "video")!;
+  const transform = (t: number) => {
+    const c = core.doc(h).tracks.flatMap((x) => x.clips).find((x) => x.id === clip.id)!;
+    return resolveProps(core.registry, c, mediaTimeAt(c, secondsToTicks(t))).transform as Record<string, number>;
+  };
+  await core.run(h, "animation.add", { clip: clip.id, end: 1, duration: 0.5, to: { "transform.scaleX": 1.4, "transform.scaleY": 1.4, "transform.x": 200 } });
+  await core.run(h, "animation.add", { clip: clip.id, end: 3, duration: 0.5, to: { "transform.scaleX": 1.1, "transform.scaleY": 1.1, "transform.x": 10, "crop.left": 40 } });
+  // Its crop only animated, never stored: the paste still leaves a whole crop.
+  expect(clip.props.crop).toBeUndefined();
+  const before = JSON.stringify(core.doc(h).tracks);
+  const shownAt2 = transform(2);
+  expect(shownAt2).toMatchObject({ scaleX: 1.4, x: 200 });
+
+  await core.run(h, "playhead.set", { time: 2 });
+  await core.run(h, "properties.copy", { clip: clip.id });
+  await core.run(h, "playhead.set", { time: 4 });
+  await core.run(h, "selection.set", { clips: [clip.id] });
+  await core.run(h, "edit.pasteProperties", {});
+  expect(transform(4)).toMatchObject({ scaleX: shownAt2.scaleX, scaleY: shownAt2.scaleY, x: shownAt2.x, y: shownAt2.y });
+  // Before the animations, the clip keeps its own framing.
+  expect(transform(0.1)).toMatchObject({ scaleX: 1, x: (clip.props.transform as { x: number }).x });
+  await core.undo(h);
+  expect(JSON.stringify(core.doc(h).tracks)).toBe(before);
+
+  // Copied mid-way through an overshooting ease (opacity past 1) and from a crop only animated, pasted onto a clip with
+  // no animations: a valid paste, the values held there.
+  for (const j of (await core.import(h, [copy], { at: 20 })).jobs) await core.cancelJob(j).catch(() => {});
+  const plain = core.doc(h).tracks.flatMap((t) => t.clips).find((c) => c.type === "video" && c.id !== clip.id)!;
+  await core.run(h, "clip.set", { clip: clip.id, props: { transform: { opacity: 0.2 } } });
+  await core.run(h, "animation.add", { clip: clip.id, end: 4.4, duration: 1, easing: "backOut", to: { "transform.opacity": 1, "transform.x": 300 } });
+  await core.run(h, "playhead.set", { time: 4.1 });
+  expect(transform(4.1).opacity).toBeGreaterThan(1);
+  const xShown = transform(4.1).x;
+  expect(xShown).not.toBe(300);
+  await core.run(h, "properties.copy", { clip: clip.id });
+  await core.run(h, "playhead.set", { time: 0 });
+  await core.run(h, "selection.set", { clips: [plain.id] });
+  await core.run(h, "edit.pasteProperties", {});
+  const pasted = core.doc(h).tracks.flatMap((t) => t.clips).find((c) => c.id === plain.id)!.props;
+  // Only the field past its limit takes the held value; the framing is as shown.
+  expect(pasted.transform).toMatchObject({ opacity: 1, scaleX: 1.1, x: xShown });
+  expect(pasted.crop).toMatchObject({ left: 40, top: 0, right: 0, bottom: 0 });
   await core.close(h);
 });

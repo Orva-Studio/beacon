@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Clip, Project, Session } from "@beacon/model";
-import type { CustomStyle, Look, MotionProps, MotionState } from "@beacon/features";
+import type { CustomStyle, MotionProps, MotionState } from "@beacon/features";
 import { AiWorking, Button, Icon, Section, Toggle, Select, TextArea, Heading } from "./controls";
 import { MotionCode } from "./motion-code";
+import { StylePicker } from "./style-picker";
 import { useOnline } from "./online";
 import { useQuery } from "./query";
 import { replica, useView } from "./store";
@@ -13,9 +14,6 @@ export const motionStateOf = (s: Session | undefined) => (s?.features.motion as 
 
 /** A motion graphics clip with nothing made yet: its box shows on the canvas, nothing in an export. */
 export const isEmptyMotion = (c: Clip) => c.type === "motion" && !c.assetId;
-
-/** The Skill menu's last item: Import Skill… */
-const IMPORT_SKILL = "\u0000import";
 
 /** Images a reference can be: motion.refer's. */
 const REFERENCE_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "gif"];
@@ -30,25 +28,6 @@ function typicalCost(project: Project, by: string): number {
 
 /** A take in the Take menu: its prompt, in a few words. */
 const takeName = (t: MotionProps["takes"][number]) => (t.prompt.length > 50 ? `${t.prompt.slice(0, 50)}…` : t.prompt) || "Untitled";
-
-/** Clips waiting to be drawn again after their style changed: a colour dragged draws once, when it settles. */
-const redraws = new Map<string, ReturnType<typeof setTimeout>>();
-
-/** A style change, then the clips made drawn again in it (motion.render), once changes stop for a moment. */
-function restyle(host: Host, clips: Clip[], style: { look?: string; timing?: string }, label: string, key?: string) {
-  host.run("motion.style", { clips: clips.map((c) => c.id), ...style }, label, key);
-  const made = clips.filter((c) => (c.props.motion as MotionProps).shown >= 0).map((c) => c.id);
-  if (!made.length) return;
-  const id = made.join();
-  clearTimeout(redraws.get(id));
-  redraws.set(
-    id,
-    setTimeout(() => {
-      redraws.delete(id);
-      host.run("motion.render", { clips: made });
-    }, 600),
-  );
-}
 
 /**
  * A motion graphics clip's tab: its prompt (written from the words under it, or typed), making it (or again), and the
@@ -65,6 +44,7 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
   const [manual, setManual, saveManual] = useDraft(clip.id, m.manual, (text) => host.run("clip.set", { clip: clip.id, props: { motion: { manual: text } } }, "Motion Graphics Prompt", `motion-prompt-${clip.id}`));
   const [note, setNote] = useState("");
   const [editing, setEditing] = useState(false);
+  const [picking, setPicking] = useState(false);
   // A change asked for is done once its take arrives.
   useEffect(() => setNote(""), [m.takes.length, clip.id]);
   const planner = useView((v) => v.preferences.find((p) => p.id === "motionPlanner")?.value);
@@ -79,20 +59,30 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
   const again = useMemo(() => ({}), [clip.start, clip.duration, transcribing]);
   const said = useQuery<string>(host, "broll.words", { clip: clip.id }, again);
   const prompted = !!(auto ? m.prompt : manual).trim() || !!said;
-  const looks = useQuery<Look[]>(host, "motion.looks");
-  const look = looks?.find((l) => l.id === m.look);
   const reference = m.reference ? project.assets[m.reference] : undefined;
   /** The page the shown take was drawn from, written beside its movie. */
   const page = ((id) => (id ? project.assets[id]?.path.replace(/\.mov$/, ".html") : undefined))(m.takes[m.shown]?.assetId);
-  const by = m.takes[m.shown]?.by;
-  const designed = by === "openai" || by === "claude" || by === "you";
   const cost = typicalCost(project, planner ?? "openai");
   const skills = useQuery<CustomStyle[]>(host, "motion.skills", {}, useView((v) => v.preferences.find((p) => p.id === "motionSkills")?.value)) ?? [];
-  const skill = skills.find((k) => k.id === m.skill);
+  // Signed in to Beacon Cloud, the skills kept there too (signed out or offline: none).
+  // Read again once Settings closes, when the Mac is back online, and on coming back to Beacon: signing in ends in the
+  // browser, perhaps after Settings was closed, and the skills are changed there too.
+  const [returned, setReturned] = useState(0);
+  useEffect(() => {
+    const back = () => setReturned((n) => n + 1);
+    window.addEventListener("focus", back);
+    return () => window.removeEventListener("focus", back);
+  }, []);
+  // Every style (Beacon's, this Mac's, Beacon Cloud's when signed in), for the clip's one's name.
+  const styles = useQuery<{ id: string; name: string; description: string }[]>(host, "motion.previews", { shape: "wide" }, `${settingsOpen} ${online} ${returned} ${useView((v) => v.preferences.find((p) => p.id === "motionSkills")?.value)}`);
+  const inCloud = m.skill?.startsWith("skl-") ?? false;
+  // One in Beacon Cloud that can't be listed now is still the clip's: shown as that, not as None.
+  // One in Beacon Cloud that can't be listed now (signed out, offline) is still the clip's: shown as that, not as None.
+  const skill = styles?.find((k) => k.id === m.skill) ?? (inCloud ? { id: m.skill!, name: "Beacon Cloud style", description: "" } : undefined);
   const [skillError, setSkillError] = useState<string>();
   const pickSkill = (id: string | null) => {
-    host.run("motion.style", { clips: [clip.id], skill: id }, "Motion Graphics Skill");
-    // New motion graphics take the skill last picked, as they do the Look.
+    host.run("motion.style", { clips: [clip.id], skill: id }, "Motion Graphics Style");
+    // New motion graphics take the style last picked, so a video's graphics match.
     void host.setPreference("motionSkill", JSON.stringify(id ?? ""));
   };
   // A skill read from a file joins the list kept for every project (one of the same name is replaced), then is picked.
@@ -115,66 +105,12 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
   const made = m.shown >= 0;
   // Once made, the tab edits it; Revise needs OpenAI or Claude, so with Apple's templates the prompt is still the way.
   const revising = made && planner !== "apple";
-  const lookAndWords = (
-    <>
-      <label className="flex flex-col gap-1">
-        <Heading>Look</Heading>
-        <div className="flex items-center gap-2">
-          <Select
-            className="flex-1"
-            value={m.look}
-            title={look?.description}
-            onChange={(e) => {
-              restyle(host, [clip], { look: e.target.value }, "Motion Graphics Look");
-              // New motion graphics take the Look last picked, so a video's graphics match.
-              void host.setPreference("motionLook", e.target.value);
-            }}
-            data-motion-look
-          >
-            {(looks ?? []).map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </Select>
-        </div>
-        {look && <span className="text-caption text-text-faint">{look.description}.</span>}
-      </label>
-      <div className="flex flex-col gap-1">
-        <Heading>Words</Heading>
-        <Toggle
-          value={m.timing}
-          options={[
-            { value: "speech", label: "As Said", icon: null },
-            { value: "together", label: "All at Once", icon: null },
-          ]}
-          onChange={(timing) => timing !== m.timing && restyle(host, [clip], { timing }, "Motion Graphics Timing")}
-          data-motion-timing
-        />
-      </div>
-    </>
-  );
   const skillPicker = (
-    <label className="flex flex-col gap-1">
-      <Heading>Skill</Heading>
-      <Select
-        value={skill?.id ?? ""}
-        title={skill ? skill.text.slice(0, 300) : undefined}
-        onChange={(e) => {
-          const v = e.target.value;
-          if (v === IMPORT_SKILL) void importSkill();
-          else if (v !== (skill?.id ?? "")) pickSkill(v || null);
-        }}
-        data-motion-skill
-      >
-        <option value="">None</option>
-        {skills.map((k) => (
-          <option key={k.id} value={k.id}>
-            {k.name}
-          </option>
-        ))}
-        <option value={IMPORT_SKILL}>Import Skill…</option>
-      </Select>
+    <div className="flex flex-col gap-1">
+      <Heading>Style</Heading>
+      <Button look="quiet" title={skill?.description || "Pick a style, seen playing"} onClick={() => setPicking(true)} data-motion-style>
+        {skill?.name ?? "None"}
+      </Button>
       {skillError ? (
         <span className="text-caption text-danger" data-motion-skill-error>
           {skillError}
@@ -182,11 +118,11 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
       ) : (
         skill && (
           <span className="text-caption text-text-faint">
-            {planner === "apple" ? "Skills need OpenAI or Claude (Settings › AI)." : "Make and Revise follow it."}
+            {planner === "apple" ? "Styles need OpenAI or Claude (Settings › AI)." : "Make and Revise follow it."}
           </span>
         )
       )}
-    </label>
+    </div>
   );
   const prompt = (
     <>
@@ -319,17 +255,21 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
       <div className="flex flex-col gap-3 py-1" data-motion-tab data-motion-mode={made ? "edit" : "make"}>
         {made ? (
           <>
-            {revising ? revise : (
+            {revising ? (
+              <>
+                {/* Changed or cleared on a made one too: a Beacon Cloud style signed out of would otherwise block Revise. */}
+                {skillPicker}
+                {revise}
+              </>
+            ) : (
               <>
                 {prompt}
                 {makeButton}
               </>
             )}
-            {!designed && lookAndWords}
           </>
         ) : (
           <>
-            {lookAndWords}
             {skillPicker}
             {prompt}
             {referencePicker}
@@ -363,6 +303,22 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
         )}
         {tools}
         {editing && <MotionCode host={host} clip={clip.id} html={m.takes[m.shown]?.html ?? ""} onClose={() => setEditing(false)} />}
+        {picking && (
+          <StylePicker
+            host={host}
+            current={m.skill}
+            wide={project.settings.width >= project.settings.height}
+            planner={planner ?? "openai"}
+            cost={cost}
+            onPick={(id) => {
+              if (id !== (m.skill ?? null)) pickSkill(id);
+              setPicking(false);
+            }}
+            onImport={() => void importSkill()}
+            importError={skillError}
+            onClose={() => setPicking(false)}
+          />
+        )}
         <span className="text-caption text-text-faint">
           {made
             ? "To start over, delete it and add a new one."

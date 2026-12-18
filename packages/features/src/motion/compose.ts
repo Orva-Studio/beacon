@@ -338,7 +338,7 @@ function standing(r: ComposeRequest, reference: boolean): string {
       : []),
     ...(r.skill
       ? [
-          `Follow the user's own skill, "${r.skill.name}", below: its design (palette, materials, type, layout, motion) and its rules win over the Look and the craft above, but not over the contract. It was written for another tool: ignore what it says about files, folders, transcribing, audio, rendering, linting or commands; you write only this page.\n\n<skill>\n${r.skill.text}\n</skill>`,
+          `Follow the style "${r.skill.name}", below, as a skin over Beacon's engine: its design (palette, materials, type, layout, how things move) wins over the Look and the craft above, but not over the contract, and it doesn't replace Beacon's pieces. Build the graphic from them, styled: every word shown that is said is a span.w with its data-t, every number that counts is a .count, and each card, bar, icon or line not said comes in as an .in at its time; where the brief fits one of the kinds above, it is that kind. Style these pieces with your own CSS, GSAP or three.js around them; never write your own word reveal or counter in their place. The style was written for another tool: ignore what it says about files, folders, transcribing, audio, rendering, linting or commands; you write only this page.\n\n<skill>\n${r.skill.text}\n</skill>`,
         ]
       : []),
     WEB_GUIDE,

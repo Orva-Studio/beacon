@@ -5,6 +5,73 @@ the real app; **headless** is an agent (UI-harness flows, renders, core queries)
 window. A change to something after its check moves it back to *Not checked yet*. Update this file when a
 feature lands and when it is checked.
 
+
+## Style previews play as videos (`feat/motion-styles`)
+
+## Warm Sweep (`feat/warm-flash`)
+## Even text outlines (`fix/text-outline`)
+## Start Screen again (`feat/start-screen`)
+## Beacon stays open when its last window closes (`fix/stay-open-last-window`)
+## Copy and Paste Properties on animated clips (`fix/transition-menu-order`)
+
+### Checked headless only
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **The Style picker's previews start at once**: Beacon's own play as small loops recorded from their pages (640 px, H.264, shipped beside the editor's page by `scripts/style-previews.ts`); a style the user makes a preview of is recorded once into the cache after its Make; one made before (no recording) or not recorded plays its page live, as before | 2026-12-18 | (this branch) | core test (the shipped videos listed and present, a made one recorded as an MP4); Style flow (Beacon's three as playing videos, no frames; made ones play after reopening) |
+| **beacon-html can't hang a job**: a page that never finishes loading, or whose seek never returns (one that navigates away while loading), fails after 20 s or 30 s a frame; before, it held a Make (and a preview's recording) forever | 2026-12-18 | (this branch) | a page navigating to about:blank: failed at 30 s (hung past 2 min before); Style flow with its Runaway style then the next flow |
+
+### Not checked yet
+
+- By hand: open the Style picker in 16:9 and 9:16 (Beacon's three play at once), make a preview of your own style (it plays, and at once when reopened).
+
+## Motion graphics styles (`feat/motion-styles`)
+| **Flash › Warm Sweep**: the warm light travels across the frame from left to right, white as it passes the cut (0.5 s) | 2026-12-18 | (this branch) | its preview strip rendered and looked at; transition tests and flows |
+
+### Not checked yet
+
+- By hand: Flash › Warm Sweep on a cut: the light should read as crossing the frame; compare with Warm Flash.
+
+## Warm Flash (`feat/warm-flash`)
+
+### Checked headless only
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **Style dialog**: the Motion tab's Style button (was the Skill menu) opens the styles (the user's skills on this Mac and in Beacon Cloud), a card each with its name on it, playing its preview live as Edit Code plays a page; 16:9 a row each, 9:16 three across; Use picks one for the clip and new ones, No Style takes it off, Import Style… reads a SKILL.md | 2026-12-16 | (this branch) | UI flows ("Motion Graphics Style", and the Motion Graphics flow's Cloud and import steps); screenshots of both shapes |
+| **Built-in styles, Look and Words gone**: Blue Glass, 2D Pop and 3D Diorama listed first with their previews shipped (both shapes, played at once, no Make; never made again); the Look menu, Words toggle, `motion.looks` and `motionLook` removed; motion v5 drops `look`/`timing` from saved clips (a copy of a real project opened: v5, its take kept) | 2026-12-16 | (this branch) | core tests, migration test, UI flows; screenshots of both shapes |
+| **Previews made once**: `motion.preview` has the planner make the same five-second sample in a style and shape (a Make's cost, said before), its HTML kept in Beacon's cache for every project; made again once the skill's text (a Cloud skill: its last change) differs; `motion.previews` lists the styles with theirs; `motion.style` takes `style` | 2026-12-16 | (this branch) | core test with OpenAI's stand-in |
+
+### Not checked yet
+
+- By hand in the app: the three built-ins' shipped previews and their style texts (read them in the PR), a real Make in each; with the user's own skills and a real planner: how the previews look, and whether the sample brief shows each style well (made by AI: a preview can come out unlike the skill's own template).
+| **Warm Flash**: a Flash style, from a reference reel's flashes (measured: ~5 frames, warm leak building over the shot going out, one white frame on the cut, a white haze clearing off the next); Beacon's own light-leak (before the cut only) and exposure passes, 0.24 s | 2026-12-17 | (this branch) | its preview strip, frame by frame against the reel's |
+
+### Not checked yet
+
+- By hand on real footage: how warm and how long it feels beside the reel.
+| **A text outline as thick on every side**: filled glyphs no longer snap to a quarter pixel while their outline doesn't, which left the outline up to a pixel off the letters (thin top-left, thick bottom-right, worse once the raster is scaled up) | 2026-12-17 | (this branch) | Rust test: stems on two lines, the red before each as wide as after, above as below (7 vs 9 px before) |
+
+### Not checked yet
+
+- By hand: the user's outlined title ("Finding a Job…") in the app, zoomed in.
+| **File › Start Screen (⇧⌘1)**: the start screen (New Project, Open…, recent projects) over the open project; Escape goes back to the project, and what it opens goes to a window of its own | 2026-12-17 | (this branch) | UI flow (sent as the menu item sends it; its name and keys from the shortcut list) |
+
+### Not checked yet
+
+- By hand in the app: the File menu item and ⇧⌘1, then opening a recent project from it (a new window).
+| **⌘W never quits Beacon**: closing the last window leaves it running, as other Mac apps (Electrobun's `exitOnLastWindowClosed` off); a Dock click with no window opens the start screen | 2026-12-17 | (this branch) | app test; the built app's `build.json` carries the setting. Closing a window by script needs Accessibility, not granted here |
+| **⌘W does nothing**: Window › Close Window is Beacon's own action (`app.closeWindow`) with no key by default, one can be given in Settings › Shortcuts; it closes the window in front | 2026-12-18 | (this branch) | keymap and app tests; the built app carries the action. The native menu isn't reachable by script here (no Accessibility) |
+
+### Not checked yet
+
+- By hand: ⌘W in a project does nothing; Window › Close Window closes it and Beacon stays in the Dock; a Dock click brings the start screen; ⌘N and ⌘O with no window; ⌘Q still quits; a key given to Close Window in Settings › Shortcuts works.
+| **⇧⌘C copies what the clip shows at the playhead** (its animated position, size, crop… there, not the base its animations hide); **⇧⌘V pastes where the clip is at the playhead** (into the animation block holding it then, as an inspector edit; the base before the animations untouched), one undo step | 2026-12-18 | (this branch) | core test (copy at 2 s, paste at 4 s on a clip zoomed to 140% then 110%: 140% at 4 s, the start unchanged, undo exact); UI flow pressing ⇧⌘C / ⇧⌘V |
+
+### Not checked yet
+
+- By hand: on an animated clip (a stitched one too), park on a framing, ⇧⌘C, move the playhead past the last keyframe, ⇧⌘V: it holds that framing there; ⌘Z puts it back. On a clip with no animations, ⇧⌘V as before.
+
 ## Send to AI (`feat/send-to-ai`)
 
 ### Checked headless only
@@ -1128,3 +1195,4 @@ feature lands and when it is checked.
 | **UI audit**: every scroll area keeps its scrollbar's room (`scroll-y`), so nothing narrows once it scrolls; hints and tick boxes under an inspector control line up with it (`Under`, 26 px left of where they were); each colour written once, the roles pointing at it; type sizes and corners on the scale; one `Heading`, `Toggle` with icons in place of `Segmented`, one Listen button in Music, Export's data rate on the shared slider; `bun run lint` (oxlint: React, hooks and accessibility rules), modals `role=dialog`, Music's results reachable by Tab and Enter, buttons typed | 2026-12-14 | refactor/ui-audit | UI flows (`editor.test.ts`, all pass); before/after screenshots of 18 screens looked at by the agent (only the gutter moves things, with always-shown scroll bars); alignment measured headless. By hand: the Mac with a mouse attached (scroll bars always shown) and the inspector's hints |
 | **A project's pictures in a new window**: the window asks for its waveforms, thumbnails and media's state once it has cleared them for a project shown afresh (its `opened` message or the reply to `init`, whichever comes first), instead of the main process pushing them when the project opens and again 50 ms after `init`, which a large project's reply could come after (no waveforms, the Media Bin's first items blank) | 2026-12-15 | fix/window-pictures | UI flow "a window showing a project afresh asks for its pictures…" (fails without the fix), with the 2026-11-06 one for the same project shown again. By hand: a large project opened in a second window while one is open shows its waveforms and every Media Bin thumbnail |
 | **Font menu, fast**: the Font menu draws only the rows in view (it lists about 2,200 fonts), and asks for a Google font's face only once its row has stayed in view 150 ms, so a fast scroll's rows aren't fetched and the rows it stops on come first. Headless, React as built for the app: opening 70–81 → 16–20 ms; a fast scroll's frames (95th percentile) 23–27 → 13–14 ms; faces fetched by one fast scroll to the end 1,961 → 29 | 2026-12-15 | perf/font-menu-virtual | UI flows (Font menu, and "the Font menu asks for a Google font's face only once…"); the menu looked at in screenshots. **Checked by hand 2026-12-16** (the user, dev app): "buttery smooth" |
+| **Beacon Cloud skills on the Mac**: signed in, the skills kept in Beacon Cloud are in the Motion tab's Skill menu (a Beacon Cloud group; Make and Revise read SKILL.md and its notes as they are then), listed in Settings › AI › Beacon Cloud, and read by agents with `cloud_skills`; read only, changed on Beacon Cloud | 2026-12-16 | feat/cloud-skills | core tests (`cloud.test.ts`, `motion.test.ts`) and UI flows (`editor.test.ts`) against a stand-in for Beacon Cloud. By hand: sign in, pick one in the Skill menu, Make |

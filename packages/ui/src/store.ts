@@ -72,6 +72,8 @@ export interface ViewState {
   memory?: import("@beacon/model").MemoryState;
   /** The command palette, while open. */
   palette?: boolean;
+  /** File › Start Screen over the open project (without one it shows anyway). */
+  startScreen?: boolean;
   /** What each agent working on the project said it is doing last, and when (ms): its toast while it works. */
   agentActivity: Record<string, { text: string; at: number }>;
   /** Project Settings, while open. */
@@ -130,7 +132,7 @@ export type BinSort = "name" | "added" | "created" | "dimensions" | "duration";
 export type BinKind = "all" | "video" | "audio" | "image" | "recording";
 
 /** The main dialogs (Export, Record, Settings, Project Settings, New Project, the palette) all closed. */
-const NO_DIALOG: Partial<ViewState> = { feedback: false, settings: undefined, projectSettings: false, exportSheet: undefined, newProject: undefined, recordSheet: undefined, palette: false };
+const NO_DIALOG: Partial<ViewState> = { startScreen: false, feedback: false, settings: undefined, projectSettings: false, exportSheet: undefined, newProject: undefined, recordSheet: undefined, palette: false };
 
 /** One main dialog at a time: one opening (⌘E then ⌘R) takes the place of whichever was open. */
 const opening = (opens: boolean, changes: Partial<ViewState>): Partial<ViewState> => (opens ? { ...NO_DIALOG, ...changes } : changes);
@@ -166,7 +168,7 @@ export const replica = {
   opened({ project, session, rev, ...rest }: Opened) {
     // The project shown again (its `opened` message and the reply to `init` both say so): its pictures are still its own.
     if (state.opened?.path === rest.path) return void set({ opened: rest, project, session, rev });
-    set({ opened: rest, project, session, rev, palette: false, projectSettings: false, waveforms: {}, thumbs: {}, preparing: {}, transcribing: {}, judging: {}, judgeFailed: {}, analyzing: {}, analysisFailed: {}, jobFailed: {}, captionsPending: false, prepared: 0, proxies: {}, missing: [], binSelected: [], imports: {}, importsHidden: [] });
+    set({ opened: rest, project, session, rev, palette: false, projectSettings: false, startScreen: false, waveforms: {}, thumbs: {}, preparing: {}, transcribing: {}, judging: {}, judgeFailed: {}, analyzing: {}, analysisFailed: {}, jobFailed: {}, captionsPending: false, prepared: 0, proxies: {}, missing: [], binSelected: [], imports: {}, importsHidden: [] });
     askPictures(rest.path);
   },
   /** Applies the next revision's patches; returns false when the replica can't (a gap, or patches that don't apply), so it must resync. */
@@ -281,6 +283,11 @@ export const replica = {
   },
   exportSheet(exportSheet: ExportSheet | undefined) {
     set(opening(!!exportSheet && !state.exportSheet, { exportSheet }));
+  },
+  startScreen(startScreen: boolean) {
+    // Without a project it shows anyway: a flag set then would stay over the project opened next.
+    if (startScreen && !state.opened) return;
+    set(opening(startScreen && !state.startScreen, { startScreen }));
   },
   feedback(feedback: boolean) {
     set(opening(feedback && !state.feedback, { feedback }));

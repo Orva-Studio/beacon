@@ -5,6 +5,7 @@ import { jobSignal } from "@beacon/media";
 import { assetName, defineAction, defineFeature, defineQuery, walkClips, type QueryContext } from "@beacon/model";
 
 import { call, CLOUD_WEB, credential, needCredential, SESSION, signIn, TOKEN } from "./auth";
+import { cloudSkillFile, cloudSkills, openCloudSkill } from "./skills";
 
 /** The user's keys a cloud job can use, sent with it when they say so (`cloudKeys`): music on their own Epidemic Sound account. */
 const KEYS = ["epidemic-sound-api-key", "openai-api-key", "openrouter-api-key"];
@@ -280,6 +281,18 @@ export const cloud = defineFeature({
       run: async ({ id }, ctx) => {
         const token = await needCredential(ctx);
         return id ? call<CloudJob>(token, `/jobs/${id}`) : call<CloudJob[]>(token, "/jobs");
+      },
+    }),
+    defineQuery({
+      id: "cloud.skills",
+      description:
+        "The user's skills in Beacon Cloud, once signed in: how they want a video cut, captioned and designed. Without `skill`, each one's id, name and description; with it, its SKILL.md (`text`) and files; with `file` too, that file's text. To edit the way one says, read it and the notes it points to first. A motion graphic picks one with motion.style `skill`. Read only: they are changed on app.beaconedit.com or through Beacon Cloud's own MCP",
+      args: z.strictObject({ skill: z.string().min(1).optional().describe("Its id"), file: z.string().min(1).optional().describe("A text file in it, as `files` names it") }),
+      app: true,
+      run: async ({ skill, file }, ctx) => {
+        if (file !== undefined && skill === undefined) throw new Error("say which skill the file is in (`skill`)");
+        if (skill === undefined) return cloudSkills(ctx);
+        return file === undefined ? openCloudSkill(ctx, skill) : { text: await cloudSkillFile(ctx, skill, file) };
       },
     }),
   ],

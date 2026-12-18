@@ -149,6 +149,7 @@ export function createMenus(app: MenusApp) {
               { label: "Clear Menu", action: "recentClear", enabled: recent.length > 0 },
             ],
           },
+          item("app.startScreen"),
           SEPARATOR,
           item("app.saveAs", { enabled: open }),
           item("app.reveal", { enabled: open }),
@@ -230,7 +231,8 @@ export function createMenus(app: MenusApp) {
         submenu: [
           { role: "minimize", accelerator: "command+m" },
           { role: "zoom" },
-          { role: "close", accelerator: "command+w" },
+          // Beacon's own, keyless by default: ⌘W pressed out of habit mid-edit closed the project.
+          item("app.closeWindow"),
           SEPARATOR,
           { role: "toggleFullScreen", accelerator: "control+command+f" },
           { role: "bringAllToFront" },
@@ -253,7 +255,10 @@ export function createMenus(app: MenusApp) {
       const has = (m: string) => mods.split("+").includes(m);
       return message("key", { code, meta: has("command"), shift: has("shift"), alt: has("option"), ctrl: has("control") });
     }
-    if (action?.startsWith("recent:")) return app.openRecent(action.slice(7));
+    if (action?.startsWith("recent:")) {
+      message("startScreen", { open: false });
+      return app.openRecent(action.slice(7));
+    }
     if (action?.startsWith("act:")) runAction(action.slice(4));
   });
 
@@ -515,7 +520,7 @@ export function createMenus(app: MenusApp) {
   /** The recent project whose menu is shown, kept here as a path may have colons. */
   let recentShown: string | undefined;
 
-  /** A recent project's menu on the start screen, where no project is open. */
+  /** A recent project's menu on the start screen. */
   function recentMenu(path: string) {
     recentShown = path;
     ContextMenu.showContextMenu([
@@ -533,7 +538,11 @@ export function createMenus(app: MenusApp) {
     if (chosen.startsWith("recent-menu:") && recentShown) {
       const path = recentShown;
       const op = chosen.slice(12);
-      if (op === "open") return app.openRecent(path);
+      if (op === "open") {
+        // Shown over a project (File › Start Screen), it goes back to it, as a click on the project does.
+        message("startScreen", { open: false });
+        return app.openRecent(path);
+      }
       if (op === "reveal") return Utils.showItemInFolder(path);
       if (op === "remove") return app.removeRecent(path);
       if (op === "trash") return void app.trashProject(path).catch(fail);
