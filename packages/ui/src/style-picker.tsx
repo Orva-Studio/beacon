@@ -9,6 +9,8 @@ type Shape = "wide" | "tall";
 
 interface Listed {
   id: string;
+  /** The shape it was listed for. */
+  shape: Shape;
   name: string;
   description: string;
   cloud: boolean;
@@ -238,7 +240,9 @@ export function StylePicker({
   // Asked again as previews start and end, and when the skills change.
   const made = useView((v) => v.tasks.flatMap((t) => (t.label.startsWith("Style Preview") ? [t.state] : [])).join());
   const skills = useView((v) => v.preferences.find((p) => p.id === "motionSkills")?.value);
-  const styles = useQuery<Listed[]>(host, "motion.previews", { shape }, `${made} ${skills}`);
+  const listed = useQuery<Listed[]>(host, "motion.previews", { shape }, `${made} ${skills}`);
+  // Just switched, the other shape's list is still the last answer: not shown as this one's.
+  const styles = listed?.every((k) => k.shape === shape) ? listed : undefined;
   // Both shapes' recordings loaded as the dialog opens, so switching shows them at once.
   useEffect(() => {
     for (const sh of ["wide", "tall"] as const)

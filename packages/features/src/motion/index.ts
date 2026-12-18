@@ -538,6 +538,27 @@ function pageOf(html: string, d: ReturnType<typeof previewDrawing>): string {
 /** Previews being made (`<key> <shape>`), so one asked for twice (the dialog reopened meanwhile, an agent) is paid for once. */
 const previewing = new Set<string>();
 
+/**
+ * At most two previews made at once, the rest waiting their turn: Make All on many styles would otherwise ask the
+ * model for them all together and draw each at full size side by side.
+ */
+const PREVIEW_SLOTS = 2;
+let previewsRunning = 0;
+const previewQueue: (() => void)[] = [];
+async function inTurn<T>(waiting: () => void, work: () => Promise<T>): Promise<T> {
+  if (previewsRunning >= PREVIEW_SLOTS) {
+    waiting();
+    await new Promise<void>((go) => previewQueue.push(go));
+  } else previewsRunning++;
+  try {
+    return await work();
+  } finally {
+    const next = previewQueue.shift();
+    if (next) next();
+    else previewsRunning--;
+  }
+}
+
 const ShapeArg = z.enum(["wide", "tall"]).describe("wide: 16:9 (1920×1080), tall: 9:16 (1080×1920)");
 
 const preview = defineAction({
@@ -576,13 +597,14 @@ const preview = defineAction({
               rmSync(part, { force: true });
             }
           };
+          const wait = () => env.progress(0.02, `${found.name} waits for another preview to finish`);
           const made = builtInPreview(style, shape) ?? readPreview(named, shape);
           if (made !== undefined) {
             // scripts/style-previews.ts records Beacon's own again, a shipped one missing.
             if ((process.env.BEACON_RECORD_BUILT_IN === "1" || !builtInVideo(style, shape)) && !hasVideo(named, shape)) {
               previewing.add(busy);
               try {
-                await record(made);
+                await inTurn(wait, () => record(made));
               } finally {
                 previewing.delete(busy);
               }
@@ -592,17 +614,19 @@ const preview = defineAction({
           }
           previewing.add(busy);
           try {
-            env.progress(0.05, `${WHO[planner] ?? planner} is making ${found.name}`);
-            const skill = found.cloud ? await followCloudSkill(env, style) : allSkills(env.pref).find((k) => k.id === style);
-            if (!skill) throw new Error(`the style "${found.name}" couldn't be read`);
-            const html = await compose({ prompt: SAMPLE, said: SAMPLE_SAID, width: d.width, height: d.height, length: d.length, look: d.look, skill }, planner, key(env, planner), { cost: 0 });
-            // As draw() does: the page embeds only fonts already here.
-            await ensureFonts([...cssFamilies(html), d.look.heading.font, d.look.body.font, d.fallbackFont]);
-            writePreview(named, shape, html);
-            // Not recorded, it plays as its page: slower to start, as before.
-            await record(html).catch((e) => console.warn(`${found.name}'s preview wasn't recorded: ${(e as Error).message}`));
-            env.progress(1, `${found.name} made`);
-            return done;
+            return await inTurn(wait, async () => {
+              env.progress(0.05, `${WHO[planner] ?? planner} is making ${found.name}`);
+              const skill = found.cloud ? await followCloudSkill(env, style) : allSkills(env.pref).find((k) => k.id === style);
+              if (!skill) throw new Error(`the style "${found.name}" couldn't be read`);
+              const html = await compose({ prompt: SAMPLE, said: SAMPLE_SAID, width: d.width, height: d.height, length: d.length, look: d.look, skill }, planner, key(env, planner), { cost: 0 });
+              // As draw() does: the page embeds only fonts already here.
+              await ensureFonts([...cssFamilies(html), d.look.heading.font, d.look.body.font, d.fallbackFont]);
+              writePreview(named, shape, html);
+              // Not recorded, it plays as its page: slower to start, as before.
+              await record(html).catch((e) => console.warn(`${found.name}'s preview wasn't recorded: ${(e as Error).message}`));
+              env.progress(1, `${found.name} made`);
+              return done;
+            });
           } finally {
             previewing.delete(busy);
           }
@@ -640,7 +664,8 @@ const make = defineAction({
           env.progress(0.05, planner === "apple" ? "Apple's on-device model is picking the graphic" : `${WHO[planner] ?? planner} is designing the graphic`);
           const meter = { cost: 0 };
           const web = { progress: (stage: string) => env.progress(0.15, stage) };
-          const skill = await followed(m, kept, env);
+          // Apple's model takes no style: not fetched from Beacon Cloud, so an offline Make still works.
+          const skill = planner === "apple" ? undefined : await followed(m, kept, env);
           const html = await compose({ prompt, said, width: d.width, height: d.height, length: d.length, look: d.look, ...(reference ? { reference } : {}), ...(skill ? { skill } : {}) }, planner, key(env, planner), meter, web);
           env.progress(0.3, "Drawing it");
           const asset = await draw(env, html, d, prompt, (f) => env.progress(0.3 + f * 0.65, "Drawing it"));
@@ -690,7 +715,8 @@ const reviseAction = defineAction({
           env.progress(0.05, `${WHO[planner] ?? planner} is revising the graphic`);
           const meter = { cost: 0 };
           const web = { progress: (stage: string) => env.progress(0.15, stage) };
-          const skill = await followed(m, kept, env);
+          // Apple's model takes no style: not fetched from Beacon Cloud, so an offline Make still works.
+          const skill = planner === "apple" ? undefined : await followed(m, kept, env);
           const html = await revise({ prompt: brief, said, width: d.width, height: d.height, length: d.length, look: d.look, ...(skill ? { skill } : {}) }, take.html, note, planner, key(env, planner), meter, web);
           env.progress(0.3, "Drawing it");
           const name = `Revised: ${note}`;
@@ -936,7 +962,7 @@ export const motion = defineFeature({
           const key = previewKey(k.id, version);
           const made = (builtInPreview(k.id, shape) ?? readPreview(key, shape)) !== undefined;
           const video = builtInVideo(k.id, shape) ?? (hasVideo(key, shape) ? "made" : undefined);
-          return { ...k, made, ...(made ? { previewId: `${key}-${shape}` } : {}), ...(made && video ? { video } : {}), making: previewing.has(`${key} ${shape}`) };
+          return { ...k, shape, made, ...(made ? { previewId: `${key}-${shape}` } : {}), ...(made && video ? { video } : {}), making: previewing.has(`${key} ${shape}`) };
         }),
     }),
     defineQuery({
