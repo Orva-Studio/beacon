@@ -557,7 +557,7 @@ test("styles: each skill's preview made once per shape by the AI on the same sam
     expect(wide!.made).toBe(true);
     expect(wide!.previewId).toEndWith("-wide");
     // Recorded once made, a small loop the picker plays in place of the page.
-    expect(wide!.video).toBe("made");
+    expect(wide!.video).toStartWith("made:");
     const { data } = (await core.query(h, "motion.previewVideo", { style: "skill-pop", shape: "wide" })) as { data: string };
     expect(Buffer.from(data, "base64").subarray(4, 8).toString()).toBe("ftyp");
     const made = await pageOf("skill-pop", "wide");

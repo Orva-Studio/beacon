@@ -109,7 +109,7 @@ async function renew(c: Credential, force: boolean) {
 }
 
 export async function call<T>(c: Credential, path: string, init: RequestInit = {}): Promise<T> {
-  const signal = jobSignal();
+  const signal = jobSignal() && init.signal ? AbortSignal.any([jobSignal()!, init.signal]) : (jobSignal() ?? init.signal ?? undefined);
   if (c.renew && c.expires !== undefined && c.expires - 60_000 < Date.now()) await renew(c, false);
   const send = () => fetch(`${c.base}${path}`, { ...init, ...(signal ? { signal } : {}), headers: { Authorization: `Bearer ${c.token}`, ...init.headers } });
   let r = await send();

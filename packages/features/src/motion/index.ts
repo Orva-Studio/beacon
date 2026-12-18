@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { closeSync, constants, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, constants, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import { z } from "zod";
 import { ensureFonts, jobSignal, renderHtml } from "@beacon/media";
@@ -499,11 +499,24 @@ function readSkillFile(path: string): string {
 const CLOUD_WAIT = 4000;
 
 // Beacon Cloud's list asked two at a time: Make All's jobs don't all ask at once. Each its own ask, so one job's
-// cancel or a sign-out ends only its own.
+// cancel or a sign-out ends only its own; one given up on (its deadline passed) leaves the queue, or its ask is aborted.
 let cloudAsking = 0;
 const cloudWaiting: (() => void)[] = [];
-async function cloudInTurn<T>(ask: () => Promise<T>): Promise<T> {
-  if (cloudAsking >= 2) await new Promise<void>((go) => cloudWaiting.push(go));
+async function cloudInTurn<T>(ask: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (cloudAsking >= 2)
+    await new Promise<void>((go, stop) => {
+      const turn = () => {
+        signal?.removeEventListener("abort", left);
+        go();
+      };
+      const left = () => {
+        cloudWaiting.splice(cloudWaiting.indexOf(turn), 1);
+        stop(signal!.reason);
+      };
+      signal?.throwIfAborted();
+      signal?.addEventListener("abort", left, { once: true });
+      cloudWaiting.push(turn);
+    });
   else cloudAsking++;
   try {
     return await ask();
@@ -514,8 +527,8 @@ async function cloudInTurn<T>(ask: () => Promise<T>): Promise<T> {
   }
 }
 
-
-async function styles(ctx: { pref: ActionContext["pref"]; secret?: TaskEnv["secret"]; saveSecret?: TaskEnv["saveSecret"] }) {
+/** Every style. `patient` (a job making one): Beacon Cloud is waited for, its turn and answer, however long. */
+async function styles(ctx: { pref: ActionContext["pref"]; secret?: TaskEnv["secret"]; saveSecret?: TaskEnv["saveSecret"] }, patient = false) {
   // Its first words that aren't a heading (the heading is mostly its name).
   const firstLine = (text: string) => text.split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("#") && !l.startsWith("---")) ?? "";
   const listed = (k: CustomStyle, builtIn: boolean) => ({ id: k.id, name: k.name, description: firstLine(k.text).slice(0, 200), version: k.text, builtIn, cloud: false });
@@ -524,10 +537,9 @@ async function styles(ctx: { pref: ActionContext["pref"]; secret?: TaskEnv["secr
   if (ctx.secret && ctx.saveSecret)
     try {
       // A slow Beacon Cloud doesn't hold up Beacon's and this Mac's: past a few seconds, only those.
-      // Its turn's wait counts too: past a few seconds in all, only Beacon's and this Mac's.
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const slow = new Promise<never>((_, stop) => (timer = setTimeout(() => stop(new Error("Beacon Cloud is slow")), CLOUD_WAIT)));
-      const got = await Promise.race([cloudInTurn(() => cloudSkills({ secret: ctx.secret, saveSecret: ctx.saveSecret })), slow]).finally(() => clearTimeout(timer));
+      // Its turn's wait counts too: past a few seconds in all, only Beacon's and this Mac's (the ask given up on).
+      const deadline = patient ? undefined : AbortSignal.timeout(CLOUD_WAIT);
+      const got = await cloudInTurn(() => cloudSkills({ secret: ctx.secret, saveSecret: ctx.saveSecret }, deadline), deadline);
       cloud = got.map((k) => ({ id: k.id, name: k.name, description: k.description, version: String(k.updated), builtIn: false, cloud: true }));
     } catch {
       // Signed out or offline: only this Mac's.
@@ -538,8 +550,8 @@ async function styles(ctx: { pref: ActionContext["pref"]; secret?: TaskEnv["secr
 }
 
 /** One style: Beacon's or this Mac's without asking Beacon Cloud, which is asked only for one of its own. */
-async function styleOf(ctx: Parameters<typeof styles>[0], id: string) {
-  return (await styles({ pref: ctx.pref })).find((k) => k.id === id) ?? (await styles(ctx)).find((k) => k.id === id);
+async function styleOf(ctx: Parameters<typeof styles>[0], id: string, patient = false) {
+  return (await styles({ pref: ctx.pref })).find((k) => k.id === id) ?? (await styles(ctx, patient)).find((k) => k.id === id);
 }
 
 /** How a style's preview is drawn: the sample's shape and length in the default Look, its words as the sample says them. */
@@ -623,7 +635,7 @@ const preview = defineAction({
       task: {
         label: `Style Preview (${SHAPES[shape].label})`,
         run: async (env) => {
-          const found = await styleOf({ pref: env.pref, secret: env.secret, saveSecret: env.saveSecret }, style);
+          const found = await styleOf({ pref: env.pref, secret: env.secret, saveSecret: env.saveSecret }, style, true);
           if (!found) throw new Error(`no style "${style}": motion.previews lists them`);
           const named = previewKey(style, found.version);
           const done = () => ({ label: "Make Style Preview", steps: [] });
@@ -1005,13 +1017,14 @@ export const motion = defineFeature({
     defineQuery({
       id: "motion.previews",
       description:
-        "The styles a motion graphic can take (Beacon's own, the user's skills on this Mac, then Beacon Cloud's when signed in), for a `shape`: each one's id, name, description, whether it is Beacon's (`builtIn`) or in Beacon Cloud, whether its preview is made (`made`, with `previewId`, which changes when it is made again) or being made (`making`), and `video` when it is recorded: a path beside the editor's page for Beacon's own, \"made\" for one motion.previewVideo sends. motion.previewPage gives a made one's page, motion.preview makes one. A clip takes one with motion.style `style`",
+        "The styles a motion graphic can take (Beacon's own, the user's skills on this Mac, then Beacon Cloud's when signed in), for a `shape`: each one's id, name, description, whether it is Beacon's (`builtIn`) or in Beacon Cloud, whether its preview is made (`made`, with `previewId`, which changes when it is made again) or being made (`making`), and `video` when it is recorded: a path beside the editor's page for Beacon's own, \"made:<time>\" for one motion.previewVideo sends (the time changes when it is recorded again). motion.previewPage gives a made one's page, motion.preview makes one. A clip takes one with motion.style `style`",
       args: z.strictObject({ shape: ShapeArg }),
       run: async ({ shape }, ctx) =>
         (await styles(ctx)).map(({ version, ...k }) => {
           const key = previewKey(k.id, version);
           const made = builtInPreview(k.id, shape) !== undefined || hasPreview(key, shape);
-          const video = builtInVideo(k.id, shape) ?? (hasVideo(key, shape) ? "made" : undefined);
+          // Its time in the name: made again (the cache cleared, say), the picker loads it afresh.
+          const video = builtInVideo(k.id, shape) ?? (hasVideo(key, shape) ? `made:${statSync(videoFile(key, shape)).mtimeMs}` : undefined);
           return { ...k, shape, made, ...(made ? { previewId: `${key}-${shape}` } : {}), ...(made && video ? { video } : {}), making: previewing.has(`${key} ${shape}`) };
         }),
     }),

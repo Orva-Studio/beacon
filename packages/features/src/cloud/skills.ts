@@ -30,7 +30,7 @@ const at = (id: string, file?: string) => `/skills/${segment(id)}${file === unde
 /** Beacon Cloud's ids, so one is told from a skill kept on this Mac. */
 export const isCloudSkill = (id: string) => id.startsWith("skl-");
 
-export const cloudSkills = async (secrets: Secrets) => call<CloudSkill[]>(await needCredential(secrets), "/skills");
+export const cloudSkills = async (secrets: Secrets, signal?: AbortSignal) => call<CloudSkill[]>(await needCredential(secrets), "/skills", signal ? { signal } : {});
 
 export const openCloudSkill = async (secrets: Secrets, id: string) => call<Opened>(await needCredential(secrets), at(id));
 

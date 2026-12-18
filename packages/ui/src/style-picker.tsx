@@ -17,7 +17,7 @@ interface Listed {
   made: boolean;
   /** Its preview's, changed when it is made again. */
   previewId?: string;
-  /** Its preview recorded: a path beside this page for Beacon's own, "made" for one in this Mac's cache. */
+  /** Its preview recorded: a path beside this page for Beacon's own, "made:<time>" for one in this Mac's cache. */
   video?: string;
   /** Being made now (maybe asked for before the dialog opened). */
   making: boolean;
@@ -53,14 +53,14 @@ function keep(key: string, url: string) {
     URL.revokeObjectURL(gone);
   }
 }
-const videoKey = (src: string, id: string) => (src === "made" ? `made:${id}` : src);
+const videoKey = (src: string, id: string) => (src.startsWith("made:") ? `${src}:${id}` : src);
 
 function loadVideo(host: Host, style: string, shape: Shape, id: string, src: string): Promise<string> {
   const key = videoKey(src, id);
   let p = videos.get(key);
   if (!p) {
     const bytes =
-      src === "made"
+      src.startsWith("made:")
         ? host.query("motion.previewVideo", { style, shape }).then((r) => Uint8Array.from(atob((r as { data: string }).data), (c) => c.charCodeAt(0)))
         : fetch(src).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`${r.status}`))));
     p = bytes.then((b) => {
