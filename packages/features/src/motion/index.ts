@@ -642,6 +642,8 @@ const preview = defineAction({
             // Read before waiting its turn: made from the text its key names, though the style is edited meanwhile.
             const skill = found.cloud ? await followCloudSkill(env, style) : allSkills(env.pref).find((k) => k.id === style && k.text === found.version);
             if (!skill) throw new Error(`the style "${found.name}" couldn't be read`);
+            // Changed in Beacon Cloud since it was listed: not paid for under the old version's name.
+            if (found.cloud && "updated" in skill && String(skill.updated) !== found.version) throw new Error(`${found.name} changed in Beacon Cloud just now: make its preview again`);
             return await inTurn(wait, async () => {
               env.progress(0.05, `${WHO[planner] ?? planner} is making ${found.name}`);
               const html = await compose({ prompt: SAMPLE, said: SAMPLE_SAID, width: d.width, height: d.height, length: d.length, look: d.look, skill }, planner, key(env, planner), { cost: 0 });

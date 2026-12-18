@@ -78,7 +78,19 @@ function loadVideo(host: Host, style: string, shape: Shape, id: string, src: str
 function PreviewVideo({ host, style, shape, id, src, onFail }: { host: Host; style: string; shape: Shape; id: string; src: string; onFail: () => void }) {
   const key = videoKey(src, id);
   const [url, setUrl] = useState(() => loaded.get(key));
+  // Loaded once near the view, played only in it: a long list's cards below aren't all fetched and decoded at once.
+  const box = useRef<HTMLSpanElement>(null);
+  const [seen, setSeen] = useState(false);
   useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const watch = new IntersectionObserver(([e]) => setSeen(!!e?.isIntersecting), { rootMargin: "200px" });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  const near = seen || !!url;
+  useEffect(() => {
+    if (!near) return;
     const ready = loaded.get(key);
     if (ready) {
       keep(key, ready);
@@ -92,7 +104,7 @@ function PreviewVideo({ host, style, shape, id, src, onFail }: { host: Host; sty
     return () => {
       live = false;
     };
-  }, [host, style, shape, id, src, key, onFail]);
+  }, [host, style, shape, id, src, key, onFail, near]);
   const [playing, setPlaying] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   // React sets `muted` as a property only, which autoplay doesn't count: muted and started here.
@@ -100,8 +112,9 @@ function PreviewVideo({ host, style, shape, id, src, onFail }: { host: Host; sty
     const v = video.current;
     if (!v || !url) return;
     v.muted = true;
-    void v.play().catch(() => {});
-  }, [url]);
+    if (seen) void v.play().catch(() => {});
+    else v.pause();
+  }, [url, seen]);
   const keepPoster = () => {
     const v = video.current;
     if (!v || posters.has(key) || !v.videoWidth) return;
@@ -112,7 +125,7 @@ function PreviewVideo({ host, style, shape, id, src, onFail }: { host: Host; sty
   };
   const poster = posters.get(key);
   return (
-    <>
+    <span ref={box} className="absolute inset-0">
       {poster && <img className="absolute inset-0 size-full object-cover" src={poster} alt="" />}
       {url && (
         <video
@@ -129,7 +142,7 @@ function PreviewVideo({ host, style, shape, id, src, onFail }: { host: Host; sty
           data-style-playing={playing || undefined}
         />
       )}
-    </>
+    </span>
   );
 }
 
@@ -258,12 +271,12 @@ export function StylePicker({
   // One being made in another project's window says nothing here when done: asked again every few seconds meanwhile.
   const [tick, setTick] = useState(0);
   const listed = useQuery<Listed[]>(host, "motion.previews", { shape }, `${made} ${skills} ${tick}`);
-  const anyMaking = listed?.some((k) => k.making) ?? false;
+  // The next ask only once this answer is in: a slow answer isn't overtaken by the next ask, so it isn't thrown away.
   useEffect(() => {
-    if (!anyMaking) return;
-    const t = setInterval(() => setTick((n) => n + 1), 2000);
-    return () => clearInterval(t);
-  }, [anyMaking]);
+    if (!listed?.some((k) => k.making)) return;
+    const t = setTimeout(() => setTick((n) => n + 1), 2000);
+    return () => clearTimeout(t);
+  }, [listed]);
   // Just switched, the other shape's list is still the last answer: not shown as this one's.
   const styles = listed?.every((k) => k.shape === shape) ? listed : undefined;
   // Both shapes' first recordings loaded as the dialog opens, so switching shows them at once (the rest as scrolled to).

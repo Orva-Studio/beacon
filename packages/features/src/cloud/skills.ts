@@ -32,11 +32,11 @@ export const openCloudSkill = async (secrets: Secrets, id: string) => call<Opene
 export const cloudSkillFile = async (secrets: Secrets, id: string, file: string) => (await call<{ text: string }>(await needCredential(secrets), at(id, file))).text;
 
 /** A skill as an author follows it: SKILL.md, then the notes that fit. One deleted since it was picked is none. */
-export async function followCloudSkill(secrets: Secrets, id: string): Promise<{ name: string; text: string } | undefined> {
+export async function followCloudSkill(secrets: Secrets, id: string): Promise<{ name: string; text: string; updated: number } | undefined> {
   if (!(await cloudSkills(secrets)).some((s) => s.id === id)) return undefined;
   const skill = await openCloudSkill(secrets, id);
   let room = NOTES;
   const notes = skill.files.filter((f) => f.kind === "notes" && f.size <= room && (room -= f.size) >= 0);
   const texts = await Promise.all(notes.map(async (f) => `--- ${f.path} ---\n${await cloudSkillFile(secrets, id, f.path)}`));
-  return { name: skill.name, text: [skill.text, ...texts].join("\n\n") };
+  return { name: skill.name, text: [skill.text, ...texts].join("\n\n"), updated: skill.updated };
 }

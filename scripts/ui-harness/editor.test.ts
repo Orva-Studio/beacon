@@ -478,6 +478,12 @@ test.skipIf(skip)("Motion Graphics Style: the Style button opens the styles, a r
     await page.key("Escape", "Escape");
     await page.until("!document.querySelector('[data-style-picker]')");
     await page.click(...(await centre("[data-motion-style]")));
+    // Recordings load as their cards come near the view: each scrolled to in turn.
+    await page.until("!!document.querySelector('[data-style-card]')");
+    for (let i = 0; i < 6; i++) {
+      await page.evaluate(`document.querySelectorAll('[data-style-card]')[${i}]?.scrollIntoView({ block: 'nearest' })`);
+      await Bun.sleep(150);
+    }
     await page.until("document.querySelectorAll('[data-style-playing]').length === 5", 15_000);
     expect(await page.evaluate<number>("document.querySelectorAll('[data-style-make]').length")).toBe(0);
     // 9:16 is made apart: tall cards, only Beacon's made.
