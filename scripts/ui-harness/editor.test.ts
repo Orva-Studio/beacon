@@ -7848,6 +7848,46 @@ test.skipIf(skip)("Send to AI: shown while there are comments; the first press a
   }
 }, 30_000);
 
+test.skipIf(skip)("Ask AI: the AI button opens a panel; a suggestion fills the prompt, Ask AI keeps it as a comment over the whole video and sends it; History lists done comments with who did them and their note, and goes to one", async () => {
+  const comments = () => ui.core.doc(ui.handle).comments;
+  const runsBefore = existsSync(join(dir, "ai-runs.txt")) ? readFileSync(join(dir, "ai-runs.txt"), "utf8").trim().split("\n").length : 0;
+  try {
+    await page.click(...(await centre("[data-ask-ai-button]")));
+    await page.until("!!document.querySelector('[data-ask-ai-panel]')", 5000);
+    await page.click(...(await centre('[data-ask-ai-suggestion="Rough cut"]')));
+    await page.until("document.querySelector('[data-ask-ai-prompt]')?.value.startsWith('Rough cut the whole video')", 5000);
+    await page.screenshot(join(dir, "ask-ai-panel.png"));
+    // Toasts stacked by earlier flows could cover the button.
+    await page.evaluate("for (const t of window.harness.replica.get().tasks) if (t.state !== 'running') window.harness.replica.dismissTask(t.id); for (const a of Object.keys(window.harness.replica.get().agentActivity)) window.harness.replica.dismissActivity(a)");
+    const send = await centre("[data-ask-ai-send]");
+    await page.until(`document.elementFromPoint(${send[0]}, ${send[1]})?.closest('[data-ask-ai-send]') !== null`, 5000);
+    await page.click(...send);
+    await arrived(() => comments().some((c) => c.text.startsWith("Rough cut the whole video")));
+    const asked = comments().find((c) => c.text.startsWith("Rough cut the whole video"))!;
+    expect(asked.start).toBe(0);
+    expect(asked.end).toBe(projectDuration(ui.core.doc(ui.handle)));
+    // Sent as Send to AI sends: to the AI chosen before (a run here), or its picker.
+    await page.until(`!!document.querySelector('[data-send-to-ai-picker]') || window.harness.replica.get().tasks.some((t) => t.label.startsWith('Claude Code:') && t.state === 'running')`, 5000);
+    if (await has("[data-send-to-ai-picker]")) await page.evaluate("window.harness.replica.aiPicker(false)");
+
+    await asAuthor("claude-code", () => ui.core.run(ui.handle, "comment.done", { comment: asked.id, note: "Cut 3 retakes and 12 pauses" }));
+    await run("playhead.set", { time: 2 });
+    await page.click(...(await centre('[data-ask-ai-tab="history"]')));
+    await page.until("!!document.querySelector('[data-ask-ai-history]')", 5000);
+    const row = await page.evaluate<string>(`document.querySelector('[data-ask-ai-done="${asked.id}"]')?.textContent ?? ""`);
+    expect(row).toContain("Cut 3 retakes and 12 pauses");
+    expect(row).toContain("Claude Code");
+    await page.screenshot(join(dir, "ask-ai-history.png"));
+    await page.click(...(await centre(`[data-ask-ai-done="${asked.id}"]`)));
+    for (const end = Date.now() + 5000; (await session()).playhead !== 0 && Date.now() < end; ) await Bun.sleep(20);
+    expect((await session()).playhead).toBe(0);
+  } finally {
+    if ((existsSync(join(dir, "ai-runs.txt")) ? readFileSync(join(dir, "ai-runs.txt"), "utf8").trim().split("\n").length : 0) > runsBefore) writeFileSync(join(dir, "ai.go"), "");
+    await page.evaluate("window.harness.replica.askAi(undefined)");
+    for (const c of comments()) await run("comment.remove", { comment: c.id });
+  }
+}, 30_000);
+
 test.skipIf(skip)("Copy and Paste Properties (⇧⌘C, ⇧⌘V) on an animated clip: the framing shown at one time is pasted where the clip is at the playhead", async () => {
   const steps = (await ui.core.history(ui.handle)).undo.length;
   const c = clips().find((x) => x.type === "screen")!;

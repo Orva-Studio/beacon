@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ticksToSeconds } from "@beacon/model";
-import { LocalCore } from "../src";
+import { asAuthor, LocalCore } from "../src";
 
 const dir = mkdtempSync(join(tmpdir(), "beacon-comments-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -53,5 +53,28 @@ test("comments over a stretch or at a moment: overlapping each other and section
   expect(shown()).toHaveLength(2);
   while (JSON.stringify(core.doc(h)) !== empty && (await core.history(h)).undo.length > 1) await core.undo(h);
   expect(JSON.stringify(core.doc(h))).toBe(empty);
+  await core.close(h);
+});
+
+test("a comment marked done goes to the history with who did it, when and its note; undone exactly", async () => {
+  const core = new LocalCore({ cacheDir: join(dir, "cache") });
+  const h = await core.create({ path: join(dir, "done.beproj") });
+  await core.run(h, "edit.addAnnotation", { preset: "text", time: 0, duration: 20 });
+  const zoom = (await core.run(h, "comment.add", { start: 2, end: 8, text: "zoom in" })).results[0] as string;
+  const pin = (await core.run(h, "comment.add", { start: 9, text: "check the audio" })).results[0] as string;
+  const before = JSON.stringify(core.doc(h));
+
+  await asAuthor("claude-code", () => core.run(h, "comment.done", { comment: zoom, note: "Zoomed to 150% on the button" }));
+  await core.run(h, "comment.done", { comment: pin });
+  expect(core.doc(h).comments).toHaveLength(0);
+  const [a, b] = core.doc(h).doneComments!;
+  expect([a!.text, ticksToSeconds(a!.start), ticksToSeconds(a!.end!), a!.by, a!.note]).toEqual(["zoom in", 2, 8, "claude-code", "Zoomed to 150% on the button"]);
+  expect([b!.text, b!.by, b!.end]).toEqual(["check the audio", undefined, undefined]);
+  expect(Date.now() - Date.parse(a!.at)).toBeLessThan(60_000);
+  await expect(core.run(h, "comment.done", { comment: zoom })).rejects.toThrow("no comment");
+
+  await core.undo(h);
+  await asAuthor("claude-code", () => core.undo(h));
+  expect(JSON.stringify(core.doc(h))).toBe(before);
   await core.close(h);
 });

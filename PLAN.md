@@ -4390,6 +4390,32 @@ no built-in tools, OpenCode's only Beacon's. Gemini CLI isn't listed: not instal
 
 Open: what a comment left undone shows (the app's note as a reply, or the claim just ending).
 
+### Ask AI: prompts as comments, done by Beacon Cloud or the user's own AI (the user, 2026-12-19; on `feat/ask-ai`)
+
+The user wants a way to edit by prompt that isn't a chat: comments already work for them, so a prompt is a comment.
+Positioning (2026-12-19): Beacon is "the video editor your AI agent can use"; the MCP route with the user's own AI
+stays free, and Beacon Cloud's model behind this prompt is the paid plan for people without a Claude or ChatGPT
+subscription or API keys.
+
+Built (v1):
+- **The AI button** (sparkle) at the right of the timeline toolbar opens a panel over the timeline, not a modal, so
+  the canvas stays visible. **Ask:** one prompt for the whole video with suggestion chips (Rough cut, Remove silences,
+  Captions, Music, Tighten for a Short); Ask AI adds it as a comment over the whole timeline and sends the comments
+  as Send to AI does (the remembered AI, or its picker). Comments on one part are left on the timeline as before.
+- **History:** `comment.done` (`comment_done`) moves a comment to `doneComments` with who did it (the author of the
+  change, an AI app's name; none, the user), when and a `note`; schema 8 (optional list, nothing migrated). The MCP
+  instructions, Send to AI's paste and runs now say `comment_done`; `comment_remove` is for deleting. History lists
+  them newest first; a click moves the playhead there.
+
+Next:
+- **Beacon Cloud as a "Do it with" choice:** a tool-calling loop in the desktop app over Beacon's own tools (the
+  video stays on the Mac), on OpenRouter with the user's key first, then through Beacon Cloud with credits. The
+  cloud worker today is a fixed recipe (Gemini answering set questions), not a loop, so this is new.
+- **Undo this** on a History row: revert that comment's step when nothing later depends on it (needs the step's id
+  on the done comment).
+- Ties in with Watching comments (`feat/watch-comments`): a watching session marks each comment done the same way.
+- Open: a done comment shown faded on the timeline, or only in History.
+
 ### Agents' feedback on Beacon's tools (the user, 2026-12-02; candidate, about a day)
 
 Firecrawl's MCP (`~/fc/firecrawl-mcp-server`, `src/alexandria-feedback.ts`) asks the agent, not the user, how a

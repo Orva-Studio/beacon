@@ -85,7 +85,7 @@ export function runPrompt(project: string, comments: Comment[]): string {
     "Comments:",
     ...comments.map((c, i) => `${i + 1}. [${c.id}] at ${clock(ticksToSeconds(c.start))}${c.end !== undefined ? `–${clock(ticksToSeconds(c.end))}` : ""}: ${c.text}`),
     "",
-    "For each comment, do what it asks with the beacon MCP tools, then remove it with comment_remove. Follow the user's memory that project_open gives, and read beacon://docs resources when you need them. Don't run shell commands or edit files. If you can't do one, leave the comment where it is. Finish with one line per comment saying what you did, or why you couldn't.",
+    "For each comment, do what it asks with the beacon MCP tools, then mark it done with comment_done, with a short note of what you changed. Follow the user's memory that project_open gives, and read beacon://docs resources when you need them. Don't run shell commands or edit files. If you can't do one, leave the comment where it is. Finish with one line per comment saying what you did, or why you couldn't.",
   ].join("\n");
 }
 

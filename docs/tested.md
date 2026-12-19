@@ -6,6 +6,19 @@ window. A change to something after its check moves it back to *Not checked yet*
 feature lands and when it is checked.
 
 
+## Ask AI and done-comment history (`feat/ask-ai`)
+
+### Checked headless only
+
+| What | Date | Commit | How |
+|---|---|---|---|
+| **The AI button** (sparkle, right of the timeline toolbar) opens a panel over the timeline: Ask (a prompt, suggestion chips that fill it, Ask AI) and History; Ask AI keeps the prompt as a comment over the whole video and sends it as Send to AI does (the remembered AI, or its picker) | 2026-12-19 | (this branch) | UI flow (`editor.test.ts`); panel screenshot looked at by the agent |
+| **Done comments are kept**: `comment_done` moves a comment to the project's history with who did it (the AI app's name; none, you), when and a note; History lists them newest first and a click goes there; undone exactly; schema 8 | 2026-12-19 | (this branch) | core test (`comments.test.ts`); History screenshot looked at by the agent |
+
+### Not checked yet
+
+- By hand: open the AI panel in the app, pick a chip, Ask AI with Claude Code or Codex chosen; when it's done, the History tab shows what it did and where.
+
 ## Style previews play as videos (`feat/motion-styles`)
 
 ## Warm Sweep (`feat/warm-flash`)

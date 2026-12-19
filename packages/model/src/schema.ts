@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** Core document shape. Bump with a migration in `migrations.ts`. */
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 const TicksSchema = z.int().min(0).max(Number.MAX_SAFE_INTEGER);
 const SignedTicksSchema = z.int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER);
@@ -103,6 +103,17 @@ const CommentSchema = z.strictObject({
   text: z.string(),
 });
 
+/** A comment once done: where it was asked, who did it (an AI app's name as it connects, "beacon-cloud"; none, the user), when, and its note. */
+const DoneCommentSchema = z.strictObject({
+  id: IdSchema,
+  start: TicksSchema,
+  end: TicksSchema.optional(),
+  text: z.string(),
+  by: z.string().optional(),
+  at: z.iso.datetime(),
+  note: z.string().optional(),
+});
+
 /** The colours a section can be given; without one, its name picks it. */
 export const SECTION_COLORS = ["blue", "purple", "green", "yellow", "orange", "red"] as const;
 export type SectionColor = (typeof SECTION_COLORS)[number];
@@ -147,6 +158,8 @@ export const ProjectSchema = z.strictObject({
   sections: z.array(SectionSchema),
   /** Sorted by start. */
   comments: z.array(CommentSchema),
+  /** Comments done, oldest first; their times are where the comment was when it was done. */
+  doneComments: z.array(DoneCommentSchema).optional(),
 });
 
 export type Easing = z.infer<typeof EasingSchema>;
@@ -156,6 +169,7 @@ export type Clip = z.infer<typeof ClipSchema>;
 export type Track = z.infer<typeof TrackSchema>;
 export type Asset = z.infer<typeof AssetSchema>;
 export type Comment = z.infer<typeof CommentSchema>;
+export type DoneComment = z.infer<typeof DoneCommentSchema>;
 export type Section = z.infer<typeof SectionSchema>;
 export type Settings = z.infer<typeof SettingsSchema>;
 

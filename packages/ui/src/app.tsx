@@ -29,6 +29,7 @@ import { reviewOf, SilenceReviewPanel, useSilences } from "./remove-silences";
 import { AuphonicPanel, auphonicReviewOf, TaskToasts } from "./auphonic";
 import { AgentActivity } from "./agent-activity";
 import { SendToAi, SendToAiPicker } from "./send-to-ai";
+import { AskAiButton, AskAiPanel } from "./ask-ai";
 import { clipComment, newComment } from "./comment-editor";
 import { LearnedToasts } from "./learned";
 import { MusicPanel, musicReviewOf, popInMarks, suggestionMarks, usePopIns } from "./music";
@@ -544,7 +545,7 @@ function Toolbar({ project, session, host }: { project: Project; session: Sessio
     </Button>
   );
   return (
-    <div className="flex h-9 shrink-0 items-center gap-0.5 border-b border-divider bg-bar px-3">
+    <div className="relative flex h-9 shrink-0 items-center gap-0.5 border-b border-divider bg-bar px-3">
       {session.group && (
         <div className="mr-3 flex items-center gap-1 text-label">
           <Button look="crumb" title={`Close the group${tip("group.close")}`} onClick={() => host.run("group.close")}>
@@ -564,6 +565,9 @@ function Toolbar({ project, session, host }: { project: Project; session: Sessio
       {tool("snapshot", "Snapshot the frame to the Media Bin", () => host.captureFrame())}
       <div className="flex-1" />
       <SendToAi project={project} host={host} />
+      <AskAiButton />
+      <AskAiPanel project={project} host={host} />
+      <div className="mx-1.5 h-4 w-px bg-divider" />
       <Button look="icon" title={`Zoom out${tip("timeline.zoom", { to: "out" })}`} onClick={() => host.run("timeline.zoom", { to: "out" })}>
         <Icon name="minus" />
       </Button>

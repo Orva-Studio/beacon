@@ -5,7 +5,7 @@ import type { Host } from "./app";
 import { AiWorking, Button, Icon, Modal } from "./controls";
 import { replica, useView, type ViewState } from "./store";
 
-type SendHost = Pick<Host, "aiTargets" | "aiRun" | "copyText" | "setAppSettings">;
+export type SendHost = Pick<Host, "aiTargets" | "aiRun" | "copyText" | "setAppSettings">;
 
 /** The comments a run still working has, space-separated (a string, so the timeline redraws only when it changes). */
 export const claimedComments = (v: ViewState) =>
@@ -24,7 +24,7 @@ const ago = (at: number) => {
 /** What an open session is given to paste (Beacon can't send into it): only these comments, so it leaves those a run has. */
 export const pasteText = (project: string, comments: Comment[]) =>
   [
-    `Do these comments I left in Beacon on ${project} (open it with project_open). For each, do what it says, then remove it with comment_remove; leave any you can't do, and leave other comments alone.`,
+    `Do these comments I left in Beacon on ${project} (open it with project_open). For each, do what it says, then mark it done with comment_done (a short note of what you changed); leave any you can't do, and leave other comments alone.`,
     ...comments.map((c) => `- [${c.id}] ${c.text}`),
   ].join("\n");
 
@@ -49,22 +49,25 @@ const unclaimed = (project: Project) => {
   return project.comments.filter((c) => !claimed.includes(c.id)).map((c) => c.id);
 };
 
+/** Hands the comments no run has to the AI chosen before, or opens the picker to choose one. */
+export async function sendToAi(host: SendHost, project: Project) {
+  const targets = await host.aiTargets().catch((e: Error) => (replica.status(e.message), undefined));
+  if (!targets) return;
+  const chosen = targets.chosen;
+  const app = chosen && "run" in chosen ? targets.apps.find((a) => a.id === chosen.run) : undefined;
+  if (app) return toRun(host, app, unclaimed(project));
+  const session = chosen && "cwd" in chosen ? targets.sessions.find((s) => s.app === chosen.app && s.cwd === chosen.cwd) : undefined;
+  if (session) return toSession(host, session, project);
+  replica.aiPicker(true);
+}
+
 /** The timeline toolbar's Send to AI: shown while the project has comments; the choice made once is used after. */
 export function SendToAi({ project, host }: { project: Project; host: SendHost }) {
   const claimed = useView(claimedComments);
   const working = useView((v) => Object.entries(v.aiRuns).find(([job]) => v.tasks.some((t) => t.id === job && t.state === "running"))?.[1].app);
   const free = project.comments.filter((c) => !claimed.split(" ").includes(c.id)).length;
   if (!free && !working) return null;
-  const send = async () => {
-    const targets = await host.aiTargets().catch((e: Error) => (replica.status(e.message), undefined));
-    if (!targets) return;
-    const chosen = targets.chosen;
-    const app = chosen && "run" in chosen ? targets.apps.find((a) => a.id === chosen.run) : undefined;
-    if (app) return toRun(host, app, unclaimed(project));
-    const session = chosen && "cwd" in chosen ? targets.sessions.find((s) => s.app === chosen.app && s.cwd === chosen.cwd) : undefined;
-    if (session) return toSession(host, session, project);
-    replica.aiPicker(true);
-  };
+  const send = () => sendToAi(host, project);
   return (
     <div className="mr-2 flex items-center gap-0.5" data-send-to-ai>
       {working && (

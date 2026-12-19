@@ -394,6 +394,8 @@ export interface CamtasiaMapper {
 export interface CommandContext {
   registry: FeatureRegistry;
   newId: (prefix: string) => string;
+  /** Who is making this change: an AI app by the name it connects with; none, the user. */
+  author?: string | undefined;
   /** Derived per-asset data (e.g. a transcript), as in `EvalContext.data`. */
   data<T>(assetId: string, key: string): T | undefined;
   /** The user's decisions, for a command's settings not given to default to their habit as its query's do. */
