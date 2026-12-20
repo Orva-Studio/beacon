@@ -97,7 +97,7 @@ export interface ViewState {
   /** Send to AI's picker, while open. */
   aiPicker?: boolean;
   /** The AI panel by the timeline, while open, on its tab. */
-  askAi?: "ask" | "history";
+  askAi?: "ask" | "history" | "credits";
   /** The keys of a sequence pressed so far (the leader key, :), its next keys shown until one is pressed. */
   leader?: string;
   /** Imports under way or just finished, by id, until their panel is dismissed. */
@@ -194,7 +194,8 @@ export const replica = {
   session(changes: Partial<Session>) {
     // Clips picked (in the preview, by ⌘A, by an agent) take over from a picked section: ⌫ is theirs then.
     const picked = changes.selection?.length && changes.selection !== state.session?.selection;
-    if (state.session) set({ session: { ...state.session, ...changes }, ...(picked ? { section: undefined, comment: undefined } : {}) });
+    // The AI panel gives the right column back to the properties of what was picked.
+    if (state.session) set({ session: { ...state.session, ...changes }, ...(picked ? { section: undefined, comment: undefined, askAi: undefined } : {}) });
   },
   media({ waveforms, thumbs, highlight, preparing, transcribing, judging, judgeFailed, analyzing, analysisFailed, jobFailed, proxies, missing }: { waveforms?: ViewState["waveforms"]; thumbs?: ViewState["thumbs"]; highlight?: string; preparing?: ViewState["preparing"]; transcribing?: ViewState["transcribing"]; judging?: ViewState["judging"]; judgeFailed?: ViewState["judgeFailed"]; analyzing?: ViewState["analyzing"]; analysisFailed?: ViewState["analysisFailed"]; jobFailed?: ViewState["jobFailed"]; proxies?: ViewState["proxies"]; missing?: string[] }) {
     set({
@@ -322,7 +323,7 @@ export const replica = {
   aiPicker(open: boolean) {
     set({ aiPicker: open });
   },
-  askAi(tab: "ask" | "history" | undefined) {
+  askAi(tab: "ask" | "history" | "credits" | undefined) {
     set({ askAi: tab });
   },
   dismissTask(id: string) {

@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
+import type { CloudAccount } from "@beacon/features";
 import { agentName, projectDuration, ticksToSeconds, type DoneComment, type Project } from "@beacon/model";
 import type { Host } from "./app";
 import { Button, Icon, TextArea } from "./controls";
 import { replica, useView } from "./store";
 import { sendToAi, type SendHost } from "./send-to-ai";
+import { SIDE_PANEL } from "./side-panel";
 
-type AskHost = SendHost & Pick<Host, "run">;
+type AskHost = SendHost & Pick<Host, "run" | "openUrl">;
 
 const SUGGESTIONS = [
   { label: "Rough cut", prompt: "Rough cut the whole video: cut retakes, false starts and long pauses, keep the last full take." },
@@ -33,33 +34,71 @@ async function withComment(text: string): Promise<Project | undefined> {
   return replica.get().project;
 }
 
-/** The timeline toolbar's AI button: opens the panel to ask for an edit and to see what was done. */
-export function AskAiButton() {
-  const open = useView((v) => v.askAi);
+/** Beacon Cloud's account, asked for when the window opens, when it comes to the front and every few minutes after: the ring and the Credits tab. */
+export function useCloudAccount(host: Pick<Host, "appQuery">, again?: unknown): CloudAccount | undefined {
+  const [account, setAccount] = useState<CloudAccount>();
+  useEffect(() => {
+    let live = true;
+    const ask = () => void host.appQuery("cloud.account").then((a) => live && setAccount(a as CloudAccount), () => {});
+    ask();
+    const timer = setInterval(ask, 5 * 60_000);
+    // Back from signing in, or from the web app's Upgrade, in the browser.
+    addEventListener("focus", ask);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      removeEventListener("focus", ask);
+    };
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- asked again when `again` changes, not on every host
+  }, [again]);
+  return account;
+}
+
+/** How much of the plan's credits are used, 0-1; undefined when there's nothing to fill (signed out, unlimited). */
+export function creditsUsed(a: CloudAccount | undefined): number | undefined {
+  if (!a?.signedIn || a.unlimited || a.used === undefined || a.left === undefined) return undefined;
+  const all = a.used + a.left;
+  return all > 0 ? Math.min(1, a.used / all) : 1;
+}
+
+/** A ring that fills clockwise from the top with the share of credits used: Beacon green, amber past 80%, red when none are left. */
+function CreditRing({ used, size = 18 }: { used: number; size?: number }) {
+  const r = (size - 3) / 2;
+  const around = 2 * Math.PI * r;
+  const colour = used >= 1 ? "var(--color-danger)" : used > 0.8 ? "var(--color-warning)" : "var(--color-accent)";
   return (
-    <Button look="icon" title="Ask AI to edit, and see what it did" onClick={() => replica.askAi(open ? undefined : "ask")} data-ask-ai-button aria-pressed={!!open}>
-      <Icon name="sparkle" />
-    </Button>
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--color-control)" strokeWidth={2.5} />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={colour} strokeWidth={2.5} strokeLinecap="round" strokeDasharray={`${around * used} ${around}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+    </svg>
   );
 }
 
-/** The AI panel, opening up over the properties so the timeline and toasts stay clear: a prompt for the whole video (kept as a comment over all of it, then sent to AI), and the done comments. */
-export function AskAiPanel({ project, host }: { project: Project; host: AskHost }) {
+/** The top bar's AI button, with Beacon Cloud's credits ring beside it while signed in: each opens the AI panel. */
+export function AskAiButton({ account }: { account: CloudAccount | undefined }) {
+  const open = useView((v) => v.askAi);
+  const used = creditsUsed(account);
+  return (
+    <div className="flex items-center gap-0.5 electrobun-webkit-app-region-no-drag">
+      {used !== undefined && (
+        <button type="button" className="flex size-7 items-center justify-center rounded-md hover:bg-control" title={`Beacon Cloud: ${account!.used} of ${account!.used! + account!.left!} credits used`} onClick={() => replica.askAi("credits")} data-credits-ring={Math.round(used * 100)}>
+          <CreditRing used={used} />
+        </button>
+      )}
+      <Button look="icon" title="Ask AI to edit, and see what it did" onClick={() => replica.askAi(open ? undefined : "ask")} data-ask-ai-button aria-pressed={!!open}>
+        <Icon name="sparkle" />
+      </Button>
+    </div>
+  );
+}
+
+type Tab = "ask" | "history" | "credits";
+
+/** The AI panel, in the right column in place of the properties: a prompt for the whole video (kept as a comment over all of it, then sent to AI), the done comments, and Beacon Cloud's credits. */
+export function AskAiPanel({ project, host, account }: { project: Project; host: AskHost; account: CloudAccount | undefined }) {
   const tab = useView((v) => v.askAi);
   const [text, setText] = useState("");
-  const [at, setAt] = useState<{ right: number; bottom: number }>();
-  useEffect(() => {
-    if (!tab) return;
-    // On the page itself, placed by the button: inside the timeline's bar the canvas would draw over it.
-    const place = () => {
-      const r = document.querySelector("[data-ask-ai-button]")?.getBoundingClientRect();
-      if (r) setAt({ right: Math.max(8, innerWidth - r.right), bottom: innerHeight - r.top + 4 });
-    };
-    place();
-    addEventListener("resize", place);
-    return () => removeEventListener("resize", place);
-  }, [tab]);
-  if (!tab || !at) return null;
+  if (!tab) return null;
   const done = [...(project.doneComments ?? [])].reverse();
   const ask = async () => {
     const prompt = text.trim();
@@ -70,16 +109,17 @@ export function AskAiPanel({ project, host }: { project: Project; host: AskHost 
     const now = await withComment(prompt);
     if (now) await sendToAi(host, now);
   };
-  const tabButton = (id: "ask" | "history", label: string) => (
+  const tabButton = (id: Tab, label: string) => (
     <button type="button" className={`px-2 py-1 text-label ${tab === id ? "font-semibold text-text-strong" : "text-text-muted hover:text-text-strong"}`} onClick={() => replica.askAi(id)} data-ask-ai-tab={id}>
       {label}
     </button>
   );
-  return createPortal(
-    <div style={{ right: at.right, bottom: at.bottom }} className="fixed z-50 flex w-[380px] flex-col gap-2 rounded-lg border border-divider bg-panel p-3 shadow-lg" data-ask-ai-panel>
+  return (
+    <div className={`panel-card flex ${SIDE_PANEL} shrink-0 flex-col gap-3 overflow-x-hidden scroll-y p-3 text-body`} data-ask-ai-panel>
       <div className="flex items-center gap-1">
         {tabButton("ask", "Ask")}
         {tabButton("history", `History${done.length ? ` (${done.length})` : ""}`)}
+        {account?.signedIn && tabButton("credits", "Credits")}
         <div className="flex-1" />
         <Button look="icon" title="Close" onClick={() => replica.askAi(undefined)}>
           <Icon name="x" />
@@ -88,7 +128,7 @@ export function AskAiPanel({ project, host }: { project: Project; host: AskHost 
       {tab === "ask" ? (
         <>
           <TextArea
-            rows={3}
+            rows={4}
             value={text}
             placeholder="What should change in the whole video?"
             onChange={(e) => setText(e.target.value)}
@@ -111,18 +151,62 @@ export function AskAiPanel({ project, host }: { project: Project; host: AskHost 
             </Button>
           </div>
         </>
-      ) : (
+      ) : tab === "history" ? (
         <History done={done} host={host} />
+      ) : (
+        <Credits account={account} host={host} />
       )}
-    </div>,
-    document.body,
+    </div>
+  );
+}
+
+const ACTIONS: Record<string, string> = { edit: "Edit", fix: "Fix round", motion: "Motion graphic", voice: "Voice cleaning", music: "Music", broll: "B-roll", cut: "Cuts" };
+
+function Credits({ account: a, host }: { account: CloudAccount | undefined; host: AskHost }) {
+  if (!a?.signedIn) return <p className="text-label text-text-muted">Sign in to Beacon Cloud in Settings › AI to see your credits.</p>;
+  const used = creditsUsed(a);
+  const actions = Object.entries(a.byAction ?? {}).filter(([, n]) => n > 0);
+  const most = Math.max(1, ...actions.map(([, n]) => n));
+  return (
+    <div className="flex flex-col gap-3" data-ask-ai-credits>
+      <div className="flex items-center gap-3">
+        {used !== undefined && <CreditRing used={used} size={40} />}
+        <div className="flex flex-col">
+          <span className="text-body font-semibold text-text-strong">{a.plan ?? "Beacon Cloud"}</span>
+          <span className="text-label text-text-muted">
+            {a.unlimited ? "Unlimited while testing" : `${a.used ?? 0} used · ${a.left ?? 0} left`}
+            {a.resets !== undefined && a.plan !== "Free" && !a.unlimited ? ` · resets ${new Date(a.resets * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}
+          </span>
+        </div>
+      </div>
+      {actions.length > 0 && (
+        <ul className="flex flex-col gap-2">
+          {actions.map(([k, n]) => (
+            <li key={k} className="flex flex-col gap-1">
+              <span className="flex justify-between text-label text-text">
+                <span>{ACTIONS[k] ?? k}</span>
+                <span className="tabular-nums">{n}</span>
+              </span>
+              <span className="h-1 rounded-full bg-control">
+                <span className="block h-1 rounded-full bg-accent" style={{ width: `${(n / most) * 100}%` }} />
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex justify-end">
+        <Button onClick={() => host.openUrl(a.accountUrl)} data-ask-ai-account>
+          {a.plan === "Free" ? "Upgrade" : "Manage"}
+        </Button>
+      </div>
+    </div>
   );
 }
 
 function History({ done, host }: { done: DoneComment[]; host: AskHost }) {
   if (!done.length) return <p className="text-label text-text-muted" data-ask-ai-history-empty>Comments the AI or you mark done show here, with where they were and who did them.</p>;
   return (
-    <ul className="flex max-h-80 flex-col overflow-y-auto" data-ask-ai-history>
+    <ul className="flex flex-col" data-ask-ai-history>
       {done.map((c) => {
         const a = ticksToSeconds(c.start);
         return (

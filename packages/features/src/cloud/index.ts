@@ -33,6 +33,12 @@ export interface CloudAccount {
   plan?: string;
   left?: number;
   used?: number;
+  /** A month's credits on a paid plan, or Free's once; with `left`, what the credits ring fills against. */
+  allowance?: number;
+  /** When a paid plan's credits start again (seconds since the epoch). */
+  resets?: number;
+  /** This month's credits by action ("edit", "motion"…). */
+  byAction?: Record<string, number>;
   unlimited?: boolean;
   accountUrl: string;
   /** The latest version of each edit, newest first; `created` in seconds since the epoch. */
@@ -188,10 +194,23 @@ async function account(ctx: QueryContext): Promise<CloudAccount> {
   if (!c) return { signedIn: false, accountUrl, edits: [] };
   const who = { signedIn: true, ...(c.signedIn ? {} : { token: true }), ...(c.email ? { email: c.email } : {}), accountUrl };
   try {
-    const [account, jobs] = await Promise.all([call<{ plan?: string; left?: number | null; used?: number; unlimited?: boolean }>(c, "/account"), call<CloudJob[]>(c, "/jobs")]);
+    const [account, jobs] = await Promise.all([
+      call<{ plan?: string; left?: number | null; used?: number; allowance?: number | null; resets?: number; byAction?: Record<string, number>; unlimited?: boolean }>(c, "/account"),
+      call<CloudJob[]>(c, "/jobs"),
+    ]);
     const n = (v: unknown) => (typeof v === "number" ? v : undefined);
-    const [left, used] = [n(account.left), n(account.used)];
-    return { ...who, ...(account.plan ? { plan: account.plan } : {}), ...(left !== undefined ? { left } : {}), ...(used !== undefined ? { used } : {}), ...(account.unlimited ? { unlimited: true } : {}), edits: latestEdits(jobs) };
+    const [left, used, allowance, resets] = [n(account.left), n(account.used), n(account.allowance), n(account.resets)];
+    return {
+      ...who,
+      ...(account.plan ? { plan: account.plan } : {}),
+      ...(left !== undefined ? { left } : {}),
+      ...(used !== undefined ? { used } : {}),
+      ...(allowance !== undefined ? { allowance } : {}),
+      ...(resets !== undefined ? { resets } : {}),
+      ...(account.byAction ? { byAction: account.byAction } : {}),
+      ...(account.unlimited ? { unlimited: true } : {}),
+      edits: latestEdits(jobs),
+    };
   } catch (e) {
     return { ...who, edits: [], error: (e as Error).message };
   }

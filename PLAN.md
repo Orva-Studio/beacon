@@ -4398,8 +4398,11 @@ stays free, and Beacon Cloud's model behind this prompt is the paid plan for peo
 subscription or API keys.
 
 Built (v1):
-- **The AI button** (sparkle) at the right of the timeline toolbar opens a panel over the timeline, not a modal, so
-  the canvas stays visible. **Ask:** one prompt for the whole video with suggestion chips (Rough cut, Remove silences,
+- **The AI button** (sparkle) at the top right of the title bar opens the AI panel in the right column, in place of
+  the properties (picking a clip gives them back). Not floating: the native canvas draws over anything on the page
+  that overlaps it (the user's screenshot, 2026-12-20). Beside it while signed in to Beacon Cloud, a **credits ring**
+  fills with the credits used (Beacon green; amber past 80%, red at none left) and opens the panel's **Credits** tab
+  (plan, used and left, reset date, this month by action, Upgrade or Manage), from Cloud's `/account`. **Ask:** one prompt for the whole video with suggestion chips (Rough cut, Remove silences,
   Captions, Music, Tighten for a Short); Ask AI adds it as a comment over the whole timeline and sends the comments
   as Send to AI does (the remembered AI, or its picker). Comments on one part are left on the timeline as before.
 - **History:** `comment.done` (`comment_done`) moves a comment to `doneComments` with who did it (the author of the
@@ -4408,9 +4411,13 @@ Built (v1):
   them newest first; a click moves the playhead there.
 
 Next:
-- **Beacon Cloud as a "Do it with" choice:** a tool-calling loop in the desktop app over Beacon's own tools (the
-  video stays on the Mac), on OpenRouter with the user's key first, then through Beacon Cloud with credits. The
-  cloud worker today is a fixed recipe (Gemini answering set questions), not a loop, so this is new.
+- **Beacon Cloud as a "Do it with" choice (decided 2026-12-20):** the fix round's recipe (beacon-cloud
+  `worker/cloud-fix.ts` and its parts: Gemini answers `FixAnswer`, Beacon's tools make it, `fixes` gives each comment
+  done and a note) moves into this repo, used by both the cloud worker and the app. In the app it runs on the open
+  project, live on the timeline as one undo step by "beacon-cloud", each comment `comment_done` with its note. The model
+  is asked through one new Worker address, `POST /mcp/app/ai` (added to `APP_CALLS`): it holds credits, asks Gemini on
+  Cloud's key, charges what was used. Paid extras (Sonilo music, Auphonic voice) later, through the same kind of call;
+  until then a comment asking for one is marked not done, saying why.
 - **Undo this** on a History row: revert that comment's step when nothing later depends on it (needs the step's id
   on the done comment).
 - Ties in with Watching comments (`feat/watch-comments`): a watching session marks each comment done the same way.

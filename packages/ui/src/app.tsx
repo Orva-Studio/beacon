@@ -29,7 +29,8 @@ import { reviewOf, SilenceReviewPanel, useSilences } from "./remove-silences";
 import { AuphonicPanel, auphonicReviewOf, TaskToasts } from "./auphonic";
 import { AgentActivity } from "./agent-activity";
 import { SendToAi, SendToAiPicker } from "./send-to-ai";
-import { AskAiButton, AskAiPanel } from "./ask-ai";
+import type { CloudAccount } from "@beacon/features";
+import { AskAiButton, AskAiPanel, useCloudAccount } from "./ask-ai";
 import { clipComment, newComment } from "./comment-editor";
 import { LearnedToasts } from "./learned";
 import { MusicPanel, musicReviewOf, popInMarks, suggestionMarks, usePopIns } from "./music";
@@ -258,11 +259,14 @@ export function App({ host }: { host: Host }) {
 
   const [dragged, setTimelineShare] = useState<number>();
   const timelineShare = dragged ?? init?.timelineShare ?? TIMELINE_SHARE;
+  const askAi = useView((v) => v.askAi);
+  // Asked again as the panel opens, so the ring and Credits are fresh after an edit was charged.
+  const cloudAccount = useCloudAccount(host, askAi);
 
   return (
     <EyedropperContext.Provider value={EYEDROPPER}>
       <div className="flex h-screen flex-col gap-gutter bg-app px-gutter pb-gutter text-body text-text select-none">
-        <TopBar name={opened?.name} project={project} session={session} host={host} status={status} saved={saved} preparing={making ? { done: prepared, total: prepared + making } : undefined} effectPreparing={effectPreparing} />
+        <TopBar name={opened?.name} project={project} session={session} host={host} status={status} saved={saved} preparing={making ? { done: prepared, total: prepared + making } : undefined} effectPreparing={effectPreparing} cloudAccount={cloudAccount} />
         <div className="flex min-h-0 flex-1 gap-gutter">
           <ToolRail session={session} host={host} />
           {session?.panels.tool && project && <ToolPanel tool={session.panels.tool} project={project} init={init} thumbs={thumbs} waveforms={waveforms} host={host} />}
@@ -280,6 +284,8 @@ export function App({ host }: { host: Host }) {
               <SilenceReviewPanel project={project} session={session} host={host} found={silences} />
             ) : retakeReviewOf(session) ? (
               <RetakeReviewPanel project={project} session={session} host={host} found={retakes} />
+            ) : askAi ? (
+              <AskAiPanel project={project} host={host} account={cloudAccount} />
             ) : (
               <Properties project={project} session={session} host={host} init={init} />
             ))}
@@ -425,7 +431,7 @@ function NarrationBar({ narrating, host }: { narrating: Narrating; host: Host })
   );
 }
 
-function TopBar({ name, project, session, host, status, saved, preparing, effectPreparing }: { name?: string; project?: Project; session?: Session; host: Host; status: string; saved?: boolean; preparing?: { done: number; total: number }; effectPreparing?: string }) {
+function TopBar({ name, project, session, host, status, saved, preparing, effectPreparing, cloudAccount }: { name?: string; project?: Project; session?: Session; host: Host; status: string; saved?: boolean; preparing?: { done: number; total: number }; effectPreparing?: string; cloudAccount?: CloudAccount }) {
   const zoom = session?.canvas.zoom ?? "fit";
   const { layouts } = useSafeAreas(host, project, session);
   const narrating = useView((v) => v.narrating);
@@ -473,6 +479,7 @@ function TopBar({ name, project, session, host, status, saved, preparing, effect
           {typeof zoom === "number" && !CANVAS_ZOOMS.includes(zoom) && <option value={zoom}>{zoom}%</option>}
         </Select>
       )}
+      {project && session && <AskAiButton account={cloudAccount} />}
     </div>
   );
 }
@@ -545,7 +552,7 @@ function Toolbar({ project, session, host }: { project: Project; session: Sessio
     </Button>
   );
   return (
-    <div className="relative flex h-9 shrink-0 items-center gap-0.5 border-b border-divider bg-bar px-3">
+    <div className="flex h-9 shrink-0 items-center gap-0.5 border-b border-divider bg-bar px-3">
       {session.group && (
         <div className="mr-3 flex items-center gap-1 text-label">
           <Button look="crumb" title={`Close the group${tip("group.close")}`} onClick={() => host.run("group.close")}>
@@ -565,9 +572,6 @@ function Toolbar({ project, session, host }: { project: Project; session: Sessio
       {tool("snapshot", "Snapshot the frame to the Media Bin", () => host.captureFrame())}
       <div className="flex-1" />
       <SendToAi project={project} host={host} />
-      <AskAiButton />
-      <AskAiPanel project={project} host={host} />
-      <div className="mx-1.5 h-4 w-px bg-divider" />
       <Button look="icon" title={`Zoom out${tip("timeline.zoom", { to: "out" })}`} onClick={() => host.run("timeline.zoom", { to: "out" })}>
         <Icon name="minus" />
       </Button>

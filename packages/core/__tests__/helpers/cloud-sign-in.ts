@@ -30,7 +30,7 @@ export function signInStandIn() {
       if (!url.pathname.startsWith("/mcp/app/")) return new Response("not found", { status: 404 });
       if (!live.has((req.headers.get("authorization") ?? "").replace("Bearer ", ""))) return new Response("no", { status: 401 });
       if (url.pathname === "/mcp/app/me") return Response.json({ email: "ada@example.com" });
-      if (url.pathname === "/mcp/app/account") return Response.json({ plan: "Creator", left: 412, used: 88, unlimited: false });
+      if (url.pathname === "/mcp/app/account") return Response.json({ plan: "Creator", left: 412, used: 88, allowance: 600, resets: 1798761600, byAction: { edit: 60, motion: 28 }, unlimited: false });
       const skill = { id: "skl-1", name: "Paper cutout", description: "Torn paper", updated: 1 };
       if (url.pathname === "/mcp/app/skills") return Response.json([skill]);
       if (url.pathname === "/mcp/app/skills/skl-1") {

@@ -1185,6 +1185,15 @@ test.skipIf(skip)("Settings › AI opens on Beacon Cloud: Sign In goes through t
     await page.evaluate("document.querySelector('[data-cloud-sign-in]').click()");
     await page.until("document.querySelector('[data-cloud-email]')?.textContent === 'ada@example.com'", 10000);
     expect(await page.evaluate<string>("document.querySelector('[data-cloud-credits]').textContent")).toContain("412 left");
+    // Signed in, the top bar's ring fills with the credits used (88 of 500), and opens them in the AI panel.
+    await page.evaluate("window.dispatchEvent(new Event('focus'))");
+    await page.until("document.querySelector('[data-credits-ring]')?.dataset.creditsRing === '18'", 5000);
+    await page.evaluate("document.querySelector('[data-credits-ring]').click()");
+    await page.until("!!document.querySelector('[data-ask-ai-credits]')", 5000);
+    const credits = await page.evaluate<string>("document.querySelector('[data-ask-ai-credits]').textContent");
+    expect(credits).toContain("88 used · 412 left");
+    expect(credits).toContain("Motion graphic28");
+    await page.evaluate("window.harness.replica.askAi(undefined)");
     expect(await page.evaluate<string[]>("[...document.querySelectorAll('[data-cloud-edit]')].map((e) => e.textContent)")).toEqual([expect.stringContaining("Launch video"), expect.stringContaining("Short")]);
     await page.evaluate("document.querySelector('[data-cloud-edit=\"job-c\"]').click()");
     await arrived(() => opened.length === 2);
