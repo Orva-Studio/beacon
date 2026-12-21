@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import type { Draft } from "immer";
-import type { Asset, Clip, Easing, Project, Track } from "./schema";
+import type { Asset, Clip, Comment, Easing, Project, Track } from "./schema";
 import type { FeatureRegistry } from "./registry";
 import type { Layer, SourceDef, VisualLayer } from "./scene";
 import type { Ticks } from "./ticks";
@@ -519,7 +519,7 @@ export interface ActionPlan {
  * that plan runs next, as its own job (more work the document's change since asked for).
  */
 export interface ActionTask {
-  /** The job's name ("Clean with Auphonic"). */
+  /** The job's name ("Clean Audio"). */
   label: string;
   run: (env: TaskEnv) => Promise<(ctx: ActionContext) => ActionPlan>;
   /** Editor steps run when it fails or is cancelled (`error` says which), so state it marked as busy is cleared. */
@@ -605,6 +605,39 @@ export interface AnnotationDef {
   effects?: { type: string; params: Record<string, unknown> }[];
 }
 
+/** What an AI worker is given: the open project as it is now, and ways to change it live. */
+export interface AiWorkerEnv extends Pick<TaskEnv, "progress" | "secret" | "saveSecret"> {
+  /** The document now; a new one after each change. */
+  project: () => Project;
+  /** A query's answer now (one that takes no time). */
+  query: (id: string, args?: unknown) => unknown;
+  /**
+   * What `make` changes with `run` (commands and actions), as one undo step by the worker, all or nothing if it throws.
+   * The user's selection and open tabs are left alone: an action's own editor steps aren't run.
+   */
+  edit: <T>(label: string, make: (run: (command: string, args?: unknown) => unknown) => T) => T;
+  /** What the user attached to a comment. */
+  files: (comment: string) => Promise<AttachedFile[]>;
+  /** Runs an action that works in the background, and waits for it. */
+  finish: (action: string, args: unknown) => Promise<void>;
+}
+
+/** A file attached to a comment, as an AI reads it: a text file's text, or an image, shrunk if large; `path` is its copy in the project. */
+export type AttachedFile = { name: string; path: string } & ({ text: string } | { image: Uint8Array; mime: string });
+
+/**
+ * An AI of the feature's own that does the user's comments on the open project (Ask AI, Send to AI), beside the AI
+ * apps core starts. It marks each comment it does done (`comment.done`); its answer says why for those it left.
+ */
+export interface AiWorkerDef {
+  id: string;
+  /** As the user reads it. */
+  name: string;
+  /** Whether it can be used now (someone is signed in). */
+  ready: (env: Pick<TaskEnv, "secret">) => Promise<boolean>;
+  run: (comments: Comment[], env: AiWorkerEnv) => Promise<{ left: string[] }>;
+}
+
 /** `(doc) → doc` for one feature's data, from `version - 1` to `version`. Pure. */
 export interface Migration {
   version: number;
@@ -635,6 +668,7 @@ export interface Feature {
   queries?: QueryDef[];
   actions?: ActionDef[];
   exportFiles?: ExportFileDef[];
+  aiWorkers?: AiWorkerDef[];
   /** The feature's items in the Annotations and Audio Effects panels. */
   panelItems?: PanelItemDef[];
   /** Annotations by preset name, as the Annotations panel adds them. */
@@ -644,7 +678,7 @@ export interface Feature {
   /** What it learned of the user's habits in a format from their decisions (`Memory`), for Settings › Memory and agents. */
   habits?: (decisions: Decision[], format: Format) => HabitInfo[];
   /**
-   * Panels of its own with Cancel and Apply (Remove Silences, Clean with Auphonic): whether one is open, the session
+   * Panels of its own with Cancel and Apply (Remove Silences, Clean Audio): whether one is open, the session
    * command its Cancel (⎋) runs, and the actions its Apply (↩) and Apply All (⇧↩) run (`reviews.*`).
    */
   panels?: { open: (s: Session) => boolean; cancel: string; apply: { action: string; args?: object }; applyAll?: { action: string; args?: object } }[];

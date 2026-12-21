@@ -4401,7 +4401,8 @@ subscription or API keys.
 
 Built (v1):
 - **The AI button** (sparkle) at the top right of the title bar opens the AI panel in the right column, in place of
-  the properties (picking a clip gives them back). Not floating: the native canvas draws over anything on the page
+  the properties (picking a clip gives them back), in front of any review or tool there, which stays open behind it
+  (the user, 2026-12-21). Not floating: the native canvas draws over anything on the page
   that overlaps it (the user's screenshot, 2026-12-20). Beside it while signed in to Beacon Cloud, a **credits ring**
   fills with the credits used (Beacon green; amber past 80%, red at none left) and opens the panel's **Credits** tab
   (plan, used and left, reset date, this month by action, Upgrade or Manage), from Cloud's `/account`. **Ask:** one prompt for the whole video with suggestion chips (Rough cut, Remove silences,
@@ -4413,13 +4414,20 @@ Built (v1):
   them newest first; a click moves the playhead there.
 
 Next:
-- **Beacon Cloud as a "Do it with" choice (decided 2026-12-20):** the fix round's recipe (beacon-cloud
-  `worker/cloud-fix.ts` and its parts: Gemini answers `FixAnswer`, Beacon's tools make it, `fixes` gives each comment
-  done and a note) moves into this repo, used by both the cloud worker and the app. In the app it runs on the open
-  project, live on the timeline as one undo step by "beacon-cloud", each comment `comment_done` with its note. The model
-  is asked through one new Worker address, `POST /mcp/app/ai` (added to `APP_CALLS`): it holds credits, asks Gemini on
-  Cloud's key, charges what was used. Paid extras (Sonilo music, Auphonic voice) later, through the same kind of call;
-  until then a comment asking for one is marked not done, saying why.
+- **Beacon Cloud as a "Do it with" choice (decided 2026-12-20; built 2026-12-21, the Worker address not deployed):**
+  the fix round's recipe is in this repo (`packages/features/src/cloud/edit.ts`): the model answers once, Beacon makes
+  it on the open project as one undo step by `beacon-cloud`, each comment `comment.done` with its note. A feature offers
+  such an AI through `Feature.aiWorkers`; core runs it as it runs an AI app. Motion graphics are placeholders in that
+  step, then made side by side, each its own step. If the words moved while it worked, nothing is changed. The model is
+  asked through `POST /mcp/app/ai` (beacon-cloud `web/ask.ts`), which holds credits, asks on Cloud's key and charges the
+  real cost. Sent: the comments, what is attached to them, the words and timeline details; never media, paths or the user's memory. Not done, with
+  a note naming Beacon's tool: music, sound effects, B-roll, cleaning the voice, bringing back cuts.
+- **Files on a prompt (the user, 2026-12-21; built):** scripts, notes and screenshots attached to Ask AI's prompt, kept
+  in the project's `attachments` folder and on the comment (`files`, schema 9), read by agents with `comment_files` and
+  sent to Beacon Cloud. Next: on timeline comments too; PDF and Word. A copy stays when its comment is deleted, so undo
+  brings it back.
+- **The cloud worker on the same recipe:** it keeps its own copy (`worker/cloud-fix.ts` and its parts) until a release
+  has this one.
 - **Undo this** on a History row: revert that comment's step when nothing later depends on it (needs the step's id
   on the done comment).
 - Ties in with Watching comments (`feat/watch-comments`): a watching session marks each comment done the same way.
@@ -4722,6 +4730,53 @@ The server's instructions point agents at https://beaconedit.com/llms.txt for qu
 2026-12-03, `feat/beta-ready`). Agents that can't fetch web pages don't get them: bundle the site's Markdown docs as
 resources (`beacon://docs/help/<page>`), copied from `beacon-site` at build time so they match the app's version and
 work offline. Not before an agent is seen failing for want of them.
+
+### The AI panel by use (the user, 2026-12-21)
+
+Remove Silences and Remove Retakes stay, though the user leaves both to agents: customers expect them, they need no AI
+account, and agents can open their reviews. The panel lists what is used most first instead.
+
+### Send to AI: Claude, ChatGPT or copy (the user, 2026-12-21)
+"We can't have every single harness": background runs are Claude Code and Codex only, named Claude and ChatGPT in the
+picker, each shown when installed. Everything else gets one Copy for an open session, in place of the list of sessions
+that worked on the project. The last choice is still used on the next press. Run with Beacon Cloud joins them once it
+can do comments on the open project (today it uploads and gives back a separate copy).
+
+### Camera Angles and B-roll share their models (the user, 2026-12-21)
+One list (`data/broll-models.json`) in both menus; Wan 3.0 joined it. Seedance 2.5 stays the default for angles and the
+only one given the take itself. The others take Wan's route: a still from the new angle, animated at 720p, lip-synced,
+upscaled. The start picture's input is found in the model's live schema (`first_frame_image`, `start_image`, `image`,
+`images`), so a model added to the list works in both with no release. Still to do: a real angle from each of Veo,
+Seedance 2.0, FLUX 3, Kling 3.0 and 4.0 and HappyWan, judged by the user (their Replicate account; ask first).
+
+### New habits to accept, said in Settings (the user, 2026-12-21)
+A habit an agent proposes waits in Settings › Memory, below everything, so it was missed. The sidebar's Memory now says
+"N new" while any wait, and they lead the page.
+
+### Reveal in Timeline (the user, 2026-12-21)
+
+The Media Bin menu's Select on Timeline selected without scrolling; it now goes to the clips too.
+
+### Rename a clip (the user, 2026-12-21)
+
+Rename… in the clip menu gives one clip its own name on the timeline (prop group `name`, feature `labels` v2); the
+media keeps its own, renamed in the Media Bin.
+
+### Read a file's transcript (the user, 2026-12-21)
+
+A Transcript tab in the Media Bin preview (its double-click), and Show Transcript in a clip's menu: a double-click on
+the timeline is taken by groups, volume points and animations. Times are the file's, cut parts included. Read only;
+correcting words, and a transcript of the finished edit, are later.
+
+### Auphonic is Clean Audio, an AI tool (the user, 2026-12-21)
+
+Named for what it does, in the AI panel rather than Audio Effects; Auphonic is named only at its key in Settings, since
+Beacon Cloud is to do the cleaning for those signed in (not built: the cloud cleans only within a whole edit).
+Voice, a built-in choice with three settings (noise, even out, loudness), needs no preset; Save as Preset… adds one to
+the account. Before Beacon Cloud takes this Beacon, its `worker/cloud-extras.ts` must know a cleaned file by
+"(cleaned)" as well as "(Auphonic)".
+Command ids stay (`auphonic.*`, `audio.clean`), as does the item id `audio:auphonic`, which uses and learned shortcuts
+are kept by.
 
 ### No prices in the app (the user, 2026-12-21)
 

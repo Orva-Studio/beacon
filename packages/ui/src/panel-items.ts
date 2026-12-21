@@ -25,7 +25,10 @@ function featureItems(init: Init | undefined, panel: "annotation" | "visual" | "
 /** The Annotations panel: presets of `edit.addAnnotation`, so agents add the same ones. */
 export const annotations = (init: Init | undefined) => featureItems(init, "annotation");
 
-export const audioEffects = (init: Init | undefined) => featureItems(init, "audio");
+/** Clean Audio's panel item: an AI tool, so not listed with the audio effects. */
+const CLEAN = "audio:auphonic";
+
+export const audioEffects = (init: Init | undefined) => featureItems(init, "audio").filter((it) => it.item !== CLEAN);
 
 /** The Transitions panel: dropped on a clip's edge (that clip only), or over the whole picture at a cut. */
 export const transitions = (init: Init | undefined) => featureItems(init, "transition");
@@ -60,10 +63,21 @@ interface AiHost {
 /**
  * `online`: it always needs the internet (it calls a cloud service), whichever transcriber is chosen. `transcript:
  * false`: it works without one (a prompt can be typed), so a transcriber that can't run offline doesn't stop it.
+ * `item`: what its uses are counted as, when not `ai:<id>`.
  */
-export const AI_TOOLS: { id: string; label: string; title: string; art: string; online?: boolean; transcript?: false; start: (host: AiHost) => void }[] = [
+export const AI_TOOLS: { id: string; label: string; title: string; art: string; online?: boolean; transcript?: false; item?: string; start: (host: AiHost) => void }[] = [
   { id: "silences", label: "Remove Silences", title: "Shorten pauses in speech", art: "remove-silences", start: (host) => review(host, "silences.review") },
   { id: "retakes", label: "Remove Retakes", title: "Keep the best take of each repeated line", art: "remove-retakes", start: (host) => review(host, "retakes.review") },
+  {
+    id: "clean",
+    label: "Clean Audio",
+    title: "Remove noise and even out your voice, online",
+    art: "auphonic",
+    online: true,
+    transcript: false,
+    item: CLEAN,
+    start: (host) => review(host, "auphonic.review"),
+  },
   {
     id: "broll",
     label: "B-roll",
@@ -115,7 +129,12 @@ export const AI_TOOLS: { id: string; label: string; title: string; art: string; 
   },
 ];
 
+/** What a tool's uses are counted as. */
+export const toolItem = (t: { id: string; item?: string }) => t.item ?? `ai:${t.id}`;
+
 function review(host: AiHost, command: string) {
+  // One already open behind the AI panel comes back to the front.
+  replica.askAi(undefined);
   host.run(command, {});
   host.run("panel.show", { properties: true });
 }

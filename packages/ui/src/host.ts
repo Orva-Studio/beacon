@@ -68,6 +68,11 @@ export function createHost(request: Request, extras: Partial<Host> = {}): Host {
       if (!r.ok || !r.result) throw new Error(r.error ?? "no answer");
       return r.result;
     },
+    attachFile: async (file) => {
+      const r = await request("attachFile", file);
+      if (!r.ok || !r.result) throw new Error(r.error ?? "it couldn't be attached");
+      return r.result;
+    },
     aiRun: async (app, comments) => {
       const r = await request("aiRun", { app, comments });
       if (!r.ok || !r.result) throw new Error(r.error ?? "it didn't start");

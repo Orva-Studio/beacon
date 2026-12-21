@@ -93,7 +93,7 @@ export class SessionStore {
     if (!parsed.success) throw new Error(`${id}: ${formatIssues(parsed.error)}`);
     // With a group open, the editor works on its tracks, at main-timeline times.
     const ctx = { project: scopedProject(project, editScope(project, this.#state.group, nestedOf(this.registry))), full: project, registry: this.registry, fitPercent: this.fitPercent, pref: this.pref, data: this.data, memory: opts.dryRun ? { ...this.memory, record: () => {} } : this.memory };
-    // One panel with Cancel and Apply at a time (a review, Clean with Auphonic): opening one cancels any other.
+    // One panel with Cancel and Apply at a time (a review, Clean Audio): opening one cancels any other.
     const open = this.registry.panels.filter((p) => p.open(this.#state));
     const next = produce(this.#state, (d) => {
       def.apply(d as Session, parsed.data, ctx);

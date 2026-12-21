@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { assetName, type Asset } from "@beacon/model";
 import { Icon, Modal, TextInput, type IconName } from "./controls";
 import { KIND_ICON } from "./media-bin";
-import { AI_TOOLS, allItems, inUseOrder } from "./panel-items";
+import { AI_TOOLS, allItems, inUseOrder, toolItem } from "./panel-items";
 import { searchByName } from "./search";
 import { NO_NESTED, timelineView } from "./timeline-draw";
 import { replica, useView } from "./store";
@@ -62,7 +62,7 @@ function PaletteUi({ host }: { host: PaletteHost }) {
       // Others show their own tab (Clip Speed its speed): switching after would hide it.
       if (it.command === "edit.addEffect") h.run("inspector.tab", { tab: "effects" });
     } }));
-    const tools = AI_TOOLS.map((t): Entry & { item: string } => ({ id: `ai:${t.id}`, item: `ai:${t.id}`, name: t.label, description: t.title, group: "AI", art: t.art, start: t.start }));
+    const tools = AI_TOOLS.map((t): Entry & { item: string } => ({ id: toolItem(t), item: toolItem(t), name: t.label, description: t.title, group: "AI", art: t.art, start: t.start }));
     // The effects of the clip the properties show; two of a kind numbered.
     // In an open group, its clips: what the properties show.
     const first = session?.selection[0];

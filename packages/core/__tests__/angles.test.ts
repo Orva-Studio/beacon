@@ -26,6 +26,19 @@ function footage(name: string, w: number, h: number, seconds = 4) {
   return out;
 }
 
+/** What each model takes, as Replicate's live schemas have it (2026-12-21), the fields that matter here. */
+const text = { type: "string" };
+const seconds = (minimum: number, maximum: number) => ({ type: "integer", minimum, maximum });
+const SCHEMAS: Record<string, Record<string, unknown>> = {
+  "alibaba/wan-3": { prompt: text, image: text, negative_prompt: text, duration: seconds(2, 30), resolution: { enum: ["480p", "720p", "1080p"] }, aspect_ratio: { enum: ["adaptive", "16:9", "9:16"] } },
+  "google/veo-3.1-fast": { prompt: text, image: text, negative_prompt: text, duration: { enum: [4, 6, 8] }, resolution: { enum: ["720p", "1080p"] }, aspect_ratio: { enum: ["16:9", "9:16"] }, generate_audio: { type: "boolean" } },
+  "bytedance/seedance-2.0": { prompt: text, image: text, duration: seconds(-1, 15), resolution: { enum: ["480p", "720p"] }, aspect_ratio: { enum: ["16:9", "9:16", "adaptive"] }, generate_audio: { type: "boolean" } },
+  "black-forest-labs/flux-3": { prompt: text, images: { type: "array" }, draft: { type: "boolean" }, duration: { enum: ["auto", "5", "6", "7"] }, resolution: { enum: ["720p", "1080p"] }, aspect_ratio: { enum: ["auto", "16:9", "9:16"] }, generate_audio: { type: "boolean" } },
+  "kwaivgi/kling-v3-video": { prompt: text, start_image: text, negative_prompt: text, mode: { enum: ["standard", "pro"] }, duration: seconds(3, 15), aspect_ratio: { enum: ["16:9", "9:16", "1:1"] }, generate_audio: { type: "boolean" } },
+  "kwaivgi/kling-v4.0": { prompt: text, start_image: text, duration: seconds(3, 30), resolution: { enum: ["720p", "1080p"] }, aspect_ratio: { enum: ["16:9", "9:16", "1:1", "21:9"] } },
+  "alibaba/happywan": { prompt: text, first_frame_image: text, duration: seconds(-1, 45), resolution: { enum: ["480p", "720p", "1080p"] }, aspect_ratio: { enum: ["adaptive", "16:9", "9:16"] }, generate_audio: { type: "boolean" } },
+};
+
 const uploads: { name: string; type: string }[] = [];
 const predictions: { model: string; input: Record<string, unknown> }[] = [];
 const server = Bun.serve({
@@ -41,6 +54,8 @@ const server = Bun.serve({
       writeFileSync(join(dir, `up-${file.name}`), new Uint8Array(await file.arrayBuffer()));
       return Response.json({ urls: { get: `${url.origin}/replicate/files/up-${file.name}` } });
     }
+    const asked = path.match(/^\/models\/([\w.-]+\/[\w.-]+)$/);
+    if (asked) return Response.json({ latest_version: { openapi_schema: { components: { schemas: { Input: { properties: SCHEMAS[asked[1]!] } } } } } });
     const posted = path.match(/^\/models\/([\w.-]+\/[\w.-]+)\/predictions$/);
     if (posted) {
       const { input } = (await req.json()) as { input: Record<string, unknown> };
@@ -56,7 +71,7 @@ const server = Bun.serve({
       copyFileSync(IMAGE, join(dir, "still.png"));
       return Response.json({ id: m![0], status: "succeeded", output: [`${url.origin}/replicate/files/still.png`] });
     }
-    const out = p.model === "bytedance/video-upscaler" ? footage("1920x1080.mp4", 1920, 1080) : p.model === "alibaba/wan-3" || p.model === "sync/lipsync-2-pro" ? footage("1280x720.mp4", 1280, 720, 3) : footage("854x480.mp4", 854, 480);
+    const out = p.model === "bytedance/video-upscaler" ? footage("1920x1080.mp4", 1920, 1080) : p.model in SCHEMAS || p.model === "sync/lipsync-2-pro" ? footage("1280x720.mp4", 1280, 720, 3) : footage("854x480.mp4", 854, 480);
     return Response.json({ id: m![0], status: "succeeded", output: `${url.origin}/replicate/files/${out.split("/").at(-1)}` });
   },
 });
@@ -156,8 +171,8 @@ test.skipIf(!existsSync(TAKE))("Seedance refusing a take says so plainly, offeri
   const job = (started.results[0] as { job: string }).job;
   for (let s = "running"; s === "running"; await Bun.sleep(50)) s = (await core.job(job)).state;
   const said = ((await core.session(h)).features.angles as { errors: Record<string, string> }).errors[angle]!;
-  expect(said).toContain("Seedance declined this take");
-  expect(said).toContain("Wan 3.0 + lip sync (Settings › AI › Camera Angles › Model)");
+  expect(said).toContain("Seedance 2.5 declined this take");
+  expect(said).toContain("Wan 3.0 (Settings › AI › Camera Angles › Model)");
   expect(clipOf(core, h, angle).assetId).toBeUndefined();
   await core.close(h);
 }, 60_000);
@@ -203,7 +218,41 @@ test.skipIf(!existsSync(TAKE))("New Angle Here on a camera clip makes the angle 
   await core.close(h);
 }, 60_000);
 
-test.skipIf(!existsSync(TAKE) || !existsSync(IMAGE))("with Wan 3.0 + lip sync as the Camera Angles model: a frame of the camera (and the room photos) shown from the angle by Wan 2.7 Image, animated by Wan 3.0 at 720p, lip-synced to the take's sound for the angle's length, then upscaled; priced as all three", async () => {
+test.skipIf(!existsSync(TAKE) || !existsSync(IMAGE))("Camera Angles offers B-roll's models, and each but Seedance 2.5 animates the still by its own inputs: the start picture's name, a length it makes, the still's shape, no sound", async () => {
+  const { core, h } = await project("each", TAKE);
+  const options = async (id: string) => (await core.preferences()).find((p) => p.id === id)!.options.map((o) => o.title);
+  expect(await options("angleModel")).toEqual(await options("brollModel"));
+  await core.run(h, "playhead.set", { time: 0.2 });
+  await core.run(h, "angles.add", {});
+  const angle = (await core.session(h)).selection[0]!;
+  await core.run(h, "clip.set", { clip: angle, props: { angle: { view: "three-quarter-left" } } });
+  const still = expect.stringContaining("still.png");
+  const said = Math.ceil(ticksToSeconds(clipOf(core, h, angle).duration) - 1e-6);
+  const least = (n: number) => Math.max(n, said);
+  const each: [string, string, Record<string, unknown>][] = [
+    ["veo-3.1-fast", "google/veo-3.1-fast", { image: still, duration: 4, resolution: "720p", aspect_ratio: "16:9", generate_audio: false }],
+    ["seedance-2.0", "bytedance/seedance-2.0", { image: still, duration: least(4), resolution: "720p", aspect_ratio: "adaptive", generate_audio: false }],
+    ["flux-3", "black-forest-labs/flux-3", { images: [still], duration: "5", resolution: "720p", draft: false, aspect_ratio: "auto", generate_audio: false }],
+    ["kling-v3", "kwaivgi/kling-v3-video", { start_image: still, duration: least(3), mode: "standard", aspect_ratio: "16:9", generate_audio: false }],
+    ["kling-v4", "kwaivgi/kling-v4.0", { start_image: still, duration: least(3), resolution: "720p", aspect_ratio: "16:9" }],
+    ["happywan", "alibaba/happywan", { first_frame_image: still, duration: least(3), resolution: "720p", aspect_ratio: "adaptive", generate_audio: false }],
+  ];
+  for (const [id, slug, input] of each) {
+    await core.setPreference("angleModel", id);
+    const sent = predictions.length;
+    const job = ((await core.run(h, "angle.generate", { clip: angle })).results[0] as { job: string }).job;
+    for (let s = "running"; s === "running"; await Bun.sleep(50)) s = (await core.job(job)).state;
+    expect((await core.job(job)).error).toBeUndefined();
+    expect(predictions.slice(sent).map((p) => p.model)).toEqual(["wan-video/wan-2.7-image", slug, "sync/lipsync-2-pro", "bytedance/video-upscaler"]);
+    const got = predictions[sent + 1]!.input;
+    expect(got).toMatchObject(input);
+    // Nothing it has no field for.
+    expect(Object.keys(got).filter((k) => !(k in SCHEMAS[slug]!))).toEqual([]);
+  }
+  await core.close(h);
+}, 120_000);
+
+test.skipIf(!existsSync(TAKE) || !existsSync(IMAGE))("with Wan 3.0 as the Camera Angles model: a frame of the camera (and the room photos) shown from the angle by Wan 2.7 Image, animated by Wan 3.0 at 720p, lip-synced to the take's sound for the angle's length, then upscaled; priced as all three", async () => {
   const { core, h } = await project("wan", TAKE);
   await core.setPreference("angleModel", "wan");
   await core.run(h, "playhead.set", { time: 0.2 });

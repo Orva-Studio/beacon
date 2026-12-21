@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { ActionDef, AnalyzerDef, AnnotationDef, ClipTypeDef, CommandDef, EffectDef, ExportFileDef, Feature, JobAnalyzerDef, MediaImporterDef, PanelItemDef, PreferenceDef, PropGroupDef, QueryContext, QueryDef, RenderPassDef, ResourceDef, SecretDef } from "./feature";
+import type { ActionDef, AiWorkerDef, AnalyzerDef, AnnotationDef, ClipTypeDef, CommandDef, EffectDef, ExportFileDef, Feature, JobAnalyzerDef, MediaImporterDef, PanelItemDef, PreferenceDef, PropGroupDef, QueryContext, QueryDef, RenderPassDef, ResourceDef, SecretDef } from "./feature";
 import type { SessionCommandDef } from "./session";
 import { CORE_COMMANDS } from "./commands";
 import type { Patch } from "immer";
@@ -35,6 +35,7 @@ export class FeatureRegistry {
   readonly importers = new Map<string, MediaImporterDef>();
   readonly actions = new Map<string, ActionDef>();
   readonly exportFiles = new Map<string, ExportFileDef>();
+  readonly aiWorkers = new Map<string, AiWorkerDef>();
   /** Features' editor commands (session state, not undoable), beside core's `SESSION_COMMANDS`. */
   readonly sessionCommands = new Map<string, SessionCommandDef>();
   /** Every feature's panel items (`Feature.panelItems`), in registration order. */
@@ -84,6 +85,7 @@ export class FeatureRegistry {
     claim(this.actions, feature.actions ?? [], "action", feature.id);
     claim(this.sessionCommands, feature.sessionCommands ?? [], "session command", feature.id);
     claim(this.exportFiles, feature.exportFiles ?? [], "export file", feature.id);
+    claim(this.aiWorkers, feature.aiWorkers ?? [], "AI worker", feature.id);
     const annotations = Object.entries(feature.annotations ?? {}).map(([id, a]) => ({ ...a, id }));
     const items = new Set(this.panelItems.map((i) => i.id));
     for (const item of feature.panelItems ?? []) {

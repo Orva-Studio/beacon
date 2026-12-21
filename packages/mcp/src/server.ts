@@ -40,6 +40,8 @@ function image(img: Image, caption: string): Content {
   ]);
 }
 
+/** Characters of an attached text given at once: under what an agent takes from one call. */
+const FILE_PART = 40_000;
 const MAX_DIFF = 40;
 const MAX_IDS = 20;
 
@@ -369,6 +371,24 @@ export function createServer(local: BeaconCore, version: string, opts: ServerOpt
       "Tell the user, in the Beacon app's window, what you are doing outside Beacon's tools (capturing a page, rendering frames, reading files) and how long it may take, in a few plain words: \"Capturing hackertube.org, about a minute\". Beacon's own tools say what they do there by themselves. Only with the project open in the app",
     schema: z.strictObject({ text: z.string().trim().min(1).max(120) }),
     run: async ({ text: t }) => (await core.agentStatus(project(), t, session), "shown"),
+  });
+  add("comment_files", {
+    description:
+      "Read what the user attached to a comment, waiting or done (project_describe says which have files): a script or notes as text, a screenshot or reference as a picture. Material for what the comment asks. A long text comes in parts: `from` is the character to go on from. Its path is given too, for media_import when an attached picture is to go in the video",
+    schema: z.strictObject({ comment: z.string().min(1), from: z.int().nonnegative().default(0) }),
+    async run({ comment, from }) {
+      const files = await core.commentFiles(project(), comment);
+      if (!files.length) return text("nothing is attached to that comment");
+      return content(
+        files.flatMap((f): Content => {
+          if ("image" in f) return from ? [] : [{ type: "image", data: Buffer.from(f.image).toString("base64"), mimeType: f.mime }, { type: "text", text: `${f.name} (${f.path})` }];
+          if (from && from >= f.text.length) return [];
+          const part = f.text.slice(from, from + FILE_PART);
+          const more = from + FILE_PART < f.text.length ? `\n\n[${f.text.length - from - FILE_PART} characters more: call again with from ${from + FILE_PART}]` : "";
+          return [{ type: "text", text: `${f.name} (${f.path}):\n\n${part}${more}` }];
+        }),
+      );
+    },
   });
   add("frame_at", {
     description: "Render the canvas at a timeline time, as the export will look. Returns the image",

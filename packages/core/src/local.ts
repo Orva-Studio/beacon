@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
 import { createRegistry, OVERLAYS_PREF, overlaysOf, packResource, type PackOverlay, RecipeSchema, yoursKind, YOURS_PREF, yoursOf, type OverlayEntry, type Recipe, type YoursEntry } from "@beacon/features";
 import { palettePng, samplePictures, scratch } from "./transition-preview";
-import { analyzeOverlay, ensureFonts, fileFingerprint, pastePng, probeMedia, useFontStore, type RecorderPreviewEvent, type RecorderSources } from "@beacon/media";
+import { analyzeOverlay, ensureFonts, fileFingerprint, jobSignal, pastePng, probeMedia, useFontStore, type RecorderPreviewEvent, type RecorderSources } from "@beacon/media";
 import {
   changedSettings,
   formatIssues,
@@ -44,6 +44,9 @@ import {
   agentName,
   anyAgent,
   authorIs,
+  type AiWorkerEnv,
+  type AttachedFile,
+  type CommentFile,
 } from "@beacon/model";
 import { DEFAULT_CACHE_DIR, DerivedData, FrameRenderer, LiveView, type ViewTarget } from "@beacon/render";
 import type {
@@ -85,6 +88,7 @@ import { Exporter } from "./exporter";
 import { Importer } from "./importer";
 import { Jobs } from "./jobs";
 import { envSecrets, keychain, type Secrets } from "./keychain";
+import { attach, attached } from "./attachments";
 import { copyFollowingLinks, isInside, realPath } from "./media-copy";
 import { lock, projectName, readEditor, readProject, unlock, writeEditor, writeProject, type OwnerInfo } from "./persist";
 import { pngImage, probeAsset, shortId, type CoreParts, type OpenProject, type Preview } from "./project";
@@ -202,7 +206,7 @@ export class LocalCore implements BeaconCore {
       file: (id) => this.#analyses.resourceFile(id),
       fetch: async (id) => ((await this.#analyses.fetchResource(id).done) as { path: string }).path,
     });
-    this.#ai = new AiRuns(this.#parts, { dir: join(this.#config.dir, "ai-runs"), ...opts.ai });
+    this.#ai = new AiRuns(this.#parts, { dir: join(this.#config.dir, "ai-runs"), ...opts.ai }, { secret: (id) => this.#config.secrets.get(id), env: (p) => this.#workerEnv(p) });
     this.#recording = new Recording(this.#parts, this.#config, this.#analyses, (h, files, o) => this.import(h, files, o));
   }
 
@@ -648,6 +652,41 @@ export class LocalCore implements BeaconCore {
       return outcome.value;
     }, opts);
     return { value, logs, diff: result.diff, label, dryRun: !!opts.dryRun, changed: result.patches.length > 0 };
+  }
+
+  /** What a feature's AI worker is given for a project, bar its progress. */
+  #workerEnv(p: OpenProject): Omit<AiWorkerEnv, "progress"> {
+    const open = () => {
+      if (this.#projects.get(p.path) !== p) throw new Error("the project was closed");
+      return p;
+    };
+    return {
+      secret: (id) => this.#config.secrets.get(id),
+      saveSecret: async (id, value) => void (await this.#config.setSecret(id, value)),
+      project: () => open().store.doc,
+      query: (id, args) => this.registry.runQuery(id, args ?? {}, this.#queryContext(open())),
+      edit: (label, make) =>
+        this.#batch(open(), label, () =>
+          make((command, args) => {
+            const action = this.registry.actions.get(command);
+            const { results } = action ? this.#tasks.runAction(p, action, args ?? {}, { documentOnly: true }) : this.#runNow(p, command, args ?? {});
+            return results.at(-1);
+          }),
+        ).value,
+      files: (comment) => this.commentFiles(p.path, comment),
+      finish: async (action, args) => {
+        const { job } = this.#runNow(open(), action, args).results.at(-1) as { job: string };
+        // Cancelling the worker cancels what it waits for.
+        const signal = jobSignal();
+        const stop = () => this.#jobs.cancel(job);
+        signal?.addEventListener("abort", stop, { once: true });
+        try {
+          await this.#jobs.done(job);
+        } finally {
+          signal?.removeEventListener("abort", stop);
+        }
+      },
+    };
   }
 
   #scriptNames(): Map<string, { id: string; kind: "run" | "query" }> {
@@ -1352,13 +1391,24 @@ export class LocalCore implements BeaconCore {
     const p = this.#get(h);
     const agent = currentAuthor() ?? "agent";
     // A run Beacon started shows in its task's toast instead.
-    if (this.#ai.seen(p, agent, text.slice(0, 120), session)) return;
+    if (this.#ai.seen(p, text.slice(0, 120), session)) return;
     this.#emit(p, { kind: "agentStatus", agent: agentName(agent), text: text.slice(0, 120) });
   }
 
   async aiTargets(h: ProjectHandle): Promise<AiTargets> {
     const chosen = this.#config.settings().sendToAi;
-    return { ...this.#ai.targets(this.#get(h)), ...(chosen ? { chosen } : {}) };
+    this.#get(h);
+    return { ...(await this.#ai.targets()), ...(chosen ? { chosen } : {}) };
+  }
+
+  async commentFiles(h: ProjectHandle, comment: string): Promise<AttachedFile[]> {
+    const p = this.#get(h);
+    return attached(p.path, p.store.doc, comment);
+  }
+
+  /** Keeps a file with the project to attach to a comment (`comment.add`'s `files`): the user's own window only. */
+  async attachFile(h: ProjectHandle, file: { name?: string; path?: string; data?: string }): Promise<CommentFile> {
+    return attach(this.#get(h).path, file);
   }
 
   async aiRun(h: ProjectHandle, app: string, comments: string[]): Promise<Job> {

@@ -26,6 +26,8 @@ export const messageHandlers: { [K in Exclude<keyof Messages, "patches" | "key">
     const c = replica.get().project?.comments.find((x) => x.id === comment);
     if (c && op === "edit") replica.editComment({ id: c.id, start: ticksToSeconds(c.start) });
   },
+  revealSelection: () => replica.reveal(true),
+  renameClip: ({ clip }) => replica.renameClip(clip),
   renameMedia: ({ asset }) => replica.renameMedia(asset),
   deleteMedia: ({ assets }) => replica.askDeleteMedia(mediaToDelete(assets)),
   newProjectSheet: ({ name, folder, standalone }) => replica.newProject({ name, folder, standalone: !!standalone }),
@@ -33,6 +35,7 @@ export const messageHandlers: { [K in Exclude<keyof Messages, "patches" | "key">
   saveAsSheet: (s) => replica.saveAs(s),
   resourceSheet: (r) => replica.resource(r),
   resourceJob: (j) => replica.resourceJob(j),
+  showTranscript: (p) => replica.preview({ ...p, tab: "transcript" }),
   previewClock: (c) => replica.previewClock(c),
   notice: (n) => replica.notice(n),
   saved: ({ ok }) => replica.saved(ok),

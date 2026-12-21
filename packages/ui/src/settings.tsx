@@ -61,6 +61,8 @@ function SettingsWindow({ app: { tab: opening, devices, resources, preferences, 
     host.setAppSettings(patch);
   };
   const close = () => replica.settings(undefined);
+  // Agents' proposed habits, waiting for the user to accept or dismiss them.
+  const proposed = useView((v) => v.memory?.proposals.length ?? 0);
   const [prefs, setPrefs] = useState(preferences);
   const transcriber = prefs?.find((p) => p.id === "transcriber");
   const judge = prefs?.find((p) => p.id === "retake-judge");
@@ -78,8 +80,13 @@ function SettingsWindow({ app: { tab: opening, devices, resources, preferences, 
       <div className="flex gap-4" style={{ height: HEIGHT }} data-settings-window>
         <nav className="flex w-36 shrink-0 flex-col gap-0.5 border-r border-divider pr-3" data-settings-nav>
           {SECTIONS.map((x) => (
-            <button type="button" key={x.id} className={`rounded-md px-3 py-1.5 text-left ${tab === x.id ? "bg-control text-text-strong" : "text-text-muted hover:bg-item-hover hover:text-text-strong"}`} onClick={() => setTab(x.id)} data-section={x.id}>
+            <button type="button" key={x.id} className={`flex items-center justify-between rounded-md px-3 py-1.5 text-left ${tab === x.id ? "bg-control text-text-strong" : "text-text-muted hover:bg-item-hover hover:text-text-strong"}`} onClick={() => setTab(x.id)} data-section={x.id}>
               {x.title}
+              {x.id === "memory" && proposed > 0 && (
+                <span className="rounded-full bg-accent-wash px-2 py-0.5 text-caption font-medium text-accent" title="Proposed by agents: accept or dismiss" data-memory-new>
+                  {proposed} new
+                </span>
+              )}
             </button>
           ))}
         </nav>

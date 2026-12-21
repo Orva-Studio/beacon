@@ -10,6 +10,7 @@ import { transitionLabel } from "./transitions/label";
  * motion catalogue, its libraries, the rooms' pictures) as importing the package would.
  */
 export { POP_TERMS, type PopKind } from "./music/pops";
+export { LOUDNESS, NOISE, VOICE, type CleanSettings } from "./auphonic/settings";
 export { styleFromFile, type CustomStyle } from "./text-file";
 export { nearestCut } from "./transitions/cuts";
 export { BUILTIN as TRANSITION_RECIPES, isYours, knobValue, styled, YOURS_PREF, yoursOf, type YoursEntry } from "./transitions/recipe";

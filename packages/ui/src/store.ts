@@ -28,6 +28,10 @@ export interface ViewState {
   deletingMedia?: { assets: string[]; clips: number };
   /** The track whose name is being edited. */
   renaming?: string;
+  /** The timeline is to scroll to the selected clips (Reveal in Timeline). */
+  reveal?: boolean;
+  /** The clip whose name is being edited, on the timeline. */
+  renamingClip?: string;
   /** The Media Bin item whose name is being edited. */
   renamingMedia?: string;
   /** The section picked on the timeline's Sections band (⌫ removes it). */
@@ -93,7 +97,7 @@ export interface ViewState {
   /** Features' background jobs, running or finished, until dismissed. */
   tasks: TaskJob[];
   /** Send to AI's runs started from this window, by job id: the app, the comments sent, and whether Terminal can open it again. */
-  aiRuns: Record<string, { app: string; comments: string[]; resumable: boolean }>;
+  aiRuns: Record<string, { id: string; app: string; comments: string[]; resumable: boolean }>;
   /** Send to AI's picker, while open. */
   aiPicker?: boolean;
   /** The AI panel by the timeline, while open, on its tab. */
@@ -111,7 +115,8 @@ export interface ViewState {
   /** A notice being shown (what an import left out). */
   notice?: import("./rpc").Notice;
   /** The Media Bin preview, while open. */
-  preview?: { asset: string; name: string; info: import("./media-preview").AssetPreviewInfo };
+  /** `tab`, `time`: Show Transcript opens it on the transcript, where the clip starts. */
+  preview?: { asset: string; name: string; info: import("./media-preview").AssetPreviewInfo; tab?: "preview" | "transcript"; time?: number };
   /** Where the preview is playing. */
   previewClock: { time: number; playing: boolean };
   /** The New Project dialog, while open, with the name it offers. */
@@ -140,6 +145,12 @@ const NO_DIALOG: Partial<ViewState> = { startScreen: false, feedback: false, set
 const opening = (opens: boolean, changes: Partial<ViewState>): Partial<ViewState> => (opens ? { ...NO_DIALOG, ...changes } : changes);
 
 const AGENT_FAILURE_MS = 4000;
+/** A review (Remove Silences, Retakes, Filler Words), Clean Audio or Music is open in the right column. */
+export function reviewOpen(session: Session | undefined): boolean {
+  const { auphonic, music, transcript } = (session?.features ?? {}) as { auphonic?: unknown; music?: unknown; transcript?: { silences?: unknown; retakes?: unknown } };
+  return !!(auphonic || music || transcript?.silences || transcript?.retakes);
+}
+
 let state: ViewState = { status: "", usedItems: [], shortcuts: [], preferences: [], waveforms: {}, thumbs: {}, preparing: {}, transcribing: {}, judging: {}, judgeFailed: {}, analyzing: {}, analysisFailed: {}, jobFailed: {}, prepared: 0, proxies: {}, missing: [], binSelected: [], binSort: { by: "added", desc: false }, bin: { query: "", kind: "all", view: "grid" }, tasks: [], aiRuns: {}, agentActivity: {}, previewClock: { time: 0, playing: false }, imports: {}, importsHidden: [] };
 const listeners = new Set<() => void>();
 let statusTimer: ReturnType<typeof setTimeout> | undefined;
@@ -194,8 +205,11 @@ export const replica = {
   session(changes: Partial<Session>) {
     // Clips picked (in the preview, by ⌘A, by an agent) take over from a picked section: ⌫ is theirs then.
     const picked = changes.selection?.length && changes.selection !== state.session?.selection;
-    // The AI panel gives the right column back to the properties of what was picked.
-    if (state.session) set({ session: { ...state.session, ...changes }, ...(picked ? { section: undefined, comment: undefined, askAi: undefined } : {}) });
+    if (!state.session) return;
+    const session = { ...state.session, ...changes };
+    // The AI panel gives the right column back to the properties of what was picked, and to a review as it opens.
+    const opened = reviewOpen(session) && !reviewOpen(state.session);
+    set({ session, ...(picked ? { section: undefined, comment: undefined } : {}), ...(picked || opened ? { askAi: undefined } : {}) });
   },
   media({ waveforms, thumbs, highlight, preparing, transcribing, judging, judgeFailed, analyzing, analysisFailed, jobFailed, proxies, missing }: { waveforms?: ViewState["waveforms"]; thumbs?: ViewState["thumbs"]; highlight?: string; preparing?: ViewState["preparing"]; transcribing?: ViewState["transcribing"]; judging?: ViewState["judging"]; judgeFailed?: ViewState["judgeFailed"]; analyzing?: ViewState["analyzing"]; analysisFailed?: ViewState["analysisFailed"]; jobFailed?: ViewState["jobFailed"]; proxies?: ViewState["proxies"]; missing?: string[] }) {
     set({
@@ -216,6 +230,12 @@ export const replica = {
   },
   rename(track: string | undefined) {
     set({ renaming: track });
+  },
+  reveal(on: boolean) {
+    set({ reveal: on });
+  },
+  renameClip(clip: string | undefined) {
+    set({ renamingClip: clip });
   },
   saved(ok: boolean) {
     if (state.saved !== ok) set({ saved: ok });
@@ -317,7 +337,7 @@ export const replica = {
   leader(leader: string | undefined) {
     if (leader !== state.leader) set({ leader });
   },
-  aiRun(job: string, run: { app: string; comments: string[]; resumable: boolean }) {
+  aiRun(job: string, run: { id: string; app: string; comments: string[]; resumable: boolean }) {
     set({ aiRuns: { ...state.aiRuns, [job]: run } });
   },
   aiPicker(open: boolean) {
@@ -361,7 +381,7 @@ export const replica = {
     set({ notice });
   },
   preview(preview: ViewState["preview"]) {
-    set({ preview, previewClock: { time: 0, playing: false } });
+    set({ preview, previewClock: { time: preview?.time ?? 0, playing: false } });
   },
   previewClock(previewClock: ViewState["previewClock"]) {
     set({ previewClock });

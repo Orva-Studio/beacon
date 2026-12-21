@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  assetIds,
   animatedValue,
   clipEnd,
   copyClips,
@@ -115,7 +116,7 @@ const placed = { duration: z.number().positive().default(5), time: z.number().no
 
 const selectPasted = (results: unknown[]): ActionStep[] => [{ command: "selection.set", args: { clips: results[0] as string[], linked: false } }];
 
-/** The open panel with Cancel and Apply (a feature's `panels`: Remove Silences, Clean with Auphonic), if any. */
+/** The open panel with Cancel and Apply (a feature's `panels`: Remove Silences, Clean Audio), if any. */
 const openPanel = (ctx: ActionContext) => ctx.registry.panels.find((p) => p.open(ctx.session));
 const runPanel = (ctx: ActionContext, step: { action: string; args?: object }) => {
   const def = ctx.registry.actions.get(step.action)!;
@@ -126,7 +127,7 @@ const runPanel = (ctx: ActionContext, step: { action: string; args?: object }) =
 const panelActions = [
   defineAction({
     id: "reviews.apply",
-    description: "The open panel's Apply (↩): Remove Silences cuts the picked silences, Remove Filler Words and Remove Retakes what they mark, Clean with Auphonic starts; nothing when none is open",
+    description: "The open panel's Apply (↩): Remove Silences cuts the picked silences, Remove Filler Words and Remove Retakes what they mark, Clean Audio starts; nothing when none is open",
     args: z.strictObject({}),
     resolve: (_, ctx) => ((p) => (p ? runPanel(ctx, p.apply) : { label: "Apply" }))(openPanel(ctx)),
   }),
@@ -377,12 +378,15 @@ export const actions = [
   defineAction({
     id: "edit.selectMedia",
     duplicates: "asset.clips",
-    description: "Select the clips that use a Media Bin item (Select on Timeline)",
+    description: "Select the clips that use a Media Bin item (Reveal in Timeline, which also scrolls to them); with none but inside groups, those groups",
     args: z.strictObject({ asset: z.string().min(1) }),
     resolve: ({ asset }, ctx) => {
       const clips = ctx.scope.tracks.flatMap((t) => t.clips.filter((c) => c.assetId === asset)).map((c) => c.id);
-      if (!clips.length) throw new Error("this media isn't on the timeline");
-      return { label: "Select on Timeline", before: [{ command: "selection.set", args: { clips, linked: false } }] };
+      if (clips.length) return { label: "Reveal in Timeline", before: [{ command: "selection.set", args: { clips, linked: false } }] };
+      // Not where the timeline is open: on the main timeline, itself or in a group there.
+      const top = ctx.project.tracks.flatMap((t) => t.clips.filter((c) => assetIds(c).has(asset))).map((c) => c.id);
+      if (!top.length) throw new Error("this media isn't on the timeline");
+      return { label: "Reveal in Timeline", before: [...(ctx.scope.group ? [{ command: "group.close" }] : []), { command: "selection.set", args: { clips: top, linked: false } }] };
     },
   }),
   defineAction({

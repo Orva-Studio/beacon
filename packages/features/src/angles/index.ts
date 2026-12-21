@@ -25,7 +25,8 @@ import {
   type Track,
 } from "@beacon/model";
 import { mediaInfo, sourceOf, streamOf, visualSize } from "../media";
-import { download, predict, upload, type MakeStage } from "../broll/replicate";
+import { builtInModel, lengthFor, nearestAspect, refreshModels, shotCost, VIDEO_MODELS, type VideoModel } from "../broll/models";
+import { download, limits, predict, resolutionInput, startInput, upload, type MakeStage } from "../broll/replicate";
 import { brief, motionBrief, stillBrief, VIEWS, type View } from "./brief";
 
 const TOKEN = "replicate-api-token";
@@ -40,24 +41,34 @@ const RESOLUTIONS = [
 ];
 const SEEDANCE = { slug: "bytedance/seedance-2.5", title: "Seedance 2.5" };
 const UPSCALER = { slug: "bytedance/video-upscaler", title: "ByteDance's upscaler" };
-/** Which model makes an angle (Settings › AI): Seedance re-films the take; Wan declines less but sees one frame of it. */
+/**
+ * Which model makes an angle (Settings › AI): B-roll's models, the same list (the user, 2026-12-21). Seedance 2.5
+ * re-films the take; the others are shown one frame of it from the new angle, animate that, and are lip-synced after.
+ */
 const MODEL = "angleModel";
-type Model = "seedance" | "wan";
-const MODELS = [
-  { id: "seedance", title: "Seedance 2.5", description: "Re-films your take from the new angle, the lips kept to your voice; declines some takes" },
-  { id: "wan", title: "Wan 3.0 + lip sync", description: "Declines less: a frame of your take shown from the new angle, animated at 720p, then lip-synced to your voice" },
-];
-const modelOf = (pref: (id: string) => unknown): Model => (pref(MODEL) === "wan" ? "wan" : "seedance");
-const WAN_STILL = { slug: "wan-video/wan-2.7-image", title: "Wan 2.7 Image" };
-const WAN = { slug: "alibaba/wan-3", title: "Wan 3.0" };
-/** Wan's angle barely moves the lips: lip-synced to the take's sound after (the user, 2026-11-11, from the comparison). */
+/** Kept as they were saved before the list was B-roll's. */
+const SAVED: Record<string, string> = { "seedance-2.5": "seedance", "wan-3": "wan" };
+const idOf = (m: VideoModel) => SAVED[m.id] ?? m.id;
+/** B-roll's list as it is now; the two angles had first are always there. */
+const models = () => [...VIDEO_MODELS, ...Object.keys(SAVED).filter((id) => !VIDEO_MODELS.some((m) => m.id === id)).map(builtInModel)];
+const modelOf = (pref: (id: string) => unknown): VideoModel => models().find((m) => idOf(m) === pref(MODEL)) ?? models().find((m) => m.id === "seedance-2.5")!;
+/** Seedance 2.5 is given the whole take, its sound too; no other. */
+const refilms = (m: VideoModel) => m.id === "seedance-2.5";
+const WHAT: Record<string, string> = {
+  "seedance-2.5": "Re-films your take from the new angle, the lips kept to your voice; declines some takes",
+  "wan-3": "Declines less: a frame of your take shown from the new angle, animated, then lip-synced to your voice",
+};
+const STILL = { slug: "wan-video/wan-2.7-image", title: "Wan 2.7 Image" };
+/** Wan 2.7 Image, per still (Replicate, 2026-11-11). */
+const STILL_PRICE = 0.03;
+/** 720p at most: the upscaler does the rest (the user). */
+const animatedAt = (m: VideoModel) => (m.resolutions["720p"] ? "720p" : "1080p");
+/** An animated angle barely moves the lips: lip-synced to the take's sound after (the user, 2026-11-11, from the comparison). */
 const LIPSYNC = { slug: "sync/lipsync-2-pro", title: "Sync's lip sync" };
 /** Per second it makes (Replicate, 2026-11-11). */
 const LIPSYNC_PRICE = 0.08325;
-/** Wan 3.0 at 720p per second, and Wan 2.7 Image per still (Replicate, 2026-11-11). 720p at most: the upscaler does the rest (the user). */
-const WAN_PRICE = 0.07;
-const WAN_STILL_PRICE = 0.03;
-const WAN_SHORTEST = 2;
+/** The least it is counted for. */
+const LIPSYNC_SHORTEST = 2;
 /** Seedance 2.5 at 480p with a video in, per second it makes (Replicate, 2026-11-03). */
 const PRICE = 0.4304;
 /** Seedance makes 4 s at least: an angle is generated as the 4 s from its start and trimmed to its length. */
@@ -159,11 +170,12 @@ function canCrop(project: Project, registry: FeatureRegistry, camera: Clip): boo
   return size[1] - s.top - s.bottom >= shown * ZOOM - 1e-6;
 }
 
-/** Seconds an angle is generated for, and what its model charges for them (Wan: its still too). */
-const cost = (clip: Clip, model: Model) => {
-  if (model === "wan") {
-    const seconds = Math.max(WAN_SHORTEST, Math.ceil(ticksToSeconds(clip.duration) - 1e-6));
-    return { seconds, cost: Math.round((seconds * (WAN_PRICE + LIPSYNC_PRICE) + WAN_STILL_PRICE) * 100) / 100 };
+/** Seconds an angle is generated for, and what its model charges for them (one that animates a still: the still and the lip sync too). */
+const cost = (clip: Clip, model: VideoModel) => {
+  if (!refilms(model)) {
+    const said = Math.ceil(ticksToSeconds(clip.duration) - 1e-6);
+    // The lip sync cuts the shot to what is said, however long the model's shortest is.
+    return { seconds: lengthFor(model, said), cost: Math.round((shotCost(model, animatedAt(model), said) + Math.max(LIPSYNC_SHORTEST, said) * LIPSYNC_PRICE + STILL_PRICE) * 100) / 100 };
   }
   const seconds = Math.max(SHORTEST, Math.ceil(ticksToSeconds(clip.duration)));
   return { seconds, cost: Math.round(seconds * PRICE * 100) / 100 };
@@ -302,7 +314,7 @@ function target(ctx: ActionContext, id?: string): Clip {
 }
 
 /** Where an angle's job is: cutting, uploading, on Replicate, downloading. */
-const STAGES: Record<string, string> = { cutting: "Cutting the take", uploading: "Uploading the take", queued: "Waiting its turn on Replicate", making: "Seedance is re-filming it", reframing: "Wan is showing a frame from the new angle", animating: "Wan 3.0 is animating it", lipsyncing: "Lip-syncing it to your voice", upscaling: "Upscaling to 1080p", downloading: "Downloading" };
+const STAGES: Record<string, string> = { cutting: "Cutting the take", uploading: "Uploading the take", queued: "Waiting its turn on Replicate", making: "Seedance is re-filming it", reframing: "Showing a frame of it from the new angle", lipsyncing: "Lip-syncing it to your voice", upscaling: "Upscaling to 1080p", downloading: "Downloading" };
 
 const angleAdd = defineAction({
   id: "angles.add",
@@ -337,7 +349,7 @@ const angleAdd = defineAction({
 const angleGenerate = defineAction({
   id: "angle.generate",
   description:
-    "Generate an Angle clip (`clip`, else the selected one) through Replicate on the user's token: the 4 s of its camera and sound from its start (Seedance's shortest), and the Angles track's room photos, are sent to Seedance 2.5 (480p, re-filmed from the angle with the speaker's lips kept to their sound), or with Settings › AI's Camera Angles model on Wan 3.0, one frame of the camera (and the room photos) to Wan 2.7 Image to show it from the angle, then Wan 3.0 to animate that at 720p (2 s at least; it declines less), lip-synced to the take's sound by Sync's lipsync-2-pro, then ByteDance's upscaler to 1080p; saved in the project's media/Angles folder, added to the Media Bin and shown in the clip, one undo step. Replicate charges the user's account (angle.estimate says how much); refused over the limit per generation in Settings › AI. Runs as a job. Only when the user asks: it spends their money",
+    "Generate an Angle clip (`clip`, else the selected one) through Replicate on the user's token: the 4 s of its camera and sound from its start (Seedance's shortest), and the Angles track's room photos, are sent to Seedance 2.5 (480p, re-filmed from the angle with the speaker's lips kept to their sound), or with any other Camera Angles model in Settings › AI (B-roll's list; Wan 3.0 declines less), one frame of the camera (and the room photos) to Wan 2.7 Image to show it from the angle, then that model to animate it at 720p, lip-synced to the take's sound by Sync's lipsync-2-pro, then ByteDance's upscaler to 1080p; saved in the project's media/Angles folder, added to the Media Bin and shown in the clip, one undo step. Replicate charges the user's account (angle.estimate says how much); refused over the limit per generation in Settings › AI. Runs as a job. Only when the user asks: it spends their money",
   args: z.strictObject({ clip: z.string().min(1).optional() }),
   resolve: ({ clip: id }, ctx) => {
     const clip = target(ctx, id);
@@ -347,7 +359,7 @@ const angleGenerate = defineAction({
     const model = modelOf(ctx.pref);
     const sound = soundOf(ctx.project, camera) ?? fail("the camera has no sound linked to it: an angle keeps the lips to the take's own sound");
     const { seconds, cost: price } = cost(clip, model);
-    const title = model === "wan" ? WAN.title : SEEDANCE.title;
+    const title = model.title;
     const limit = Number(ctx.pref(LIMIT)) || 0;
     const resolution = RESOLUTIONS.some((r) => r.id === ctx.pref(RESOLUTION)) ? String(ctx.pref(RESOLUTION)) : "1080p";
     if (limit > 0 && price > limit) throw new Error(`${title} alone is over the limit per generation set in Settings › AI`);
@@ -359,8 +371,9 @@ const angleGenerate = defineAction({
     const start = ticksToSeconds(clip.start);
     const video = sourceOf(ctx.project.assets[camera.assetId!]!, "video", (camera.props.media as { stream?: number } | undefined)?.stream ?? 0);
     const audio = sourceOf(ctx.project.assets[sound.clip.assetId!]!, "audio", sound.stream);
+    const [width, height] = visualSize(ctx.project, ctx.registry, camera) ?? [16, 9];
     const [vFrom, aFrom] = [mediaAt(camera, start), mediaAt(sound.clip, start)];
-    const prompt = model === "wan" ? `${stillBrief({ view: a.view, note: a.note, photos: photos.length })}\n\n${motionBrief(a)}` : brief({ view: a.view, move: a.move, note: a.note, photos: photos.length });
+    const prompt = !refilms(model) ? `${stillBrief({ view: a.view, note: a.note, photos: photos.length })}\n\n${motionBrief(a)}` : brief({ view: a.view, move: a.move, note: a.note, photos: photos.length });
     const fps = [24, 30, 60].reduce((best, f) => (Math.abs(f - ctx.project.settings.fps.num / ctx.project.settings.fps.den) < Math.abs(best - ctx.project.settings.fps.num / ctx.project.settings.fps.den) ? f : best), 30);
     const ids = [clip.id];
     return {
@@ -374,19 +387,36 @@ const angleGenerate = defineAction({
           const tmp = mkdtempSync(join(tmpdir(), "beacon-angle-"));
           try {
             let made: string;
-            if (model === "wan") {
+            // Its moderation refuses some takes (a brand on screen was one): said plainly, never worked around.
+            const declined = (e: unknown) => {
+              if (!/E005|sensitive/i.test((e as Error).message)) return e;
+              const other = model.id === "wan-3" ? "another model (Settings › AI › Camera Angles › Model)" : "Wan 3.0 (Settings › AI › Camera Angles › Model), which declines less";
+              return new Error(`${title} declined this take (it flags some, often for a brand or logo in it): try another stretch, a close-up crop, or ${other}`);
+            };
+            if (!refilms(model)) {
+              // What it takes now, read before anything is paid for.
+              const live = await limits(token, model);
+              if (!startInput(live, "")) throw new Error(`${title} can't start from a picture, which an angle needs: pick another model in Settings › AI › Camera Angles`);
               tell(0.02, "cutting");
               const frame = join(tmp, "frame.png");
               await runTool([...ffmpegArgs(), "-y", "-ss", vFrom.toFixed(3), ...ffmpegInput(video.path), "-map", `0:v:${video.stream}`, "-frames:v", "1", "-vf", "scale=-2:720", frame]);
               tell(0.08, "uploading");
               const [f, ...images] = await Promise.all([upload(token, frame, "image/png"), ...photos.map((p) => upload(token, p.path, MIME[extname(p.path).toLowerCase()] ?? "image/jpeg"))]);
-              const still = await predict(token, WAN_STILL, { images: [f, ...images], prompt: stillBrief({ view: a.view, note: a.note, photos: photos.length }), size: "2K" }, (st) => tell(st === "making" ? 0.2 : 0.15, st === "making" ? "reframing" : st));
-              made = await predict(
-                token,
-                WAN,
-                { image: still, prompt: motionBrief(a), negative_prompt: "camera orbit, zoom, a different face, extra people, distorted hands, text, watermark", resolution: "720p", duration: seconds },
-                (st) => tell(st === "making" ? 0.4 : 0.3, st === "making" ? "animating" : st),
-              );
+              const still = await predict(token, STILL, { images: [f, ...images], prompt: stillBrief({ view: a.view, note: a.note, photos: photos.length }), size: "2K" }, (st) => tell(st === "making" ? 0.2 : 0.15, st === "making" ? "reframing" : st));
+              const long = lengthFor(live, seconds);
+              const input: Record<string, unknown> = {
+                prompt: motionBrief(a),
+                negative_prompt: "camera orbit, zoom, a different face, extra people, distorted hands, text, watermark",
+                // The still's own shape, else the nearest to the camera's the model makes.
+                aspect_ratio: live.ownAspect ?? nearestAspect(live, width, height),
+                generate_audio: false,
+                duration: live.durationText ? String(long) : long,
+                ...resolutionInput(model.resolutions[animatedAt(model)], live),
+              };
+              for (const k of Object.keys(input)) if (input[k] === undefined || !live.fields.has(k)) delete input[k];
+              made = await predict(token, model, { ...input, ...startInput(live, still) }, (st) => tell(st === "making" ? 0.4 : 0.3, st === "making" ? `${title} is animating it` : st)).catch((e: unknown) => {
+                throw declined(e);
+              });
               // Its own length, so the lip-synced shot ends with the angle (Sync cuts to the shorter).
               const said = join(tmp, "said.wav");
               await runTool([...ffmpegArgs(), "-y", "-ss", aFrom.toFixed(3), "-t", ticksToSeconds(clip.duration).toFixed(3), ...ffmpegInput(audio.path), "-map", `0:a:${audio.stream}`, "-ac", "1", "-ar", "48000", "-c:a", "pcm_s16le", said]);
@@ -404,9 +434,7 @@ const angleGenerate = defineAction({
               try {
                 made = await predict(token, SEEDANCE, { prompt, reference_videos: [v], reference_audios: [s], ...(images.length ? { reference_images: images } : {}), duration: -1, aspect_ratio: "adaptive", resolution: "480p", generate_audio: false }, stage(0.15, 0.5));
               } catch (e) {
-                // Seedance's moderation refuses some takes (a brand on screen was one): said plainly, never worked around.
-                if (/E005|sensitive/i.test((e as Error).message)) throw new Error("Seedance declined this take (it flags some, often for a brand or logo in it): try another stretch, a close-up crop, or Wan 3.0 + lip sync (Settings › AI › Camera Angles › Model), which declines less");
-                throw e;
+                throw declined(e);
               }
             }
             tell(0.7, "upscaling");
@@ -419,7 +447,7 @@ const angleGenerate = defineAction({
             // Silent: the take's own sound plays under it.
             await runTool([...ffmpegArgs(), "-y", ...ffmpegInput(join(tmp, "made.mp4")), "-map", "0:v:0", "-c", "copy", "-an", out]);
             const info: AngleTakeInfo = { view: a.view, prompt, cost: price, seconds };
-            writeFileSync(out.replace(/\.mp4$/, ".json"), JSON.stringify({ ...info, models: model === "wan" ? [WAN_STILL.slug, WAN.slug, LIPSYNC.slug, UPSCALER.slug] : [SEEDANCE.slug, UPSCALER.slug], made: new Date().toISOString() }, null, 2));
+            writeFileSync(out.replace(/\.mp4$/, ".json"), JSON.stringify({ ...info, models: !refilms(model) ? [STILL.slug, model.slug, LIPSYNC.slug, UPSCALER.slug] : [SEEDANCE.slug, UPSCALER.slug], made: new Date().toISOString() }, null, 2));
             const asset = await env.asset(out, "video");
             jobSignal()?.throwIfAborted();
             env.progress(1, `Made, in the project's media/${TRACK} folder`);
@@ -476,13 +504,23 @@ export const angles = defineFeature({
   sessionCommands,
   actions: [angleAdd, angleGenerate],
   preferences: [
-    { id: MODEL, title: "Camera angles: model", description: "What makes a generated angle: Seedance re-films the take; Wan 3.0 declines fewer takes and is lip-synced after", options: MODELS, default: "seedance" },
+    {
+      id: MODEL,
+      title: "Camera angles: model",
+      description: "What makes a generated angle, from B-roll's models: Seedance 2.5 re-films the take; the others animate a frame of it shown from the angle, lip-synced after",
+      // Read when asked, as B-roll's are.
+      get options() {
+        void refreshModels();
+        return models().map((m) => ({ id: idOf(m), title: m.title, description: WHAT[m.id] ?? "A frame of your take shown from the new angle, animated, then lip-synced to your voice" }));
+      },
+      default: "seedance",
+    },
     { id: RESOLUTION, title: "Camera angles: upscaled to", description: "The resolution a generated angle is upscaled to; higher is sharper and takes longer", options: RESOLUTIONS, default: "1080p" },
   ],
   queries: [
     defineQuery({
       id: "angle.estimate",
-      description: "What generating an Angle clip (`clip`) would cost with Settings › AI's Camera Angles model (`model`): the seconds made (4 at least on Seedance, 2 on Wan), the model's dollars (the upscaler's are on the user's Replicate bill), the limit per generation, and whether its camera can give a close-up by cropping instead (`crop`, free)",
+      description: "What generating an Angle clip (`clip`) would cost with Settings › AI's Camera Angles model (`model`): the seconds made (4 at least on Seedance 2.5, else the model's shortest), the model's dollars (the upscaler's are on the user's Replicate bill), the limit per generation, and whether its camera can give a close-up by cropping instead (`crop`, free)",
       args: z.strictObject({ clip: z.string().min(1) }),
       run({ clip: id }, { project, registry, pref }) {
         const { clip } = findClip(project, registry, id);
@@ -496,7 +534,7 @@ export const angles = defineFeature({
         } catch {
           // No camera under it: said by `camera` missing.
         }
-        return { ...cost(clip, modelOf(pref)), model: modelOf(pref), limit: Number(pref(LIMIT)) || 0, crop, ...(camera ? { camera } : {}) };
+        return { ...cost(clip, modelOf(pref)), model: idOf(modelOf(pref)), limit: Number(pref(LIMIT)) || 0, crop, ...(camera ? { camera } : {}) };
       },
     }),
   ],

@@ -156,7 +156,7 @@ const KEYS: { id: string; label: string; use: string; placeholder: string }[] = 
   { id: "openai-api-key", label: "OpenAI", use: "For B-roll plans, motion graphics, and OpenAI transcripts or Best Take", placeholder: "sk-…" },
   { id: "anthropic-api-key", label: "Anthropic", use: "For motion graphics made by Claude", placeholder: "sk-ant-…" },
   { id: "replicate-api-token", label: "Replicate", use: "For B-roll footage", placeholder: "r8_…" },
-  { id: "auphonic-api-key", label: "Auphonic", use: "For Clean with Auphonic", placeholder: "Auphonic API key" },
+  { id: "auphonic-api-key", label: "Auphonic", use: "For Clean Audio", placeholder: "Auphonic API key" },
   { id: "epidemic-sound-api-key", label: "Epidemic Sound", use: "For Music. Downloads need a paid subscription", placeholder: "Epidemic Sound key" },
   { id: "openrouter-api-key", label: "OpenRouter", use: "For Gemini: motion graphics made by Gemini, and Beacon Cloud's rough cut", placeholder: "sk-or-…" },
   { id: "beacon-cloud-token", label: "Beacon Cloud", use: "For editing in Beacon Cloud (cloud_submit), beta: an access token from Orva", placeholder: "bc_…" },
@@ -247,7 +247,7 @@ export function AiSettings({ prefs, secrets, host, changed, keySet, waiting, sta
         if (k.id === "beacon-cloud-token" && !secret?.set) return null;
         return secret && <SecretRow key={k.id} secret={secret} label={k.label} use={k.use} placeholder={k.placeholder} host={host} saved={saved(k.id)} />;
       })}
-      {pick("cloudKeys", "Use in Beacon Cloud")}
+      {pick("cloudKeys", "Send with cloud edits")}
       <Heading className="mt-2">Motion Graphics</Heading>
       {pick("motionPlanner", "Made by")}
       <StylesList

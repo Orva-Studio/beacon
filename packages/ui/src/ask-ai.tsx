@@ -1,13 +1,18 @@
 import { useEffect, useLayoutEffect, useState } from "react";
+import type { AiTargets } from "@beacon/core";
 import type { CloudAccount } from "@beacon/features";
-import { agentName, projectDuration, ticksToSeconds, type DoneComment, type Project } from "@beacon/model";
+import { agentName, MOST_COMMENT_FILES, projectDuration, ticksToSeconds, type CommentFile, type DoneComment, type Project } from "@beacon/model";
 import type { Host } from "./app";
-import { Button, Icon, TextArea } from "./controls";
+import { Button, Icon, Select, Tab as TabButton, TextArea, type IconName } from "./controls";
 import { replica, useView } from "./store";
-import { sendToAi, type SendHost } from "./send-to-ai";
+import { chosenRun, CLOUD, COPY, sendToAi, type SendHost } from "./send-to-ai";
+import { acceptFiles, base64 } from "./drop";
 import { SIDE_PANEL } from "./side-panel";
 
-type AskHost = SendHost & Pick<Host, "run" | "openUrl" | "appQuery">;
+type AskHost = SendHost & Pick<Host, "run" | "openUrl" | "appQuery" | "attachFile" | "chooseFile">;
+
+/** What a prompt takes: a script or notes, screenshots and references. */
+const ATTACH = ["md", "markdown", "txt", "png", "jpg", "jpeg", "webp"];
 
 const SUGGESTIONS = [
   { label: "Rough cut", prompt: "Rough cut the whole video: cut retakes, false starts and long pauses, keep the last full take." },
@@ -17,6 +22,14 @@ const SUGGESTIONS = [
   { label: "Tighten for a Short", prompt: "Tighten this into a Short under 60 seconds: the strongest hook first, then the key points." },
 ];
 
+/** Who can do it, as the user knows them, and what it means for them. */
+const WHO: Record<string, { name: string; about: string }> = {
+  [CLOUD]: { name: "Beacon Cloud", about: "Uses your credits. Cuts, pauses, captions, zooms, transitions, looks and motion graphics. It is sent your words and what you attach, never your video." },
+  claude: { name: "Claude", about: "Claude Code works in the background, on your plan, with all of Beacon's tools." },
+  codex: { name: "ChatGPT", about: "Codex works in the background, on your plan, with all of Beacon's tools." },
+  [COPY]: { name: "Copy", about: "Paste it into any AI you have open with Beacon connected." },
+};
+
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 const ago = (iso: string) => {
@@ -24,11 +37,11 @@ const ago = (iso: string) => {
   return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(iso).toLocaleDateString();
 };
 
-/** The project as the window has it once it holds a comment with this text: a new comment arrives as a patch. */
-async function withComment(text: string): Promise<Project | undefined> {
+/** The project as the window has it once it holds a new comment with this text (beside those `had` before): it arrives as a patch. */
+async function withComment(text: string, had: string[]): Promise<Project | undefined> {
   for (let i = 0; i < 40; i++) {
     const p = replica.get().project;
-    if (p?.comments.some((c) => c.text === text)) return p;
+    if (p?.comments.some((c) => c.text === text && !had.includes(c.id))) return p;
     await new Promise((r) => setTimeout(r, 50));
   }
   return replica.get().project;
@@ -40,6 +53,8 @@ const ACCOUNT_CHANGED = "beacon-cloud-account";
 /** Beacon Cloud's account, asked for when the window opens, when it comes to the front and every few minutes after: the ring and its credits menu. */
 export function useCloudAccount(host: Pick<Host, "appQuery">, again?: unknown): CloudAccount | undefined {
   const [account, setAccount] = useState<CloudAccount>();
+  // Beacon Cloud's own runs spend credits: asked again as one starts and ends.
+  const spending = useView((v) => Object.entries(v.aiRuns).filter(([job, r]) => r.id === CLOUD && v.tasks.some((t) => t.id === job && t.state === "running")).length);
   useEffect(() => {
     let live = true;
     const ask = () => void host.appQuery("cloud.account").then((a) => live && setAccount(a as CloudAccount), () => {});
@@ -54,8 +69,8 @@ export function useCloudAccount(host: Pick<Host, "appQuery">, again?: unknown): 
       removeEventListener("focus", ask);
       removeEventListener(ACCOUNT_CHANGED, ask);
     };
-  // oxlint-disable-next-line react-hooks/exhaustive-deps -- asked again when `again` changes, not on every host
-  }, [again]);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- asked again when `again` or a run changes, not on every host
+  }, [again, spending]);
   return account;
 }
 
@@ -139,29 +154,91 @@ type Tab = "ask" | "history" | "credits";
 export function AskAiPanel({ project, host, account }: { project: Project; host: AskHost; account: CloudAccount | undefined }) {
   const tab = useView((v) => v.askAi);
   const [text, setText] = useState("");
+  const [targets, setTargets] = useState<AiTargets>();
+  const [picked, setPicked] = useState<string>();
+  const [files, setFiles] = useState<CommentFile[]>([]);
+  const [fileError, setFileError] = useState<string>();
+  const [over, setOver] = useState(false);
+  const signedIn = account?.signedIn;
+  useEffect(() => {
+    if (tab !== "ask") return;
+    let live = true;
+    host.aiTargets().then((t) => live && setTargets(t), (e: Error) => replica.status(e.message));
+    return () => void (live = false);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- as Ask opens and as someone signs in or out, not on every host
+  }, [tab, signedIn]);
   if (!tab) return null;
+  // The user's own AI before Beacon Cloud, which takes credits, until they choose.
+  const apps = targets?.apps ?? [];
+  const who = picked ?? (targets && chosenRun(targets)) ?? apps.find((a) => a.id !== CLOUD)?.id ?? CLOUD;
+  const cloud = who === CLOUD;
+  const signIn = cloud && !!targets && !apps.some((a) => a.id === CLOUD);
   const done = [...(project.doneComments ?? [])].reverse();
+  const attach = async (given: { name?: string; path?: string; data?: string }[], errors: string[] = []) => {
+    setFileError(undefined);
+    const got: CommentFile[] = [];
+    for (const f of given) await host.attachFile(f).then((a) => got.push(a), (e: Error) => errors.push(e.message));
+    const all = [...files, ...got].filter((f, i, list) => list.findIndex((x) => x.file === f.file) === i);
+    if (all.length > MOST_COMMENT_FILES) errors.push(`${MOST_COMMENT_FILES} files at most`);
+    setFiles(all.slice(0, MOST_COMMENT_FILES));
+    if (errors.length) setFileError(errors.join(" "));
+  };
+  // Its list is taken at once: it is emptied once the event is handled. A video is refused by its name and anything big by its size, neither read.
+  const attachThese = async (list: FileList) => {
+    const [big, rest] = [[], []] as [File[], File[]];
+    for (const f of list) (f.size > 20 * 1024 * 1024 && !/^(video|audio)\//.test(f.type) ? big : rest).push(f);
+    const read = await Promise.all(rest.map(async (f) => ({ name: f.name || "image.png", data: /^(video|audio)\//.test(f.type) ? "" : ((await base64(f)) ?? "") })));
+    await attach(read, big.map((f) => `${f.name} is too big: 20 MB at most`));
+  };
+  const pickFile = async () => {
+    const path = await host.chooseFile(ATTACH);
+    if (path) await attach([{ path }]);
+  };
   const ask = async () => {
     const prompt = text.trim();
-    if (!prompt) return;
+    if (!prompt || !targets) return;
+    if (signIn) return host.app("app.settings:ai");
+    host.setAppSettings({ sendToAi: { run: who } });
     const end = ticksToSeconds(projectDuration(project));
-    host.run("comment.add", { start: 0, ...(end > 0 ? { end } : {}), text: prompt }, "Ask AI");
+    host.run("comment.add", { start: 0, ...(end > 0 ? { end } : {}), text: prompt, ...(files.length ? { files } : {}) }, "Ask AI");
     setText("");
-    const now = await withComment(prompt);
-    if (now) await sendToAi(host, now);
+    setFiles([]);
+    setFileError(undefined);
+    const now = await withComment(prompt, project.comments.map((c) => c.id));
+    if (now) await sendToAi(host, now, who);
   };
-  const tabButton = (id: Tab, label: string) => (
-    <button type="button" className={`px-2 py-1 text-label ${tab === id ? "font-semibold text-text-strong" : "text-text-muted hover:text-text-strong"}`} onClick={() => replica.askAi(id)} data-ask-ai-tab={id}>
-      {label}
-    </button>
-  );
+  const tabs: { id: Tab; title: string; icon: IconName }[] = [
+    { id: "ask", title: "Ask", icon: "chat-centered-text" },
+    { id: "history", title: `History${done.length ? ` (${done.length})` : ""}`, icon: "clock-counter-clockwise" },
+    ...(account?.signedIn ? [{ id: "credits" as const, title: "Credits", icon: "coins" as const }] : []),
+  ];
   return (
-    <div className={`panel-card flex ${SIDE_PANEL} shrink-0 flex-col gap-3 overflow-x-hidden scroll-y p-3 text-body ring-1 ring-accent/40`} data-ask-ai-panel>
-      <div className="flex items-center gap-1">
-        {tabButton("ask", "Ask")}
-        {tabButton("history", `History${done.length ? ` (${done.length})` : ""}`)}
-        {account?.signedIn && tabButton("credits", "Credits")}
+    <div className={`panel-card flex ${SIDE_PANEL} shrink-0 flex-col overflow-hidden text-body ring-1 ring-accent/40`} data-ask-ai-panel>
+      {/* As the properties' tabs: an icon each, its name in the tooltip. */}
+      <div className="flex shrink-0 border-b border-divider bg-tabbar">
+        {tabs.map((t) => (
+          <TabButton key={t.id} title={t.title} aria-label={t.title} active={t.id === tab} onClick={() => replica.askAi(t.id)} data-ask-ai-tab={t.id}>
+            <Icon name={t.icon} size={22} filled={t.id === tab} />
+          </TabButton>
+        ))}
       </div>
+      {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- dropping here is the paperclip's shortcut */}
+      <div
+        className={`flex min-h-0 flex-1 flex-col gap-3 overflow-x-hidden scroll-y p-3 ${over ? "bg-accent-wash" : ""}`}
+        onDragOver={(e) => {
+          if (tab === "ask" && acceptFiles(e)) setOver(true);
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(e) => {
+          setOver(false);
+          if (tab !== "ask" || !e.dataTransfer.files.length) return;
+          // Attached here, not imported by the window.
+          e.preventDefault();
+          e.stopPropagation();
+          void attachThese(e.dataTransfer.files);
+        }}
+        data-ask-ai-drop
+      >
       {tab === "ask" ? (
         <>
           <TextArea
@@ -172,18 +249,63 @@ export function AskAiPanel({ project, host, account }: { project: Project; host:
             onKeyDown={(e) => {
               if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void ask();
             }}
+            onPaste={(e) => {
+              if (!e.clipboardData.files.length) return;
+              e.preventDefault();
+              void attachThese(e.clipboardData.files);
+            }}
             data-ask-ai-prompt
           />
+          <div className="flex flex-wrap items-center gap-1">
+            <Button look="quiet" title="Attach a script, notes or a screenshot (.md, .txt, PNG, JPEG, WebP), or drop or paste it here" disabled={files.length >= MOST_COMMENT_FILES} onClick={() => void pickFile()} data-ask-ai-attach>
+              <span className="flex items-center gap-1.5">
+                <Icon name="paperclip" size={16} />
+                {files.length ? "" : "Attach"}
+              </span>
+            </Button>
+            {files.map((f) => (
+              <span key={f.file} className="flex max-w-full items-center gap-1 rounded-full bg-control py-1 pr-1 pl-2.5 text-label text-text" data-ask-ai-file={f.name}>
+                <span className="max-w-36 truncate" title={f.name}>
+                  {f.name}
+                </span>
+                <button type="button" className="rounded-full p-0.5 text-text-muted hover:text-text-strong" aria-label={`Remove ${f.name}`} title="Remove" onClick={() => setFiles((all) => all.filter((x) => x.file !== f.file))}>
+                  <Icon name="x" size={12} />
+                </button>
+              </span>
+            ))}
+          </div>
+          {fileError && (
+            <p className="text-label text-danger" data-ask-ai-file-error>
+              {fileError}
+            </p>
+          )}
           <div className="flex flex-wrap gap-1">
-            {SUGGESTIONS.map((s) => (
+            {SUGGESTIONS.filter((s) => !(cloud && s.label === "Music")).map((s) => (
               <button key={s.label} type="button" className="rounded-full bg-control px-2.5 py-1 text-label text-text hover:text-text-strong" onClick={() => setText(s.prompt)} data-ask-ai-suggestion={s.label}>
                 {s.label}
               </button>
             ))}
           </div>
           <p className="text-label text-text-muted">For one part of the video, leave a comment on the timeline instead. Each is sent along with this.</p>
-          <Button look="primary" disabled={!text.trim()} onClick={() => void ask()} data-ask-ai-send>
-            Ask AI
+          <div className="flex flex-col gap-1.5">
+            <label className="flex items-center justify-between gap-2 text-label text-text-muted">
+              <span className="shrink-0">Do it with</span>
+              <Select value={who} onChange={(e) => setPicked(e.target.value)} data-ask-ai-who>
+                <option value={CLOUD}>Beacon Cloud</option>
+                {apps.filter((a) => a.id !== CLOUD).map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {WHO[a.id]?.name ?? a.name}
+                  </option>
+                ))}
+                <option value={COPY}>Copy for an open session</option>
+              </Select>
+            </label>
+            <p className="text-label text-text-muted" data-ask-ai-about>
+              {signIn ? "Sign in to use Beacon Cloud: no other AI app needed." : WHO[who]?.about}
+            </p>
+          </div>
+          <Button look="primary" disabled={!targets || (!signIn && !text.trim())} onClick={() => (signIn ? host.app("app.settings:ai") : void ask())} data-ask-ai-send>
+            {signIn ? "Sign In…" : who === COPY ? "Copy" : "Ask AI"}
           </Button>
         </>
       ) : tab === "history" ? (
@@ -191,11 +313,12 @@ export function AskAiPanel({ project, host, account }: { project: Project; host:
       ) : (
         <Credits account={account} host={host} />
       )}
+      </div>
     </div>
   );
 }
 
-const ACTIONS: Record<string, string> = { edit: "Edit", fix: "Fix round", motion: "Motion graphic", voice: "Voice cleaning", music: "Music", broll: "B-roll", cut: "Cuts" };
+const ACTIONS: Record<string, string> = { ask: "Ask AI", edit: "Edit", fix: "Fix round", motion: "Motion graphic", voice: "Voice cleaning", music: "Music", broll: "B-roll", cut: "Cuts" };
 
 /** Beacon Cloud's credits: what's left, of the plan and when it resets, what they went on (one pool, nothing capped per action), Upgrade and Sign Out. */
 function Credits({ account: a, host }: { account: CloudAccount | undefined; host: AskHost }) {
@@ -261,6 +384,7 @@ function History({ done, host }: { done: DoneComment[]; host: AskHost }) {
           <li key={`${c.id}-${c.at}`}>
             <button type="button" className="flex w-full flex-col items-start rounded-md px-2 py-1.5 text-left hover:bg-control" title="Go there" onClick={() => host.run("playhead.set", { time: a })} data-ask-ai-done={c.id}>
               <span className="line-clamp-2 text-body text-text-strong">{c.text}</span>
+              {c.files && <span className="text-label text-text-muted">With {c.files.map((f) => f.name).join(", ")}</span>}
               {c.note && <span className="text-label text-text">{c.note}</span>}
               <span className="text-label text-text-muted">
                 {c.end !== undefined ? `${clock(a)}–${clock(ticksToSeconds(c.end))}` : clock(a)} · {c.by ? agentName(c.by) : "You"} · {ago(c.at)}

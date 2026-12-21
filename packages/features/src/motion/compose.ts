@@ -190,43 +190,54 @@ async function claude<T>(apiKey: string, schema: object, system: string, text: s
 export const GEMINI_MODEL = "google/gemini-4-neon";
 const openrouter = () => process.env.BEACON_OPENROUTER_URL ?? "https://openrouter.ai/api/v1";
 
+interface ChatMessage {
+  content?: string | null;
+  tool_calls?: { id: string; function: { name: string; arguments?: string } }[];
+}
+/** What the model is asked with: the user's own API key, or a way to ask it on Beacon Cloud. */
+export type Key = string | ((body: object) => Promise<ChatMessage>);
+
+async function onOpenRouter(apiKey: string, body: object, meter?: Meter): Promise<ChatMessage | undefined> {
+  const res = await fetch(`${openrouter()}/chat/completions`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: GEMINI_MODEL,
+      // BEACON_GEMINI_TIER=flex (Beacon Cloud): Google's half-price tier, which may queue; unattended jobs don't mind.
+      ...(process.env.BEACON_GEMINI_TIER === "flex" ? { provider: { order: ["google-ai-studio/flex", "google-ai-studio"] } } : {}),
+      ...body,
+      usage: { include: true },
+    }),
+    ...(jobSignal() ? { signal: jobSignal()! } : {}),
+  });
+  if (res.status === 401) throw new Error("OpenRouter refused the API key: check it in Settings › AI");
+  if (!res.ok) {
+    const why = (await res.text().catch(() => "")).slice(0, 300);
+    throw new Error(`Gemini couldn't write the motion graphic (${res.status}${why ? `: ${why}` : ""})`);
+  }
+  const reply = (await res.json()) as { choices?: { message?: ChatMessage }[]; usage?: { cost?: number } };
+  if (meter && reply.usage?.cost) meter.cost += reply.usage.cost;
+  return reply.choices?.[0]?.message;
+}
+
 /**
- * Gemini through OpenRouter's chat API, answering JSON to `schema`; with `web`, it may call its tools first. OpenRouter
+ * Gemini through OpenRouter's chat API (or Beacon Cloud's, which takes the same), answering JSON to `schema`; with `web`, it may call its tools first. OpenRouter
  * reports each call's cost, so the meter adds that rather than a price table.
  */
-async function gemini<T>(apiKey: string, name: string, schema: object, system: string, text: string, images: string[], effort: string, meter?: Meter, web?: Web): Promise<T> {
+async function gemini<T>(key: Key, name: string, schema: object, system: string, text: string, images: string[], effort: string, meter?: Meter, web?: Web): Promise<T> {
   const user = images.length ? [{ type: "text", text }, ...images.map((p) => ({ type: "image_url", image_url: { url: `data:${imageData(p).mime};base64,${imageData(p).data}` } }))] : text;
   const messages: object[] = [
     { role: "system", content: system },
     { role: "user", content: user },
   ];
   for (let round = 0; ; round++) {
-    const res = await fetch(`${openrouter()}/chat/completions`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: GEMINI_MODEL,
-        // BEACON_GEMINI_TIER=flex (Beacon Cloud): Google's half-price tier, which may queue; unattended jobs don't mind.
-        ...(process.env.BEACON_GEMINI_TIER === "flex" ? { provider: { order: ["google-ai-studio/flex", "google-ai-studio"] } } : {}),
-        messages,
-        reasoning: { effort },
-        response_format: { type: "json_schema", json_schema: { name, strict: true, schema } },
-        usage: { include: true },
-        ...(web ? { tools: TOOLS.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } })), tool_choice: web.more(round) ? "auto" : "none" } : {}),
-      }),
-      ...(jobSignal() ? { signal: jobSignal()! } : {}),
-    });
-    if (res.status === 401) throw new Error("OpenRouter refused the API key: check it in Settings › AI");
-    if (!res.ok) {
-      const body = (await res.text().catch(() => "")).slice(0, 300);
-      throw new Error(`Gemini couldn't write the motion graphic (${res.status}${body ? `: ${body}` : ""})`);
-    }
-    const reply = (await res.json()) as {
-      choices?: { message?: { content?: string | null; tool_calls?: { id: string; function: { name: string; arguments?: string } }[] } }[];
-      usage?: { cost?: number };
+    const body = {
+      messages,
+      reasoning: { effort },
+      response_format: { type: "json_schema", json_schema: { name, strict: true, schema } },
+      ...(web ? { tools: TOOLS.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } })), tool_choice: web.more(round) ? "auto" : "none" } : {}),
     };
-    if (meter && reply.usage?.cost) meter.cost += reply.usage.cost;
-    const message = reply.choices?.[0]?.message;
+    const message = typeof key === "string" ? await onOpenRouter(key, body, meter) : await key(body);
     const calls = message?.tool_calls ?? [];
     if (web && calls.length) {
       messages.push({ role: "assistant", content: message?.content ?? null, tool_calls: calls.map((c) => ({ id: c.id, type: "function", function: c.function })) });
@@ -243,10 +254,12 @@ async function gemini<T>(apiKey: string, name: string, schema: object, system: s
   }
 }
 
-/** Who writes motion graphics, by the user's choice: OpenAI, Claude or Gemini, with the user's key. */
-export function author(planner: string, apiKey: string, meter?: Meter): Ask {
+/** Who writes motion graphics, by the user's choice: OpenAI, Claude or Gemini, with the user's key or on Beacon Cloud. */
+export function author(planner: string, apiKey: Key, meter?: Meter): Ask {
   return (name, schema, system, text, images = [], effort = "medium", web) =>
-    planner === "claude"
+    typeof apiKey !== "string"
+      ? gemini(apiKey, name, schema, system, text, images, effort, meter, web)
+    : planner === "claude"
       ? claude(apiKey, schema, system, text, images, effort, meter, web)
       : planner === "gemini"
         ? gemini(apiKey, name, schema, system, text, images, effort, meter, web)
@@ -256,7 +269,7 @@ export function author(planner: string, apiKey: string, meter?: Meter): Ask {
 const IDEA_SCHEMA = { type: "object", additionalProperties: false, required: ["prompt", "why"], properties: { prompt: { type: "string" }, why: { type: "string" } } };
 
 /** Auto's prompt: one sentence saying what graphic shows what is said under the clip, with its exact words. */
-export async function writeIdea(said: Said, planner: string, key: () => Promise<string>, meter?: Meter): Promise<{ prompt: string; why: string }> {
+export async function writeIdea(said: Said, planner: string, key: () => Promise<Key>, meter?: Meter): Promise<{ prompt: string; why: string }> {
   const system = [
     "You suggest one on-screen motion graphic for a talking-head or screen-recording video, shown over the talk while the speaker says it.",
     `It is made from these, alone or together:\n${VOCABULARY}`,
@@ -369,7 +382,7 @@ export async function authorBrief(r: ComposeRequest, ask: Ask): Promise<{ system
  * A made graphic changed as `note` asks, the rest kept: OpenAI or Claude is given its composition (images it holds
  * swapped for asset ids, so they aren't sent) with the same standing instructions, and answers the whole of it again.
  */
-export async function revise(r: ComposeRequest, html: string, note: string, planner: string, key: () => Promise<string>, meter?: Meter, web?: { progress?: (stage: string) => void }): Promise<string> {
+export async function revise(r: ComposeRequest, html: string, note: string, planner: string, key: () => Promise<Key>, meter?: Meter, web?: { progress?: (stage: string) => void }): Promise<string> {
   if (planner === "apple") throw new Error("Revise needs OpenAI or Claude: choose one in Settings › AI (Apple's model only fills templates)");
   const ask = author(planner, await key(), meter);
   const tools = new Web(web?.progress);
@@ -389,7 +402,7 @@ export async function revise(r: ComposeRequest, html: string, note: string, plan
  * design and the prompt overriding it, timed to the words; Apple's smaller model picks the one kind it is and its words, which a template lays out
  * over the whole clip and box.
  */
-export async function compose(r: ComposeRequest, planner: string, key: () => Promise<string>, meter?: Meter, web?: { progress?: (stage: string) => void }): Promise<string> {
+export async function compose(r: ComposeRequest, planner: string, key: () => Promise<Key>, meter?: Meter, web?: { progress?: (stage: string) => void }): Promise<string> {
   if (planner === "apple") {
     const piece = await onDevice<Omit<Piece, "start" | "end" | "area">>(
       "piece",

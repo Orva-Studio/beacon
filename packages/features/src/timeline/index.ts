@@ -210,6 +210,7 @@ function clipSummary(project: Project, registry: FeatureRegistry, clip: Clip, de
   return {
     id: clip.id,
     type: clip.type,
+    ...((name) => (name ? { name } : {}))((clip.props.name as { text?: string } | undefined)?.text),
     start: s(clip.start),
     end: s(clip.start + clip.duration),
     mediaStart: s(clip.mediaStart ?? 0),
@@ -257,7 +258,7 @@ function describe(project: Project): string {
     if (rest.length) lines.push(`    … ${rest.length} more, ${s(rest[0]!.start)}-${s(Math.max(...rest.map((c) => c.start + c.duration)))}s: timeline_clips with from/to or track "${t.id}"`);
   }
   if (project.sections.length) lines.push(`sections: ${project.sections.map((x) => `${x.id} "${x.name}" ${s(x.start)}-${s(x.end)}s`).join(", ")}`);
-  if (project.comments.length) lines.push(`comments: ${project.comments.map((c) => `${c.id} ${s(c.start)}${c.end !== undefined ? `-${s(c.end)}` : ""}s ${JSON.stringify(c.text)}`).join(", ")}`);
+  if (project.comments.length) lines.push(`comments: ${project.comments.map((c) => `${c.id} ${s(c.start)}${c.end !== undefined ? `-${s(c.end)}` : ""}s ${JSON.stringify(c.text)}${c.files ? ` (${c.files.length} attached: comment_files reads ${c.files.length === 1 ? "it" : "them"})` : ""}`).join(", ")}`);
   return lines.join("\n");
 }
 

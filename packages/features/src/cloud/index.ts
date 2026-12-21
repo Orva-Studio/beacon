@@ -5,6 +5,7 @@ import { jobSignal } from "@beacon/media";
 import { assetName, defineAction, defineFeature, defineQuery, walkClips, type QueryContext } from "@beacon/model";
 
 import { call, CLOUD_WEB, credential, needCredential, SESSION, signIn, TOKEN } from "./auth";
+import { cloudWorker } from "./edit";
 import { cloudSkillFile, cloudSkills, openCloudSkill } from "./skills";
 
 /** The user's keys a cloud job can use, sent with it when they say so (`cloudKeys`): music on their own Epidemic Sound account. */
@@ -89,7 +90,7 @@ const submit = defineAction({
   args: z.strictObject({
     title: z.string().min(1).max(200).optional().describe("What the job and its email are called; the project's name by default"),
     instructions: z.string().max(60000).optional().describe("What the user asked for, in their words, and the video's script if there is one (e.g. its script.md): the cloud's rough cut follows them"),
-    music: z.boolean().default(false).describe("Add music: needs the user's Epidemic Sound key and Use My Keys in Beacon Cloud on; downloads count against their subscription"),
+    music: z.boolean().default(false).describe("Add music: needs the user's Epidemic Sound key and Send My Keys with Cloud Edits on; downloads count against their subscription"),
   }),
   resolve: ({ title, instructions, music }, ctx) => {
     const used = new Set([...walkClips(ctx.project.tracks, ctx.registry)].map(({ clip }) => clip.assetId).filter(Boolean));
@@ -112,7 +113,7 @@ const submit = defineAction({
             const v = await env.secret(id);
             if (v) keys[id] = v;
           }
-          if (music && !keys["epidemic-sound-api-key"]) throw new Error(env.pref("cloudKeys") === "on" ? "music needs your Epidemic Sound key: add it in Settings › AI" : "music needs your Epidemic Sound key in the cloud: turn on Use My Keys in Beacon Cloud");
+          if (music && !keys["epidemic-sound-api-key"]) throw new Error(env.pref("cloudKeys") === "on" ? "music needs your Epidemic Sound key: add it in Settings › AI" : "music needs your Epidemic Sound key in the cloud: turn on Send My Keys in Settings › AI › Your Keys");
           // Not the project's lock (core's LOCK_FILE): up there it would say this Mac still has the project open.
           const found = folder ? filesOf(folder).filter((f) => !f.name.split(sep).some((s) => s.startsWith(".")) && f.name !== join(basename(folder), "lock")) : assets.flatMap((a) => filesOf(a.path));
           const total = found.reduce((n, f) => n + f.size, 0);
@@ -273,16 +274,17 @@ export const cloud = defineFeature({
   preferences: [
     {
       id: "cloudKeys",
-      title: "Use My Keys in Beacon Cloud",
+      title: "Send My Keys with Cloud Edits",
       description: "Send your API keys (OpenRouter for the rough cut, OpenAI for retakes, Epidemic Sound for music) with a Beacon Cloud job so it can use them, on your accounts: used for that job alone and never kept there",
       options: [
-        { id: "on", title: "On", description: "A cloud job can add music on your Epidemic Sound account" },
-        { id: "off", title: "Off", description: "No key leaves this Mac: cloud jobs do without music" },
+        { id: "on", title: "On", description: "OpenRouter for the rough cut, OpenAI for retakes, Epidemic Sound for music: billed to your accounts, used for that edit only" },
+        { id: "off", title: "Off", description: "No key leaves this Mac: cloud edits do without music" },
       ],
       default: "on",
     },
   ],
   actions: [submit, download],
+  aiWorkers: [cloudWorker],
   queries: [
     defineQuery({
       id: "cloud.account",

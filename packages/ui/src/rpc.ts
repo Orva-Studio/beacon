@@ -1,6 +1,6 @@
 import type { CanvasValues } from "./canvas-values";
 import type { DroppedFile, RecorderDevices, RecorderLevel, RecorderPreviewEvent, RecorderSources, SyncResult } from "@beacon/media";
-import type { AppSettings, CameraSync, Keys, MemoryChange, MemoryState, Patch, Project, Session, SettingsPatch, SettingsTab, ShortcutInfo, ExportFormat, VideoEncoding } from "@beacon/model";
+import type { AppSettings, CameraSync, CommentFile, Keys, MemoryChange, MemoryState, Patch, Project, Session, SettingsPatch, SettingsTab, ShortcutInfo, ExportFormat, VideoEncoding } from "@beacon/model";
 import type { AiTargets, CoreEvent, SchemaInfo, SecretInfo } from "@beacon/core";
 
 export type { AppSettings, CameraSync, SettingsPatch } from "@beacon/model";
@@ -426,6 +426,7 @@ export type AppRPC = {
       /** Send to AI: open sessions that have worked on the project, the AI apps Beacon can start, and the remembered choice. */
       aiTargets: { params: {}; response: RunReply & { result?: AiTargets } };
       /** Starts a run of an AI app on these comments: replies with its job id. */
+      attachFile: { params: { name?: string; path?: string; data?: string }; response: RunReply & { result?: CommentFile } };
       aiRun: { params: { app: string; comments: string[] }; response: RunReply & { result?: string } };
       /** Opens a finished run's session again in Terminal. */
       aiResume: { params: { job: string }; response: RunReply };
@@ -471,6 +472,10 @@ export type AppRPC = {
       saved: { ok: boolean };
       /** Start editing a track's name (Rename… in its menu). */
       rename: { track: string };
+      /** Scroll the timeline to the selected clips (Reveal in Timeline). */
+      revealSelection: {};
+      /** Start editing a clip's name on the timeline (Rename… in its menu). */
+      renameClip: { clip: string };
       /** A section menu's choice the window carries out: rename it. */
       sectionAction: { section: string; op: "rename" };
       /** A comment menu's choice the window carries out (`new`: Add Comment from the menu bar, at the playhead). */
@@ -482,6 +487,8 @@ export type AppRPC = {
       deleteMedia: { assets: string[] };
       /** Something to read and dismiss (what a `.cmproj` import left out). */
       notice: Notice;
+      /** Show Transcript (a clip's menu): its medium's preview, on the transcript, where the clip starts. */
+      showTranscript: { asset: string; name: string; info: AssetPreviewInfo; time: number };
       /** The Media Bin preview's clock. */
       previewClock: { time: number; playing: boolean };
       /** File > New Project: ask for its name. */
@@ -506,7 +513,7 @@ export type AppRPC = {
       /** A take was recorded and imported: offer to name it. */
       recordedSheet: RecordedSheet;
       exportJob: ExportJob;
-      /** A feature's background job (Clean with Auphonic): its stage and progress, then how it ended. */
+      /** A feature's background job (Clean Audio): its stage and progress, then how it ended. */
       taskJob: TaskJob;
       importing: ImportingFiles;
       /** An agent answered a request sent from here: it has it, or it is done (with what it did). */

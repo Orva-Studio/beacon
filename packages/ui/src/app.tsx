@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { chordId, eventChordId, leaderOf, rationalToNumber, ticksToSeconds, trackName, type Project, type Session } from "@beacon/model";
+import { chordId, eventChordId, leaderOf, rationalToNumber, ticksToSeconds, trackName, type CommentFile, type Project, type Session } from "@beacon/model";
 import { match, menuKey, runAction, sequenceStep, useKeymap, useShortcutTip, type ActionHost } from "./keymap";
 import { LeaderKeys } from "./leader";
 import { ErrorReportsNotice } from "./error-reports";
@@ -7,7 +7,7 @@ import { Palette } from "./palette";
 import { acceptFiles, BEACON_CLIPS, droppedFiles, pastedImage } from "./drop";
 import type { AiTargets } from "@beacon/core";
 import type { DroppedFile, EffectPreview, Narrating, RunReply, TileMenu } from "./rpc";
-import { replica, useView } from "./store";
+import { replica, reviewOpen, useView } from "./store";
 import { preloadFonts, Properties } from "./properties";
 import { ToolPanel, ToolRail } from "./sidebar";
 import { Timeline } from "./timeline";
@@ -96,6 +96,8 @@ export interface Host extends ActionHost, ExportHost, RecordHost, SettingsHost, 
   aiTargets(): Promise<AiTargets>;
   /** Starts a run of an AI app on these comments: its job id. */
   aiRun(app: string, comments: string[]): Promise<string>;
+  /** Copies a file into the project, to go on a comment (`comment.add`'s `files`); throws what is wrong with it. */
+  attachFile(file: { name?: string; path?: string; data?: string }): Promise<CommentFile>;
   /** Opens a finished run's session again in Terminal. */
   aiResume(job: string): void;
 }
@@ -227,6 +229,8 @@ export function App({ host }: { host: Host }) {
       e.preventDefault();
       // A held ⌫ deletes once: its repeats would go on to what is selected next (the clip, once an effect's ⌫ took the effect).
       if (e.repeat && (b.command === "edit.delete" || b.command === "edit.rippleDelete")) return;
+      // A review behind the AI panel can't be seen: ⎋ goes back to it, and ↩ doesn't apply it.
+      if (b.command.startsWith("reviews.") && replica.get().askAi && reviewOpen(replica.get().session)) return b.command === "reviews.cancel" ? replica.askAi(undefined) : undefined;
       // Silences selected on the timeline: ⌫ cuts them.
       const reviews = replica.get().session?.features.transcript as { silences?: { selected: number[] } } | undefined;
       if (b.command === "edit.delete" && reviews?.silences?.selected.length) return host.run("silences.apply");
@@ -274,7 +278,11 @@ export function App({ host }: { host: Host }) {
             <CanvasArea host={host} project={project} session={session} clipTypes={init?.clipTypes ?? {}} />
             {project && session && <Transport project={project} session={session} host={host} />}
           </div>
-          {session?.panels.properties &&
+          {/* In front of whatever has the column (a review stays open behind it), and with the properties hidden too. */}
+          {session && project && askAi ? (
+            <AskAiPanel project={project} host={host} account={cloudAccount} />
+          ) : (
+            session?.panels.properties &&
             project &&
             (auphonicReviewOf(session) ? (
               <AuphonicPanel project={project} session={session} host={host} init={init} />
@@ -284,11 +292,10 @@ export function App({ host }: { host: Host }) {
               <SilenceReviewPanel project={project} session={session} host={host} found={silences} />
             ) : retakeReviewOf(session) ? (
               <RetakeReviewPanel project={project} session={session} host={host} found={retakes} />
-            ) : askAi ? (
-              <AskAiPanel project={project} host={host} account={cloudAccount} />
             ) : (
               <Properties project={project} session={session} host={host} init={init} />
-            ))}
+            ))
+          )}
         </div>
         {project && session && <TimelineDivider share={timelineShare} set={setTimelineShare} host={host} />}
         {project && session ? (

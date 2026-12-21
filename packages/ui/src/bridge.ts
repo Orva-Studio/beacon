@@ -156,8 +156,8 @@ export async function tileChoice(core: Pick<LocalCore, "run" | "itemUsed">, h: s
 /** The items of a tile's right-click menu, as [label, choice]. */
 export const tileMenuItems = (tile: TileMenu): [string, string][] => [[tile.add, "add"]];
 
-type Shared = "run" | "query" | "undo" | "redo" | "undoAgents" | "cancelExport" | "cancelJob" | "aiTargets" | "aiRun" | "aiResume" | "proxySpace" | "deleteAllProxies" | "setPreference" | "setSecret" | "addOverlay" | "removeOverlay" | "itemUsed" | "analyze" | "binFrame" | "frameImage" | "previewEffect" | "reveal" | "openUrl" | "appQuery";
-type RequestCore = Pick<LocalCore, "run" | "query" | "undo" | "redo" | "undoAgents" | "cancelJob" | "aiTargets" | "aiRun" | "aiResume" | "analysisSize" | "forgetAll" | "setPreference" | "setSecret" | "addOverlay" | "removeOverlay" | "preferences" | "itemUsed" | "analyze" | "assetThumbnail" | "frame" | "session" | "previewEffect" | "reveal" | "openUrl" | "appQuery">;
+type Shared = "run" | "query" | "undo" | "redo" | "undoAgents" | "cancelExport" | "cancelJob" | "attachFile" | "aiTargets" | "aiRun" | "aiResume" | "proxySpace" | "deleteAllProxies" | "setPreference" | "setSecret" | "addOverlay" | "removeOverlay" | "itemUsed" | "analyze" | "binFrame" | "frameImage" | "previewEffect" | "reveal" | "openUrl" | "appQuery";
+type RequestCore = Pick<LocalCore, "run" | "query" | "undo" | "redo" | "undoAgents" | "cancelJob" | "attachFile" | "aiTargets" | "aiRun" | "aiResume" | "analysisSize" | "forgetAll" | "setPreference" | "setSecret" | "addOverlay" | "removeOverlay" | "preferences" | "itemUsed" | "analyze" | "assetThumbnail" | "frame" | "session" | "previewEffect" | "reveal" | "openUrl" | "appQuery">;
 
 const failed = (e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : String(e) });
 const done = async (fn: () => Promise<unknown>) => {
@@ -202,6 +202,7 @@ export function coreRequests(core: RequestCore, project: () => string | undefine
     cancelExport: ({ id }) => done(() => core.cancelJob(id)),
     cancelJob: ({ id }) => done(() => core.cancelJob(id)),
     aiTargets: () => answer(() => core.aiTargets(open())),
+    attachFile: (file) => answer(() => core.attachFile(open(), file)),
     aiRun: ({ app, comments }) => answer(async () => (await core.aiRun(open(), app, comments)).id),
     aiResume: ({ job }) => done(() => core.aiResume(job)),
     proxySpace: () => core.analysisSize("proxy"),

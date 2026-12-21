@@ -7,6 +7,8 @@ export function signInStandIn() {
   const live = new Set<string>();
   const refreshes = new Set<string>();
   let refuseRefresh = false;
+  /** Ask AI's requests, and what its model answers (`message.content`). */
+  const ai = { asked: [] as { for: string }[], answer: (_prompt: string): unknown => ({}) };
   const pending = new Map<string, { redirect: string; challenge: string }>();
   const server = Bun.serve({
     port: 0,
@@ -31,6 +33,11 @@ export function signInStandIn() {
       if (!live.has((req.headers.get("authorization") ?? "").replace("Bearer ", ""))) return new Response("no", { status: 401 });
       if (url.pathname === "/mcp/app/me") return Response.json({ email: "ada@example.com" });
       if (url.pathname === "/mcp/app/account") return Response.json({ plan: "Creator", left: 412, used: 88, allowance: 600, resets: 1798761600, byAction: { edit: 60, motion: 28 }, unlimited: false });
+      if (url.pathname === "/mcp/app/ai") {
+        const body = (await req.json()) as { for: string; messages: { content: string }[] };
+        ai.asked.push(body);
+        return Response.json({ message: { content: JSON.stringify(ai.answer(body.messages[0]!.content)) }, credits: 2 });
+      }
       const skill = { id: "skl-1", name: "Paper cutout", description: "Torn paper", updated: 1 };
       if (url.pathname === "/mcp/app/skills") return Response.json([skill]);
       if (url.pathname === "/mcp/app/skills/skl-1") {
@@ -62,5 +69,5 @@ export function signInStandIn() {
     const r = await fetch(back);
     expect(await r.text()).toContain("Signed in to Beacon Cloud");
   };
-  return { server, seen, browse, live, refuse: () => (refuseRefresh = true) };
+  return { server, seen, ai, browse, live, refuse: () => (refuseRefresh = true) };
 }

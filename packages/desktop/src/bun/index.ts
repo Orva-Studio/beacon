@@ -1,3 +1,4 @@
+import { assetName } from "@beacon/model";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, watch, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, extname, isAbsolute, join, resolve } from "node:path";
@@ -410,7 +411,7 @@ function appAction(id: string, w: Win | undefined = focused): void {
   if (id === "app.saveAs") return void projects.saveAsDialog(target);
   if (id === "app.reveal") return void (target.current && core.reveal(target.current.path).catch(report));
   if (id === "app.settings") return void openSettings(target);
-  // A panel sending the user to the section they need (Clean with Auphonic to its key).
+  // A panel sending the user to the section they need (Clean Audio to its key).
   if (id.startsWith("app.settings:")) return void openSettings(target, id.slice(13) as import("@beacon/ui").SettingsTab);
   if (id === "app.shortcuts") return void openSettings(target, "shortcuts");
   if (id === "app.projectSettings") return void target.message("projectSettings", {});
@@ -430,6 +431,12 @@ const menus = createMenus({
   removeRecent: projects.removeRecent,
   trashProject: projects.trashProject,
   appAction: (id) => appAction(id),
+  showTranscript: (asset, time) => {
+    const w = focused;
+    const a = w?.current && core.doc(w.current.path).assets[asset];
+    const info = a && w.views.previewOpen(asset, time);
+    if (info) w.message("showTranscript", { asset, name: assetName(a), info, time: Math.min(time, info.duration) });
+  },
   quit: () => {
     quitLog("⌘Q");
     quit();

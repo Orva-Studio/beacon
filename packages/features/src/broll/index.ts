@@ -30,7 +30,7 @@ import { streamOf, visualSize } from "../media";
 import { timelineWords } from "../transcript";
 import { defaultModel, lengthFor, nearestAspect, refreshModels, resolutionOf, shotCost, VIDEO_MODELS, videoModel, type Resolution, type VideoModel } from "./models";
 import { planOnDevice, planShots, tile, PLAN_MODEL, type PlanStage } from "./plan";
-import { generate, limits, type Limits, type MakeStage } from "./replicate";
+import { generate, limits, type Limits, type MakeStage, resolutionInput } from "./replicate";
 
 export { VIDEO_MODELS, videoModel, resolutionOf, shotCost, nearestAspect, lengthFor, refreshModels, readModels, resetModels, defaultModel } from "./models";
 
@@ -351,7 +351,7 @@ const brollPlan = defineAction({
             longest: model.durations.at(-1)!,
           };
           const started = Date.now();
-          // Numbered steps with a ticking clock, as Clean with Auphonic's.
+          // Numbered steps with a ticking clock, as Clean Audio's.
           let step = { n: 1, of: 1, text: "", since: started };
           const tell = () => {
             // No percentage from either model: each step creeps on towards the next.
@@ -420,13 +420,6 @@ function freeName(dir: string, stem: string): string {
 
 /** A take made for a clip, as `asset.add` takes it, or why there is none. */
 type Made = { clip: string; asset?: Omit<Asset, "id">; error?: string };
-
-/** The resolution input `asked` as the model lists them now: 1080p asked and missing, its best below. */
-function resolutionInput(asked: Record<string, unknown> | undefined, live: Limits): Record<string, unknown> {
-  const r = asked?.resolution;
-  if (typeof r !== "string" || !live.resolutions || live.resolutions.includes(r)) return asked ?? {};
-  return { ...asked, resolution: live.resolutions.includes("720p") ? "720p" : live.resolutions[0] };
-}
 
 /**
  * One clip's footage made with one model (`live`, what it takes now), saved in `dir` beside a `.json` of what made

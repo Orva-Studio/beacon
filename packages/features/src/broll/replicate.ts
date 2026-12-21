@@ -67,6 +67,23 @@ export interface Limits {
   /** The resolutions it lists, if it lists them. */
   resolutions?: string[];
   fields: Set<string>;
+  /** Its aspect_ratio that keeps a start picture's own shape ("adaptive", "auto"), if it has one. */
+  ownAspect?: string;
+}
+
+/** What models call the picture a video starts from; `images` is a list. */
+const START = ["first_frame_image", "start_image", "image", "images"];
+/** The input that starts the model's video on the picture at `url`, or undefined for a model that takes none. */
+export function startInput(live: Limits, url: string): Record<string, unknown> | undefined {
+  const field = START.find((f) => live.fields.has(f));
+  return field ? { [field]: field === "images" ? [url] : url } : undefined;
+}
+
+/** The resolution input `asked` as the model lists them now: 1080p asked and missing, its best below. */
+export function resolutionInput(asked: Record<string, unknown> | undefined, live: Limits): Record<string, unknown> {
+  const r = asked?.resolution;
+  if (typeof r !== "string" || !live.resolutions || live.resolutions.includes(r)) return asked ?? {};
+  return { ...asked, resolution: live.resolutions.includes("720p") ? "720p" : live.resolutions[0] };
 }
 
 /**
@@ -95,6 +112,7 @@ export async function limits(token: string, m: VideoModel): Promise<Limits> {
     durationText: d?.type === "string" || typeof lengths?.[0] === "string",
     ...(resolutions?.length ? { resolutions } : {}),
     fields: new Set(Object.keys(props)),
+    ...((own) => (own ? { ownAspect: own } : {}))(shapes?.find((a) => a === "adaptive" || a === "auto")),
   };
 }
 

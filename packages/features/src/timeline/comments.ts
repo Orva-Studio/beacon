@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineAction, defineCommand, projectDuration, snapSeconds, ticksToSeconds, IdSchema as Id, SecondsSchema as Seconds, type Comment, type Project, type Ticks } from "@beacon/model";
+import { defineAction, defineCommand, projectDuration, snapSeconds, ticksToSeconds, IdSchema as Id, SecondsSchema as Seconds, CommentFileSchema, MOST_COMMENT_FILES, type Comment, type Project, type Ticks } from "@beacon/model";
 
 function find(doc: Project, id: string): Comment {
   const c = doc.comments.find((x) => x.id === id);
@@ -17,12 +17,12 @@ export const commentCommands = [
   defineCommand({
     id: "comment.add",
     description:
-      "Add a comment on the main timeline: what the user wants changed there, or a note. Over a stretch from `start` to `end` (seconds), or at one moment with no `end`. Comments may overlap each other and sections. Returns its id",
-    args: z.strictObject({ start: Seconds, end: Seconds.optional(), text: z.string().trim() }),
-    apply(doc, { start, end, text }, ctx) {
+      "Add a comment on the main timeline: what the user wants changed there, or a note. Over a stretch from `start` to `end` (seconds), or at one moment with no `end`. Comments may overlap each other and sections. `files`: what the Beacon app attached (kept in the project already). Returns its id",
+    args: z.strictObject({ start: Seconds, end: Seconds.optional(), text: z.string().trim(), files: z.array(CommentFileSchema).min(1).max(MOST_COMMENT_FILES).optional() }),
+    apply(doc, { start, end, text, files }, ctx) {
       const fps = doc.settings.fps;
       const id = ctx.newId("comment");
-      place(doc, { id, start: snapSeconds(start, fps), ...(end !== undefined ? { end: snapSeconds(end, fps) } : {}), text });
+      place(doc, { id, start: snapSeconds(start, fps), ...(end !== undefined ? { end: snapSeconds(end, fps) } : {}), text, ...(files ? { files } : {}) });
       return id;
     },
   }),

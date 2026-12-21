@@ -46,10 +46,13 @@ export class Tasks {
   ) {}
 
   /** An editor action: its editor steps, then its document steps as one undo step, then editor steps that follow from them; a task it starts runs as a job. */
-  runAction(p: OpenProject, action: ActionDef, args: unknown, opts: RunOptions): CommandResult {
+  runAction(p: OpenProject, action: ActionDef, args: unknown, opts: RunOptions & { documentOnly?: boolean }): CommandResult {
     const parsed = action.args.safeParse(args ?? {});
     if (!parsed.success) throw new Error(`${action.id}: ${formatIssues(parsed.error)}`);
-    const plan = action.resolve(parsed.data, this.#actionContext(p));
+    const resolved = action.resolve(parsed.data, this.#actionContext(p));
+    // An AI worker's changes leave the user's selection and tabs as they are.
+    const { before: _, after: __, ...document } = resolved;
+    const plan: ActionPlan = opts.documentOnly ? document : resolved;
     const label = opts.label ?? plan.label;
     if (opts.dryRun) {
       const r = plan.steps?.length ? p.store.transaction(label, (tx) => runSteps(tx, plan.steps!), { dryRun: true }) : undefined;

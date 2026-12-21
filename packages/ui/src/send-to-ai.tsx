@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
-import type { AiSession, AiTargets } from "@beacon/core";
+import { useEffect, useState, type ReactNode } from "react";
+import type { AiTargets } from "@beacon/core";
 import type { Comment, Project } from "@beacon/model";
 import type { Host } from "./app";
 import { AiWorking, Button, Icon, Modal } from "./controls";
 import { replica, useView, type ViewState } from "./store";
 
-export type SendHost = Pick<Host, "aiTargets" | "aiRun" | "copyText" | "setAppSettings">;
+export type SendHost = Pick<Host, "aiTargets" | "aiRun" | "copyText" | "setAppSettings" | "app">;
 
 /** The comments a run still working has, space-separated (a string, so the timeline redraws only when it changes). */
 export const claimedComments = (v: ViewState) =>
@@ -14,31 +14,35 @@ export const claimedComments = (v: ViewState) =>
     .flatMap(([, r]) => r.comments)
     .join(" ");
 
-const tilde = (path: string) => path.replace(/^\/Users\/[^/]+/, "~");
-
-const ago = (at: number) => {
-  const m = Math.round((Date.now() - at) / 60_000);
-  return m < 1 ? "just now" : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
-};
-
 /** What an open session is given to paste (Beacon can't send into it): only these comments, so it leaves those a run has. */
 export const pasteText = (project: string, comments: Comment[]) =>
   [
     `Do these comments I left in Beacon on ${project} (open it with project_open). For each, do what it says, then mark it done with comment_done (a short note of what you changed); leave any you can't do, and leave other comments alone.`,
-    ...comments.map((c) => `- [${c.id}] ${c.text}`),
+    ...comments.map((c) => `- [${c.id}] ${c.text}${c.files ? ` (attached: ${c.files.map((f) => f.name).join(", ")}; read with comment_files)` : ""}`),
   ].join("\n");
 
-function toSession(host: SendHost, s: AiSession, project: Project) {
-  const path = replica.get().opened?.path ?? "";
+/** `sendToAi.run` for Copy: no app's id. */
+export const COPY = "copy";
+/** Beacon Cloud's own AI, on the user's credits: offered signed out too, when it leads to signing in. */
+export const CLOUD = "beacon-cloud";
+
+/** Where comments went last, if it is still there; undefined asks. An open session chosen before 2026-12-21 (its app and folder) was a copy too. */
+export function chosenRun({ apps, chosen }: AiTargets): string | undefined {
+  if (!chosen) return undefined;
+  if ("cwd" in chosen || chosen.run === COPY) return COPY;
+  return apps.find((a) => a.id === chosen.run)?.id;
+}
+
+function toCopy(host: SendHost, project: Project) {
   const ids = unclaimed(project);
-  host.copyText(pasteText(path, project.comments.filter((c) => ids.includes(c.id))));
-  replica.status(`Copied: paste it into ${s.app} in ${tilde(s.cwd)}`);
+  host.copyText(pasteText(replica.get().opened?.path ?? "", project.comments.filter((c) => ids.includes(c.id))));
+  replica.status("Copied: paste it into your open AI session");
 }
 
 async function toRun(host: SendHost, app: AiTargets["apps"][number], comments: string[]) {
   try {
     const job = await host.aiRun(app.id, comments);
-    replica.aiRun(job, { app: app.name, comments, resumable: app.resumable });
+    replica.aiRun(job, { id: app.id, app: app.name, comments, resumable: app.resumable });
   } catch (e) {
     replica.status(e instanceof Error ? e.message : String(e));
   }
@@ -49,15 +53,14 @@ const unclaimed = (project: Project) => {
   return project.comments.filter((c) => !claimed.includes(c.id)).map((c) => c.id);
 };
 
-/** Hands the comments no run has to the AI chosen before, or opens the picker to choose one. */
-export async function sendToAi(host: SendHost, project: Project) {
+/** Hands the comments no run has to `run` (Ask AI's choice), else to the AI chosen before, or opens the picker to choose one. */
+export async function sendToAi(host: SendHost, project: Project, run?: string) {
   const targets = await host.aiTargets().catch((e: Error) => (replica.status(e.message), undefined));
   if (!targets) return;
-  const chosen = targets.chosen;
-  const app = chosen && "run" in chosen ? targets.apps.find((a) => a.id === chosen.run) : undefined;
+  const to = run ?? chosenRun(targets);
+  if (to === COPY) return toCopy(host, project);
+  const app = targets.apps.find((a) => a.id === to);
   if (app) return toRun(host, app, unclaimed(project));
-  const session = chosen && "cwd" in chosen ? targets.sessions.find((s) => s.app === chosen.app && s.cwd === chosen.cwd) : undefined;
-  if (session) return toSession(host, session, project);
   replica.aiPicker(true);
 }
 
@@ -90,7 +93,14 @@ export function SendToAi({ project, host }: { project: Project; host: SendHost }
   );
 }
 
-/** Where comments go: open sessions that have worked on this project (instructions copied to paste), or a new run of an AI app. */
+/** The apps Beacon runs, as people know them; each run's toast and History name the tool that did it. */
+const APPS: Record<string, { title: string; detail: string }> = {
+  [CLOUD]: { title: "Run with Beacon Cloud", detail: "Uses your credits; your video stays on this Mac" },
+  claude: { title: "Run with Claude", detail: "Claude Code works in the background, on your plan" },
+  codex: { title: "Run with ChatGPT", detail: "Codex works in the background, on your plan" },
+};
+
+/** Where comments go: a background run of Beacon Cloud, Claude or ChatGPT (those installed), or copied for an open session of any AI. */
 export function SendToAiPicker({ project, host }: { project: Project | undefined; host: SendHost }) {
   const open = useView((v) => v.aiPicker);
   const [targets, setTargets] = useState<AiTargets | undefined>();
@@ -104,10 +114,14 @@ export function SendToAiPicker({ project, host }: { project: Project | undefined
   }, [open]);
   if (!open || !project) return null;
   const close = () => replica.aiPicker(false);
-  const row = (key: string, title: string, detail: string, onClick: () => void, data: Record<string, string>) => (
+  const choose = (run: string) => {
+    close();
+    host.setAppSettings({ sendToAi: { run } });
+  };
+  const row = (key: string, mark: ReactNode, title: string, detail: string, onClick: () => void, data: Record<string, string>) => (
     <button key={key} type="button" className="flex w-full flex-col items-start rounded-md px-3 py-2 text-left hover:bg-control" onClick={onClick} {...data}>
       <span className="flex items-center gap-2 text-body text-text-strong">
-        <AiWorking who={title.split(" · ")[0]!} working={false} />
+        {mark}
         {title}
       </span>
       <span className="text-label text-text-muted">{detail}</span>
@@ -120,33 +134,26 @@ export function SendToAiPicker({ project, host }: { project: Project | undefined
           <p className="text-label text-text-muted">Looking…</p>
         ) : (
           <>
-            {targets.sessions.length > 0 && (
-              <section>
-                <h3 className="mb-1 text-label font-semibold text-text-muted">Open sessions that worked on this project</h3>
-                {targets.sessions.map((s) =>
-                  row(s.key, `${s.app} · ${tilde(s.cwd)}`, `Last: ${s.text} · ${ago(s.at)} · copies instructions to paste there`, () => {
-                    close();
-                    host.setAppSettings({ sendToAi: { app: s.app, cwd: s.cwd } });
-                    toSession(host, s, project);
-                  }, { "data-send-to-ai-session": s.key }),
-                )}
-              </section>
-            )}
-            {targets.apps.length > 0 && (
-              <section>
-                <h3 className="mb-1 text-label font-semibold text-text-muted">Start a new run</h3>
-                {targets.apps.map((a) =>
-                  row(a.id, a.name, "Works in the background with Beacon's tools only", () => {
-                    close();
-                    host.setAppSettings({ sendToAi: { run: a.id } });
-                    void toRun(host, a, unclaimed(project));
-                  }, { "data-send-to-ai-app": a.id }),
-                )}
-              </section>
-            )}
-            {!targets.sessions.length && !targets.apps.length && (
-              <p className="text-body text-text" data-send-to-ai-none>
-                No AI app found. Beacon can start Claude Code, Codex, OpenCode or Grok Build once one is installed, and lists any AI app here once it has worked on this project through Beacon's MCP server.
+            <div className="flex flex-col">
+              {!targets.apps.some((a) => a.id === CLOUD) &&
+                row(CLOUD, <AiWorking who="Beacon Cloud" working={false} />, "Run with Beacon Cloud", "Sign in to use it, on your credits", () => {
+                  close();
+                  host.app("app.settings:ai");
+                }, { "data-send-to-ai-app": CLOUD })}
+              {targets.apps.map((a) =>
+                row(a.id, <AiWorking who={a.name} working={false} />, APPS[a.id]?.title ?? a.name, APPS[a.id]?.detail ?? "", () => {
+                  choose(a.id);
+                  void toRun(host, a, unclaimed(project));
+                }, { "data-send-to-ai-app": a.id }),
+              )}
+              {row(COPY, <Icon name="copy" size={16} />, "Copy for an open session", "Paste it into any AI you have open with Beacon connected", () => {
+                choose(COPY);
+                toCopy(host, project);
+              }, { "data-send-to-ai-copy": "" })}
+            </div>
+            {!targets.apps.some((a) => a.id !== CLOUD) && (
+              <p className="px-3 text-label text-text-muted" data-send-to-ai-none>
+                Install Claude Code or Codex to have Claude or ChatGPT work in the background.
               </p>
             )}
             <div className="flex justify-end">

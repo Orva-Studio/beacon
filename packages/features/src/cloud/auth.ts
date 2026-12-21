@@ -119,6 +119,11 @@ export async function call<T>(c: Credential, path: string, init: RequestInit = {
     r = await send();
   }
   if (r.status === 401 || r.status === 403) throw new Error(c.signedIn ? "Beacon Cloud refused the sign-in: sign out and in again in Settings › AI" : "Beacon Cloud refused the access token: check it in Settings › AI");
+  if (!r.ok && r.headers.get("content-type")?.includes("json")) {
+    // Why, in its own words, written for people ("this needs about 10 credits and you have 4…").
+    const { detail } = (await r.clone().json().catch(() => ({}))) as { detail?: unknown };
+    if (typeof detail === "string") throw new Error(`Beacon Cloud: ${detail}`);
+  }
   if (!r.ok) throw new Error(`Beacon Cloud: ${init.method ?? "GET"} ${path} failed (${r.status}) ${(await r.text()).slice(0, 300)}`);
   return (await r.json()) as T;
 }

@@ -28,10 +28,12 @@ import {
 } from "@beacon/model";
 import { streamOf } from "../media";
 import { heardWords, regionOfClip, timelineSpan, trackIndex } from "../broll";
+import { askCloud, CLOUD } from "../cloud/ask";
+import type { Secrets } from "../cloud/auth";
 import { cloudSkills, followCloudSkill, isCloudSkill } from "../cloud/skills";
 import { CustomStylesSchema, styleFromFile, type CustomStyle } from "../text-file";
 import { KIND_GUIDE, KINDS, PieceSchema, tidy } from "./blocks";
-import { compose, revise, writeIdea, type Said } from "./compose";
+import { compose, revise, writeIdea, type Key, type Said } from "./compose";
 import { css, cssFamilies, page, template } from "./html";
 import { DEFAULT_LOOK, lookOf } from "./looks";
 import { BUILT_IN, builtInPreview, builtInVideo, hasPreview, hasVideo, keyOfPreview, PREVIEW_SECONDS, previewKey, readPreview, SAMPLE, SAMPLE_SAID, SHAPES, VIDEO_SIZE, videoFile, writePreview, type Shape } from "./styles";
@@ -45,7 +47,7 @@ const OPENAI = "openai-api-key";
 const ANTHROPIC = "anthropic-api-key";
 const OPENROUTER = "openrouter-api-key";
 /** Who writes it, as the user reads it. */
-const WHO: Record<string, string> = { openai: "OpenAI", claude: "Claude", gemini: "Gemini", apple: "Apple's on-device model" };
+const WHO: Record<string, string> = { "beacon-cloud": "Beacon Cloud", openai: "OpenAI", claude: "Claude", gemini: "Gemini", apple: "Apple's on-device model" };
 /** Who writes motion graphics: its own choice, in Settings › AI, apart from B-roll's planner. */
 const PLANNER = "motionPlanner";
 /** A placeholder added at the playhead lasts this long. */
@@ -227,8 +229,10 @@ function saidUnder(clip: Clip, ctx: ActionContext): Said {
   };
 }
 
-const key = (env: { secret: (id: string) => Promise<string | undefined> }, planner: string) => async () =>
-  planner === "claude"
+const key = (env: Secrets & Required<Pick<Secrets, "secret">>, planner: string) => async (): Promise<Key> =>
+  planner === CLOUD
+    ? async (body: object) => (await askCloud(env, "motion", body)).message
+  : planner === "claude"
     ? ((await env.secret(ANTHROPIC)) ?? fail("no Anthropic API key: add one in Settings › AI, or choose another maker in Settings › AI"))
     : planner === "gemini"
       ? ((await env.secret(OPENROUTER)) ?? fail("no OpenRouter API key (Gemini): add one in Settings › AI, or choose another maker in Settings › AI"))
@@ -706,8 +710,11 @@ const make = defineAction({
   id: "motion.make",
   description:
     "Make a motion graphics clip (`clip`, else the selected one) from its prompt (Auto's or Manual's; still empty, the words said under it): the model chosen in Settings › AI writes it as an HTML composition, the clip's Look its default design, timed to the words said (OpenAI or Claude designs it; Apple's on-device model picks a title, lower third, number, list or text for a template), with a background of its own unless the prompt asks for alpha (transparent, no background), and WebKit draws it at the size of the clip's box, with its transparency, into the project's media/Motion graphics folder; shown in the clip as a new take with who made it (`by`) and what it was charged (`cost`, dollars), one undo step. Runs as a job",
-  args: z.strictObject({ clip: z.string().min(1).optional() }),
-  resolve: ({ clip: id }, ctx) => {
+  args: z.strictObject({
+    clip: z.string().min(1).optional(),
+    maker: z.literal(CLOUD).optional().describe("Made by Beacon Cloud on the user's credits instead of the model chosen in Settings › AI: only when the user asks"),
+  }),
+  resolve: ({ clip: id, maker }, ctx) => {
     const clip = targets(ctx, id ? [id] : undefined)[0]!;
     const m = motionOf(clip)!;
     const state = motionState(ctx.session);
@@ -715,7 +722,7 @@ const make = defineAction({
     const said = saidUnder(clip, ctx);
     const prompt = (m.source === "auto" ? m.prompt : m.manual).trim() || said.words.map((w) => w.text).join(" ");
     if (!prompt) throw new Error("the clip has no prompt and nothing is said under it: type a prompt (Manual)");
-    const planner = String(ctx.pref(PLANNER));
+    const planner = maker ?? String(ctx.pref(PLANNER));
     const reference = m.reference ? ctx.project.assets[m.reference]?.path : undefined;
     if (reference && planner === "apple") throw new Error("a reference image needs OpenAI or Claude to make it: choose one in Settings › AI, or remove the image");
     const d = drawing(clip, ctx, false);

@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { basename, dirname, extname } from "node:path";
 import { ApplicationMenu, ContextMenu, Utils } from "electrobun/main";
 import { agentName, chordOf, keyOfCode, keysLabel, locateTrack, menuKey, MODIFIERS, SECTION_COLORS, walkClips, type HistorySteps, type Keys, type ShortcutInfo } from "@beacon/core";
-import { LABEL_COLORS } from "@beacon/features";
+import { LABEL_COLORS, previewTime } from "@beacon/features";
 import { copiedIds, tileChoice, tileMenuItems, type TileMenu } from "@beacon/ui";
 import { errorText, type App } from "./app";
 
@@ -18,6 +18,8 @@ export interface MenusApp extends App {
   trashProject(path: string): Promise<void>;
   /** The app's own actions ("app.export"), from menus, the palette or keys. */
   appAction(id: string): void;
+  /** Opens the medium's preview on its transcript, at `time` (its seconds). */
+  showTranscript(asset: string, time: number): void;
   /** ⌘Q: close everything before Electrobun exits. */
   quit(): void;
 }
@@ -292,15 +294,19 @@ export function createMenus(app: MenusApp) {
       applies(h, "angles.add", { camera: clip }),
     ]);
     const visual = !!target && core.registry.hasTrait(target.type, "visual");
+    const source = target?.assetId ? core.doc(h).assets[target.assetId] : undefined;
+    const said = !!source && !!core.registry.jobAnalyzers.get("transcript")?.applies(source);
     const grouping = [...(open ? [action("group.open")] : []), ...(ungroup ? [action("edit.ungroup")] : group ? [action("edit.group")] : []), ...(unstitch ? [action("edit.unstitch")] : stitch ? [action("edit.stitch")] : [])];
     // The user's own order (2026-10-21): what they reach for first, the rest under More.
     ContextMenu.showContextMenu([
       { label: "Add Color Label", submenu: colors },
+      ...(target && core.registry.group(target.type, "name") ? [own("Rename…", "rename")] : []),
       SEPARATOR,
       action("edit.cut"),
       action("edit.copy"),
       own("Copy ID", "copyId"),
       action("edit.commentOnClip"),
+      ...(said ? [own("Show Transcript", "transcript")] : []),
       SEPARATOR,
       action("edit.delete"),
       ...(target?.linkId ? [SEPARATOR, action("edit.unlink")] : []),
@@ -351,7 +357,7 @@ export function createMenus(app: MenusApp) {
       ...(a && a.kind !== "recording" ? [own("Replace Media…", "replace")] : []),
       SEPARATOR,
       own("Reveal in Finder", "reveal"),
-      own("Select on Timeline", "select", used),
+      own("Reveal in Timeline", "select", used),
     ]);
   }
 
@@ -485,7 +491,7 @@ export function createMenus(app: MenusApp) {
     if (!a) return;
     if (op === "rename") message("renameMedia", { asset });
     else if (op === "reveal") Utils.showItemInFolder(a.path);
-    else if (op === "select") void core.run(h, "edit.selectMedia", { asset }).catch(fail);
+    else if (op === "select") void core.run(h, "edit.selectMedia", { asset }).then(() => message("revealSelection", {})).catch(fail);
     else if (op === "proxyCreate") void core.analyze(h, "proxy", asset).catch(fail);
     else if (op === "proxyDelete") void core.forget(h, "proxy", asset).catch(fail);
     else if (op === "locate") void locateMedia(h, asset).catch(fail);
@@ -496,7 +502,12 @@ export function createMenus(app: MenusApp) {
   function clipAction(h: string, op: string, clip: string) {
     const run = (command: string, args: unknown = {}) => void core.run(h, command, args).catch(fail);
     if (op.startsWith("label=")) run("edit.label", { color: op === "label=none" ? null : op.slice(6) });
+    if (op === "rename") message("renameClip", { clip });
     if (op === "angle") run("angles.add", { camera: clip });
+    if (op === "transcript") {
+      const c = [...walkClips(core.doc(h).tracks, core.registry)].find((l) => l.clip.id === clip)?.clip;
+      if (c?.assetId) app.showTranscript(c.assetId, previewTime(core.doc(h).assets[c.assetId]!, c));
+    }
     if (op === "copyId")
       void core.session(h).then((s) => {
         const ids = copiedIds(s.selection, clip);

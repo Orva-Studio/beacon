@@ -1,10 +1,12 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { probeMedia, runTool, tool } from "@beacon/media";
 import { ticksToSeconds } from "@beacon/model";
 import { asAuthor, LocalCore } from "../src";
 
+const IMAGE = join(process.env.BEACON_FIXTURES ?? join(homedir(), "beacon-fixtures"), "image.png");
 const dir = mkdtempSync(join(tmpdir(), "beacon-comments-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -78,3 +80,57 @@ test("a comment marked done goes to the history with who did it, when and its no
   expect(JSON.stringify(core.doc(h))).toBe(before);
   await core.close(h);
 });
+
+test.skipIf(!existsSync(IMAGE))("files attached to a comment: text and images only, copied into the project once each, read back with the comment waiting or done (a big image shrunk), carried by Save As; nothing outside the project is read", async () => {
+  const core = new LocalCore({ cacheDir: join(dir, "cache") });
+  const h = await core.create({ path: join(dir, "files.beproj") });
+  const b64 = (s: string) => Buffer.from(s).toString("base64");
+  const script = await core.attachFile(h, { name: "My script.md", data: b64("# Hook\nSay this") });
+  expect(script).toEqual({ name: "My script.md", file: expect.stringMatching(/^[0-9a-f]{16}\.md$/) });
+  const big = join(dir, "shot.png");
+  await runTool([tool("ffmpeg"), "-v", "error", "-i", IMAGE, "-vf", "scale=3000:1500", "-frames:v", "1", big]);
+  const shot = await core.attachFile(h, { path: big });
+  // Twice is once.
+  await core.attachFile(h, { name: "again.md", data: b64("# Hook\nSay this") });
+  expect(readdirSync(join(dir, "files.beproj", "attachments")).sort()).toEqual([script.file, shot.file].sort());
+
+  for (const [name, data, why] of [
+    ["talk.mp4", "x", "Media Bin"],
+    ["run.sh", "x", "attach a .md or .txt file"],
+    ["shot.png", "not a picture", "isn't a PNG image"],
+    ["notes.txt", "a\0b", "isn't text"],
+    ["notes.txt", "", "is empty"],
+    ["notes.txt", "x".repeat(600 * 1024), "too big: 500 KB at most"],
+  ] as const) await expect(core.attachFile(h, { name, data: b64(data) })).rejects.toThrow(why);
+  // Never a path.
+  await expect(core.run(h, "comment.add", { start: 0, text: "x", files: [{ name: "a", file: "../project.json" }] })).rejects.toThrow();
+
+  const c = (await core.run(h, "comment.add", { start: 0, text: "cut to this", files: [script, shot] })).results[0] as string;
+  expect(await core.query(h, "project.describe", {})).toContain('"cut to this" (2 attached: comment_files reads them)');
+  const check = async (at: string, path: string) => {
+    const [text, image] = await core.commentFiles(at, c);
+    expect(text).toEqual({ name: "My script.md", path: join(path, "attachments", script.file), text: "# Hook\nSay this" });
+    if (!image || !("image" in image)) throw new Error("no image");
+    writeFileSync(join(dir, "read.png"), image.image);
+    expect((await probeMedia(join(dir, "read.png")) as { streams: object[] }).streams[0]).toMatchObject({ width: 1568, height: 784 });
+  };
+  await check(h, join(dir, "files.beproj"));
+  await core.run(h, "comment.done", { comment: c });
+  expect(core.doc(h).doneComments![0]!.files).toEqual([script, shot]);
+  await check(h, join(dir, "files.beproj"));
+
+  const copy = await core.saveAs(h, join(dir, "copy.beproj"));
+  await core.close(h);
+  const h2 = await core.open(copy);
+  await check(h2, copy);
+  // A project from someone else, its attachment a link to a file of the user's.
+  writeFileSync(join(dir, "secret.txt"), "secret");
+  const link = join(copy, "attachments", script.file);
+  rmSync(link);
+  symlinkSync(join(dir, "secret.txt"), link);
+  await expect(core.commentFiles(h2, c)).rejects.toThrow("outside the project");
+  rmSync(link);
+  expect(existsSync(link)).toBe(false);
+  await expect(core.commentFiles(h2, c)).rejects.toThrow("isn't in the project any more");
+  await core.close(h2);
+}, 30_000);

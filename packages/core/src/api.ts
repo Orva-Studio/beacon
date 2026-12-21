@@ -1,4 +1,4 @@
-import type { AppSettings, CommandResult, EffectPreset, Keys, MemoryChange, MemoryState, PanelItemDef, Patch, Session, SettingsChange, SettingsPatch, ShortcutInfo, UiDialog, VideoEncoding } from "@beacon/model";
+import type { AppSettings, AttachedFile, CommandResult, EffectPreset, Keys, MemoryChange, MemoryState, PanelItemDef, Patch, Session, SettingsChange, SettingsPatch, ShortcutInfo, UiDialog, VideoEncoding } from "@beacon/model";
 import type { RecorderDevices, RecorderLevel, RecorderPreviewEvent, RecorderSources, SyncResult } from "@beacon/media";
 import type { OverlayEntry } from "@beacon/features";
 
@@ -197,21 +197,8 @@ export interface AgentSessionInfo {
   run?: string;
 }
 
-/** An open agent session that has worked on a project, as Send to AI lists it. */
-export interface AiSession {
-  key: string;
-  /** The app, as people read it ("Claude Code"). */
-  app: string;
-  /** Its working folder. */
-  cwd: string;
-  /** What it did last, and when (ms since the epoch). */
-  text: string;
-  at: number;
-}
-
 export interface AiTargets {
-  sessions: AiSession[];
-  /** Installed AI apps Beacon can start a run of; `resumable`: a run can be opened again in Terminal. */
+  /** The AIs Beacon can start a run of: Beacon Cloud when signed in, then the AI apps installed; `resumable`: a run can be opened again in Terminal. */
   apps: { id: string; name: string; resumable: boolean }[];
   /** The choice remembered from last time (Settings `sendToAi`). */
   chosen?: AppSettings["sendToAi"];
@@ -349,6 +336,8 @@ export interface BeaconCore {
   agentStatus(h: ProjectHandle, text: string, session?: AgentSessionInfo): Promise<void>;
   /** Send to AI's choices: open sessions that have worked on this project, newest first, and the AI apps Beacon can start a run of. */
   aiTargets(h: ProjectHandle): Promise<AiTargets>;
+  /** What the user attached to a comment: text as it is, images as a model takes them. */
+  commentFiles(h: ProjectHandle, comment: string): Promise<AttachedFile[]>;
   /** Starts a run of an AI app (`aiTargets().apps`) on these comments, with Beacon's tools only: a job in the Tasks list. */
   aiRun(h: ProjectHandle, app: string, comments: string[]): Promise<Job>;
   /** Opens a run's session again in Terminal (`aiTargets().apps[].resumable`), to carry on talking to it. */

@@ -39,6 +39,8 @@ export const CORE_MIGRATIONS: Migration[] = [
   },
   // Done comments may be kept as a history: optional, so nothing changes in a document.
   { version: 8, migrate: (doc) => doc },
+  // Comments may have files attached: optional, so nothing changes in a document.
+  { version: 9, migrate: (doc) => doc },
 ];
 
 type Raw = Record<string, any>;

@@ -56,7 +56,7 @@ export const PROTOCOL_VERSION = 2;
 export const FORWARDED = [
   "open", "close", "save", "saveAs", "reveal", "run", "transaction", "script", "undo", "undoAgents", "redo", "history", "query", "frame", "captureFrame", "sheet",
   "import", "forget", "missing", "relink", "replace", "analysisSize", "forgetAll", "job", "jobs", "cancelJob", "resources", "preferences", "secrets",
-  "setPreference", "recentItems", "itemUsed", "agentStatus", "aiTargets", "shortcuts", "shortcutSet", "shortcutReset", "memory", "memoryChange", "settings",
+  "setPreference", "recentItems", "itemUsed", "agentStatus", "commentFiles", "aiTargets", "shortcuts", "shortcutSet", "shortcutReset", "memory", "memoryChange", "settings",
   "setSettings", "uiOpen", "summary", "checkOutput", "recorderDevices", "recorderAccess", "recordStart", "recordStatus", "recordStop",
   "session", "snapshot", "defineTransition", "removeTransition", "addOverlay", "removeOverlay",
 ] as const satisfies readonly (keyof BeaconCore)[];

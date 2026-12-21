@@ -44,6 +44,8 @@ export function Timeline({ project: full, session, waveforms, thumbs, clipTypes,
   const HEADER = headerWidth(project.tracks);
   const label = (clip: Clip) => clipLabel(project, clip, nested, clipTypes[clip.type]);
   const renaming = useView((s) => s.renaming);
+  const reveal = useView((s) => s.reveal);
+  const renamingClip = useView((s) => s.renamingClip);
   const dragging = useView((s) => s.dragging);
   const pickedSection = useView((s) => s.section);
   const namingSection = useView((s) => s.namingSection);
@@ -91,6 +93,22 @@ export function Timeline({ project: full, session, waveforms, thumbs, clipTypes,
     if (size.current.h && (session.timeline.top ?? 0) > TOP) run("timeline.scroll", { top: TOP });
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- on [session.timeline.top, TOP] alone
   }, [session.timeline.top, TOP]);
+
+  // Reveal in Timeline: the selected clip nearest what is shown comes into sight, if it isn't already; the zoom stays.
+  useEffect(() => {
+    if (!reveal) return;
+    replica.reveal(false);
+    const { start, end } = session.timeline;
+    const away = (c: Clip) => Math.max(0, ticksToSeconds(c.start) - end, start - ticksToSeconds(c.start + c.duration));
+    const [first] = tracks.flatMap((t, row) => t.clips.filter((c) => session.selection.includes(c.id)).map((c) => ({ c, row }))).sort((a, b) => away(a.c) - away(b.c));
+    if (!first) return;
+    const y = first.row * TRACK;
+    const room = size.current.h - TRACKS_TOP;
+    const top = y < TOP || y + TRACK > TOP + room ? Math.min(maxTop(tracks.length, TRACK, size.current.h), Math.max(0, y - (room - TRACK) / 2)) : undefined;
+    const from = away(first.c) > 0 ? Math.max(0, ticksToSeconds(first.c.start) - (end - start) * 0.1) : undefined;
+    if (top !== undefined || from !== undefined) run("timeline.scroll", { ...(from === undefined ? {} : { start: from }), ...(top === undefined ? {} : { top }) });
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, when asked
+  }, [reveal]);
 
   const draw = () =>
     drawTimeline({ canvas, latest, size, staticLayer, dragState, settling, snapLine, pickedDiamond, loaded, flashes, HEADER, nested, clipTypes, label, redraw: () => drawRef.current(), dropHit: hits.dropHit, mediaHit: hits.mediaHit, cutHit: hits.cutHit });
@@ -229,6 +247,29 @@ export function Timeline({ project: full, session, waveforms, thumbs, clipTypes,
           }}
         />
       )}
+      {((row) => {
+        const clip = tracks[row]?.clips.find((c) => c.id === renamingClip);
+        if (!clip) return null;
+        const own = (clip.props.name as { text?: string } | undefined)?.text ?? "";
+        // Over the clip's name; kept in sight when the clip starts off screen (Rename… from the canvas).
+        const left = Math.max(HEADER + 4, Math.min(hits.xOf(ticksToSeconds(clip.start)) + 4, size.current.w - 204));
+        const top = Math.max(TRACKS_TOP + 2, Math.min(rowTop(row, TRACK, TOP) + 4, size.current.h - 26));
+        return (
+          <div className="absolute z-20" style={{ left, top }} data-rename-clip>
+            <RenameField
+              key={clip.id}
+              value={label(clip)}
+              className="text-body"
+              style={{ width: 200, height: 22 }}
+              onDone={(text) => {
+                replica.renameClip(undefined);
+                // Left as it was shown, a clip keeps following its media's name.
+                if (text !== null && text !== own && text !== label(clip)) run("clip.set", { clip: clip.id, props: { name: { text: text.slice(0, 200) } } }, "Rename Clip");
+              }}
+            />
+          </div>
+        );
+      })(renamingClip ? tracks.findIndex((t) => t.clips.some((c) => c.id === renamingClip)) : -1)}
       {renaming && tracks.some((t) => t.id === renaming) && (
         <RenameField
           key={renaming}

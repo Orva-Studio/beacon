@@ -85,7 +85,8 @@ Only when the user uses the feature, with their own key (Settings › AI and Set
 | OpenAI | Frames of the video | Auto Tune (Film Look) |
 | Anthropic | Transcript text, a motion graphic's brief and page | Writing or revising motion graphics with Claude |
 | Replicate | Prompts and reference frames | Making B-roll footage and camera angles |
-| Auphonic | The selected audio | Clean with Auphonic |
+| Auphonic | The selected audio | Clean Audio |
+| Beacon Cloud (signed in, on its credits, no key) | The comments, the files attached to them, the transcript and timeline details; never media or file paths | Ask AI and Send to AI with Beacon Cloud |
 | Epidemic Sound | Searches (words, moods) | Music and sound effects |
 | Firecrawl | A web address | A motion graphic that uses a web page |
 | GitHub | Nothing but the request | Check for Updates |

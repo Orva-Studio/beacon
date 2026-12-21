@@ -17,6 +17,9 @@ const dir = mkdtempSync(join(tmpdir(), "beacon-auphonic-"));
  */
 const uploads: { preset: string; key: string }[] = [];
 const uploadedNames: string[] = [];
+/** What was asked for without a preset, and the presets saved. */
+const voiced: { algorithms: Record<string, unknown>; output_files: unknown }[] = [];
+const madePresets: { preset_name: string; algorithms: Record<string, unknown> }[] = [];
 const downloaded: string[] = [];
 let stalled = false;
 let polls = 0;
@@ -47,6 +50,21 @@ const server = Bun.serve({
     const url = new URL(req.url);
     const key = req.headers.get("authorization") ?? "";
     if (key !== "Bearer test-key") return new Response("bad key", { status: 401 });
+    if (url.pathname === "/presets.json" && req.method === "POST") {
+      madePresets.push(await req.json());
+      return Response.json({ data: { uuid: "p-made" } });
+    }
+    // Voice: made from settings, its audio uploaded after.
+    if (url.pathname === "/productions.json") {
+      voiced.push(await req.json());
+      return Response.json({ data: { uuid: "prod-p-echo-900" } });
+    }
+    if (url.pathname === "/production/prod-p-echo-900/upload.json") {
+      const sent = (await req.formData()).get("input_file") as File;
+      await Bun.write(join(dir, "prod-p-echo-900.uploaded.wav"), sent);
+      await produce("prod-p-echo-900", "p-echo");
+      return Response.json({ data: {} });
+    }
     if (url.pathname === "/presets.json") return Response.json({ data: [{ uuid: "p-echo", preset_name: "Echo" }, { uuid: "p-cut", preset_name: "Cutter" }, { uuid: "p-snip", preset_name: "Snipper" }] });
     if (url.pathname === "/simple/productions.json") {
       const form = await req.formData();
@@ -91,7 +109,7 @@ afterAll(() => {
 const RATE = 8000;
 const samples = (path: string) => new Float32Array(Bun.spawnSync([tool("ffmpeg"), "-v", "error", "-i", path, "-ac", "1", "-ar", String(RATE), "-f", "f32le", "-"]).stdout.buffer);
 
-test.skipIf(!existsSync(RECORDING))("Clean with Auphonic: the selected audio as heard goes up with the preset, and what comes back sits over it on a track of its own, the originals muted, one undo step; a preset that cuts is refused", async () => {
+test.skipIf(!existsSync(RECORDING))("Clean Audio: the selected audio as heard goes up with the preset, and what comes back sits over it on a track of its own, the originals muted, one undo step; a preset that cuts is refused", async () => {
   const secrets = new Map<string, string>();
   const core = new LocalCore({ cacheDir: join(dir, "cache"), configDir: join(dir, "config"), secrets: { get: async (id) => secrets.get(id), set: async (id, v) => void (v === null ? secrets.delete(id) : secrets.set(id, v)) } });
   const h = await core.create({ path: join(dir, "p.beproj") });
@@ -104,7 +122,7 @@ test.skipIf(!existsSync(RECORDING))("Clean with Auphonic: the selected audio as 
 
   // No key yet: the job says where to add one.
   const noKey = (await core.run(h, "audio.clean", { preset: "Echo" })).results.at(-1) as { job: string };
-  await expect(waitJob(core, noKey.job)).rejects.toThrow(/no Auphonic API key: add one in Settings › AI/);
+  await expect(waitJob(core, noKey.job)).rejects.toThrow(/Clean Audio needs an API key: add one in Settings › AI/);
   secrets.set("auphonic-api-key", "test-key");
   expect(((await core.query(h, "auphonic.presets", {})) as { name: string }[]).map((p) => p.name)).toEqual(["Echo", "Cutter", "Snipper"]);
 
@@ -116,9 +134,9 @@ test.skipIf(!existsSync(RECORDING))("Clean with Auphonic: the selected audio as 
   expect(uploadedNames.at(-1)).toEndWith(".m4a");
   const history = (await core.history(h)).undo;
   expect(history.length - steps).toBe(1);
-  expect(history.at(-1)).toBe("Clean with Auphonic");
+  expect(history.at(-1)).toBe("Clean Audio");
   const doc = core.doc(h);
-  const cleaned = Object.values(doc.assets).find((a) => a.name?.endsWith("(Auphonic)"))!;
+  const cleaned = Object.values(doc.assets).find((a) => a.name?.endsWith("(cleaned)"))!;
   expect(cleaned.path.startsWith(join(dir, "p.beproj", "media"))).toBe(true);
   expect(cleaned.path.endsWith(".cleaned.m4a")).toBe(true);
   // Lined up here: the sent audio's rate and length, Auphonic's padding gone.
@@ -163,11 +181,23 @@ test.skipIf(!existsSync(RECORDING))("Clean with Auphonic: the selected audio as 
   expect(polished).toHaveLength(1);
   await core.undo(h);
 
+  // Voice, with no preset: its settings go up, never one that cuts; saved as a preset, the same settings do.
+  await core.run(h, "selection.set", { clips: audio.map((c) => c.id), linked: false });
+  const settings = { noise: "strong", level: 0, loudness: "podcast" } as const;
+  await waitJob(core, ((await core.run(h, "audio.clean", { settings, polish: false })).results.at(-1) as { job: string }).job);
+  expect(voiced).toHaveLength(1);
+  expect(voiced[0]!.algorithms).toMatchObject({ denoise: true, denoiseamount: 24, leveler: false, normloudness: true, loudnesstarget: -16, silence_cutter: false, filler_cutter: false, cough_cutter: false });
+  expect(voiced[0]!.output_files).toEqual([{ format: "aac", bitrate: "256" }]);
+  await core.undo(h);
+  expect(await core.query(h, "auphonic.savePreset", { name: "Mine", settings })).toEqual({ uuid: "p-made", name: "Mine" });
+  expect(madePresets).toMatchObject([{ preset_name: "Mine", algorithms: voiced[0]!.algorithms }]);
+  await expect(Promise.resolve(core.query(h, "auphonic.savePreset", { name: "echo", settings }))).rejects.toThrow(/already a preset called "echo"/);
+
   // A preset that cuts: refused, nothing placed, the file kept.
   await core.run(h, "selection.set", { clips: audio.map((c) => c.id), linked: false });
   const before = (await core.history(h)).undo.length;
   const cut = (await core.run(h, "audio.clean", { preset: "Cutter" })).results.at(-1) as { job: string };
-  await expect(waitJob(core, cut.job)).rejects.toThrow(/turn off cutting.*kept as .*\.auphonic\.m4a/);
+  await expect(waitJob(core, cut.job)).rejects.toThrow(/turn off cutting.*kept as .*\.returned\.m4a/);
   expect((await core.history(h)).undo.length).toBe(before);
   // 0.3 s cut from the middle, the length nearly right: its end sits later than its start.
   const snip = (await core.run(h, "audio.clean", { preset: "Snipper" })).results.at(-1) as { job: string };
@@ -177,14 +207,14 @@ test.skipIf(!existsSync(RECORDING))("Clean with Auphonic: the selected audio as 
   // Moved while Auphonic cleans it: the result no longer fits, so it isn't placed; the file is kept, the move stands.
   const moving = (await core.run(h, "audio.clean", { preset: "Echo" })).results.at(-1) as { job: string };
   await core.run(h, "clip.move", { clip: audio[0]!.id, by: 1, linked: false });
-  await expect(waitJob(core, moving.job)).rejects.toThrow(/edited while Auphonic cleaned it.*kept as .*\.cleaned/);
+  await expect(waitJob(core, moving.job)).rejects.toThrow(/edited while it was being cleaned.*kept as .*\.cleaned/);
   expect((await core.history(h)).undo.length).toBe(before + 1);
   await core.undo(h);
 
   // Its sound changed while it cleans (the volume): refused as well.
   const louder = (await core.run(h, "audio.clean", { preset: "Echo" })).results.at(-1) as { job: string };
   await core.run(h, "clip.set", { clip: audio[0]!.id, props: { audio: { gain: 0.5 } } });
-  await expect(waitJob(core, louder.job)).rejects.toThrow(/edited while Auphonic cleaned it/);
+  await expect(waitJob(core, louder.job)).rejects.toThrow(/edited while it was being cleaned/);
   await core.undo(h);
   // Its track muted while it cleans: refused, so the sound muted doesn't come back; on a muted track it isn't sent.
   const track = core.doc(h).tracks.find((t) => t.clips.some((c) => c.id === audio[0]!.id))!.id;
@@ -192,7 +222,7 @@ test.skipIf(!existsSync(RECORDING))("Clean with Auphonic: the selected audio as 
   const hushed = (await core.run(h, "audio.clean", { preset: "Echo" })).results.at(-1) as { job: string };
   while (uploads.length === uploaded) await Bun.sleep(10);
   await core.run(h, "track.set", { track, muted: true });
-  await expect(waitJob(core, hushed.job)).rejects.toThrow(/edited while Auphonic cleaned it/);
+  await expect(waitJob(core, hushed.job)).rejects.toThrow(/edited while it was being cleaned/);
   const sentBefore = uploads.length;
   await expect(core.run(h, "audio.clean", { preset: "Echo" })).rejects.toThrow(/select audio first/);
   expect(uploads.length).toBe(sentBefore);
@@ -208,7 +238,7 @@ test.skipIf(!existsSync(RECORDING))("Clean with Auphonic: the selected audio as 
   const normal = (await core.run(h, "audio.clean", { preset: "Echo" })).results.at(-1) as { job: string };
   while (uploads.length === levelled) await Bun.sleep(10);
   await core.run(h, "project.settings.set", { loudnessTarget: null });
-  await expect(waitJob(core, normal.job)).rejects.toThrow(/edited while Auphonic cleaned it/);
+  await expect(waitJob(core, normal.job)).rejects.toThrow(/edited while it was being cleaned/);
   await core.undo(h);
 
   // Two cleans of the same audio at once: each its own file, but only the first placed (the second's originals
@@ -216,10 +246,10 @@ test.skipIf(!existsSync(RECORDING))("Clean with Auphonic: the selected audio as 
   const twice = await Promise.all([1, 2].map(async () => ((await core.run(h, "audio.clean", { preset: "Echo", polish: false })).results.at(-1) as { job: string }).job));
   const ends = await Promise.allSettled(twice.map((job) => waitJob(core, job)));
   expect(ends.filter((e) => e.status === "fulfilled")).toHaveLength(1);
-  expect(String((ends.find((e) => e.status === "rejected") as PromiseRejectedResult).reason)).toMatch(/edited while Auphonic cleaned it/);
+  expect(String((ends.find((e) => e.status === "rejected") as PromiseRejectedResult).reason)).toMatch(/edited while it was being cleaned/);
   const files = readdirSync(join(dir, "p.beproj", "media")).filter((f) => /\.cleaned( \d+)?\.m4a$/.test(f));
   expect(new Set(files).size).toBe(files.length);
-  expect(Object.values(core.doc(h).assets).filter((a) => a.name?.endsWith("(Auphonic)"))).toHaveLength(1);
+  expect(Object.values(core.doc(h).assets).filter((a) => a.name?.endsWith("(cleaned)"))).toHaveLength(1);
   await core.undo(h);
 
   // A group's audio, the group open: refused before anything is sent (the bounce would be silence, still charged).
@@ -232,7 +262,7 @@ test.skipIf(!existsSync(RECORDING))("Clean with Auphonic: the selected audio as 
   await core.undo(h);
   await core.run(h, "selection.set", { clips: audio.map((c) => c.id), linked: false });
 
-  // One panel at a time: a review opened over Clean with Auphonic closes it, and the other way round.
+  // One panel at a time: a review opened over Clean Audio closes it, and the other way round.
   const panels = async () => {
     const f = (await core.session(h)).features as { auphonic?: unknown; transcript?: { silences?: unknown } };
     return { auphonic: !!f.auphonic, silences: !!f.transcript?.silences };
@@ -246,7 +276,7 @@ test.skipIf(!existsSync(RECORDING))("Clean with Auphonic: the selected audio as 
   await core.run(h, "auphonic.review", { polish: false });
   expect(await panels()).toEqual({ auphonic: true, silences: false });
   await core.run(h, "auphonic.close", {});
-  await expect(core.run(h, "audio.clean", { preset: "Nope" }).then((x) => waitJob(core, (x.results.at(-1) as { job: string }).job))).rejects.toThrow(/no Auphonic preset "Nope"; there are: Echo, Cutter, Snipper/);
+  await expect(core.run(h, "audio.clean", { preset: "Nope" }).then((x) => waitJob(core, (x.results.at(-1) as { job: string }).job))).rejects.toThrow(/no preset "Nope"; there are: Echo, Cutter, Snipper/);
   await core.close(h);
 }, 180_000);
 

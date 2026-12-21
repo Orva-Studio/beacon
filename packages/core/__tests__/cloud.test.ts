@@ -124,7 +124,7 @@ test.skipIf(!existsSync(TAKE))("Send to Beacon Cloud: a recording's folder goes 
     expect(seen.filter((s) => s.startsWith("PUT"))).toEqual([]);
     expect(seen.at(-1)).toBe("POST /jobs/job-1/start");
 
-    // Music: the user's Epidemic Sound key goes with the start (Use My Keys in Beacon Cloud is on by default)…
+    // Music: the user's Epidemic Sound key goes with the start (Send My Keys with Cloud Edits is on by default)…
     await expect(core.run(h, "cloud.submit", { music: true }).then((x) => waitJob(core, (x.results.at(-1) as { job: string }).job))).rejects.toThrow(/music needs your Epidemic Sound key: add it in Settings › AI/);
     secrets.set("epidemic-sound-api-key", "es_test");
     secrets.set("openai-api-key", "sk_test");
@@ -134,7 +134,7 @@ test.skipIf(!existsSync(TAKE))("Send to Beacon Cloud: a recording's folder goes 
     await core.setPreference("cloudKeys", "off");
     await waitJob(core, ((await core.run(h, "cloud.submit", {})).results.at(-1) as { job: string }).job);
     expect(starts.at(-1)).toEqual({ keys: {}, music: false });
-    await expect(core.run(h, "cloud.submit", { music: true }).then((x) => waitJob(core, (x.results.at(-1) as { job: string }).job))).rejects.toThrow(/turn on Use My Keys in Beacon Cloud/);
+    await expect(core.run(h, "cloud.submit", { music: true }).then((x) => waitJob(core, (x.results.at(-1) as { job: string }).job))).rejects.toThrow(/turn on Send My Keys/);
     // Not standalone: no project of its own to bring an edit back beside.
     await expect(core.run(h, "cloud.download", { id: "job-1" })).rejects.toThrow(/standalone project sent whole/);
     await core.close(h);

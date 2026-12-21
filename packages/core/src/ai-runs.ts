@@ -2,18 +2,20 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameS
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawn, toolsDir } from "@beacon/media";
-import { agentName, randomId, ticksToSeconds, type Comment } from "@beacon/model";
+import { randomId, ticksToSeconds, type AiWorkerDef, type AiWorkerEnv, type Comment } from "@beacon/model";
 import { z } from "zod";
 import builtIn from "../../../data/ai-apps.json";
-import type { AgentSessionInfo, AiSession, AiTargets, Job } from "./api";
+import type { AgentSessionInfo, AiTargets, Job } from "./api";
+import { asAuthor } from "./author";
 import type { CoreParts, OpenProject } from "./project";
 
 /**
  * The AI apps Beacon can start a run of on the user's comments: `data/ai-apps.json` in Beacon's public repo, read from
- * GitHub at launch (and every few hours) as B-roll's models are, so a new harness is a line there, no release. Each
- * run gets Beacon's MCP server for that run only, through the app's flags or files in the run's own folder, and only
- * Beacon's tools. Placeholders in `args`, `files` and `resume`: {prompt}, {session} (a new UUID), {mcpCommandJson},
- * {mcpArgsJson}, {mcpArgvJson} (command and args as one JSON array) and {mcpServersJson} (`{"mcpServers":{"beacon":…}}`).
+ * GitHub at launch (and every few hours) as B-roll's models are, so a flag an app renames is fixed there, no release.
+ * Claude and ChatGPT only (the user, 2026-12-21: not every harness); any other is given the comments to paste. Each run
+ * gets Beacon's MCP server for that run only, through the app's flags, and only Beacon's tools. Placeholders in `args`
+ * and `resume`: {prompt}, {session} (a new UUID), {mcpCommandJson}, {mcpArgsJson} and {mcpServersJson}
+ * (`{"mcpServers":{"beacon":…}}`).
  */
 export interface AiApp {
   id: string;
@@ -21,25 +23,20 @@ export interface AiApp {
   /** The command's name, found in the usual places or through the login shell. */
   bin: string;
   args: string[];
-  /** Files written into the run's folder, by path inside it. */
-  files?: Record<string, string>;
   /** Arguments to the same command that open the run's session again, interactively (Open in Terminal). */
   resume?: string[];
-  /** Every run in one folder of the app's, for an app that trusts a folder once (Grok writes each it is told to trust into its settings). */
-  sharedFolder?: boolean;
 }
 
 /** A list from the web must not turn a run's safeguards off. */
 const UNSAFE = /danger|bypass|yolo|skip-permissions|always-approve|full-auto|allow-all/i;
 const AppSchema = z
   .object({
-    id: z.string().regex(/^[a-z0-9][a-z0-9-]*$/),
+    // The apps Beacon runs: others in a list from the web (an older one) are skipped.
+    id: z.enum(["claude", "codex"]),
     name: z.string().min(1),
     bin: z.string().regex(/^[\w.-]+$/),
     args: z.array(z.string()),
-    files: z.record(z.string().regex(/^(?!\/)(?!.*\.\.)[\w./-]+$/), z.string()).optional(),
     resume: z.array(z.string()).optional(),
-    sharedFolder: z.boolean().optional(),
   })
   .refine((a) => ![...a.args, ...(a.resume ?? [])].some((s) => UNSAFE.test(s)));
 
@@ -61,8 +58,6 @@ const REFRESH_MS = 6 * 3600 * 1000;
 const PLACES = [join(homedir(), ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin", join(homedir(), ".npm-global/bin"), join(homedir(), ".bun/bin")];
 /** Runs' folders older than this are removed when a new run starts. */
 const KEEP_RUNS_MS = 7 * 24 * 3600 * 1000;
-/** A session not heard from for this long is left out of the picker, even if its process lives on. */
-const SESSION_STALE_MS = 12 * 3600 * 1000;
 
 export const fill = (s: string, vars: Record<string, string>) => s.replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m);
 
@@ -83,7 +78,8 @@ export function runPrompt(project: string, comments: Comment[]): string {
     `Project: ${project} (open it with the beacon tool project_open; the Beacon app has it open, so your edits show there live).`,
     "",
     "Comments:",
-    ...comments.map((c, i) => `${i + 1}. [${c.id}] at ${clock(ticksToSeconds(c.start))}${c.end !== undefined ? `–${clock(ticksToSeconds(c.end))}` : ""}: ${c.text}`),
+    ...comments.map((c, i) => `${i + 1}. [${c.id}] at ${clock(ticksToSeconds(c.start))}${c.end !== undefined ? `–${clock(ticksToSeconds(c.end))}` : ""}: ${c.text}${c.files ? ` (attached: ${c.files.map((f) => f.name).join(", ")})` : ""}`),
+    ...(comments.some((c) => c.files) ? ["", "Read what is attached to a comment with comment_files before you do it: it is the user's material (a script, a reference picture) for what the comment asks."] : []),
     "",
     "For each comment, do what it asks with the beacon MCP tools, then mark it done with comment_done, with a short note of what you changed. Follow the user's memory that project_open gives, and read beacon://docs resources when you need them. Don't run shell commands or edit files. If you can't do one, leave the comment where it is. Finish with one line per comment saying what you did, or why you couldn't.",
   ].join("\n");
@@ -109,9 +105,8 @@ export interface AiRunsOptions {
   openInTerminal?: (file: string) => void;
 }
 
-/** Runs of AI apps on the user's comments, and the open sessions that have worked on each project. */
+/** Runs of AI apps on the user's comments. */
 export class AiRuns {
-  readonly #sessions = new Map<string, Map<number, AiSession>>();
   readonly #runs = new Map<string, Run>();
   readonly #found = new Map<string, string | null>();
   #apps: AiApp[] = BUILT_IN;
@@ -121,6 +116,8 @@ export class AiRuns {
   constructor(
     readonly parts: CoreParts,
     readonly opts: AiRunsOptions,
+    /** What features' own AI workers (`Feature.aiWorkers`) are given. */
+    readonly workers: { secret: (id: string) => Promise<string | undefined>; env: (p: OpenProject) => Omit<AiWorkerEnv, "progress"> },
   ) {
     if (process.env.BEACON_AI_APPS !== "off") {
       try {
@@ -173,8 +170,8 @@ export class AiRuns {
     return path ?? null;
   }
 
-  /** Each call of an agent's that the app sees: its session, unless it is one of Beacon's own runs, which reports progress instead. */
-  seen(p: OpenProject, agent: string, text: string, session: AgentSessionInfo | undefined): boolean {
+  /** A call of an agent's that the app sees: true when it is one of Beacon's own runs, whose progress it is. */
+  seen(p: OpenProject, text: string, session: AgentSessionInfo | undefined): boolean {
     if (!session) return false;
     if (session.run) {
       const run = this.#runs.get(session.run);
@@ -184,33 +181,19 @@ export class AiRuns {
       }
       return true;
     }
-    if (existsSync(this.opts.dir) && session.cwd.startsWith(`${realpathSync(this.opts.dir)}/`)) return true;
-    let sessions = this.#sessions.get(p.path);
-    if (!sessions) this.#sessions.set(p.path, (sessions = new Map()));
-    sessions.set(session.pid, { key: `${session.pid}`, app: agentName(agent), cwd: session.cwd, text, at: Date.now() });
-    return false;
+    return existsSync(this.opts.dir) && session.cwd.startsWith(`${realpathSync(this.opts.dir)}/`);
   }
 
-  targets(p: OpenProject): AiTargets {
+  async targets(): Promise<AiTargets> {
     this.#refresh();
-    const sessions = [...(this.#sessions.get(p.path)?.entries() ?? [])].filter(([pid, s]) => {
-      if (Date.now() - s.at > SESSION_STALE_MS) return false;
-      try {
-        process.kill(pid, 0);
-        return true;
-      } catch {
-        this.#sessions.get(p.path)!.delete(pid);
-        return false;
-      }
-    });
-    return {
-      sessions: sessions.map(([, s]) => s).sort((a, b) => b.at - a.at),
-      apps: this.#apps.flatMap((a) => (this.#cli(a) ? [{ id: a.id, name: a.name, resumable: !!a.resume && a.args.some((x) => x.includes("{session}")) }] : [])),
-    };
+    const workers = await Promise.all([...this.parts.registry.aiWorkers.values()].map(async (w) => ((await w.ready(this.workers)) ? [{ id: w.id, name: w.name, resumable: false }] : [])));
+    return { apps: [...workers.flat(), ...this.#apps.flatMap((a) => (this.#cli(a) ? [{ id: a.id, name: a.name, resumable: !!a.resume && a.args.some((x) => x.includes("{session}")) }] : []))] };
   }
 
   /** Starts an app on the comments given, as a task in the project's Tasks list; the comments it removes are its progress. */
   run(p: OpenProject, appId: string, commentIds: string[]): Job {
+    const worker = this.parts.registry.aiWorkers.get(appId);
+    if (worker) return this.#work(p, worker, commentIds);
     const app = this.#apps.find((a) => a.id === appId);
     if (!app) throw new Error(`Beacon can't start ${appId}`);
     const cli = this.#cli(app);
@@ -219,12 +202,12 @@ export class AiRuns {
     if (!comments.length) throw new Error("no comments to send");
     this.#clean();
     const id = randomId("run", 8);
-    const folder = join(this.opts.dir, app.sharedFolder ? app.id : id);
+    const folder = join(this.opts.dir, id);
     mkdirSync(folder, { recursive: true });
     // As the run's MCP server will report its folder: resolved (/var is /private/var).
     const dir = realpathSync(folder);
     const base = mcpCommand();
-    // Its server says which run it serves, so two runs in one folder (Grok's) are told apart.
+    // Its server says which run it serves.
     const mcp = { command: base.command, args: [...base.args, "mcp", "--ai-run", id] };
     const session = crypto.randomUUID();
     const vars = {
@@ -232,13 +215,8 @@ export class AiRuns {
       session,
       mcpCommandJson: JSON.stringify(mcp.command),
       mcpArgsJson: JSON.stringify(mcp.args),
-      mcpArgvJson: JSON.stringify([mcp.command, ...mcp.args]),
       mcpServersJson: JSON.stringify({ mcpServers: { beacon: { command: mcp.command, args: mcp.args } } }),
     };
-    for (const [file, content] of Object.entries(app.files ?? {})) {
-      mkdirSync(dirname(join(dir, file)), { recursive: true });
-      writeFileSync(join(dir, file), fill(content, vars));
-    }
     const run: Run = { job: "", app, cli, dir, session: app.args.some((a) => a.includes("{session}")) ? session : "", project: p.path, comments: comments.map((c) => c.id) };
     this.#runs.set(id, run);
     const n = comments.length;
@@ -272,6 +250,21 @@ export class AiRuns {
     });
     run.job = job.id;
     return job;
+  }
+
+  /** A feature's own AI on the comments, as a task like an app's run; its changes are its own (`author`, its id). */
+  #work(p: OpenProject, worker: AiWorkerDef, commentIds: string[]): Job {
+    const comments = p.store.doc.comments.filter((c) => commentIds.includes(c.id));
+    if (!comments.length) throw new Error("no comments to send");
+    const n = comments.length;
+    return this.parts.startJob(p, "task", `${worker.name}: ${n} comment${n === 1 ? "" : "s"}`, (progress) =>
+      asAuthor(worker.id, async () => {
+        const { left: why } = await worker.run(comments, { ...this.workers.env(p), progress });
+        const left = comments.filter((c) => p.store.doc.comments.some((x) => x.id === c.id)).map((c) => c.id);
+        progress(1, left.length ? `${n - left.length} done, ${left.length} left${why.length ? `: ${why.join("; ")}` : ""}` : `${n} of ${n} done`);
+        return { message: why.join("\n"), done: n - left.length, left };
+      }),
+    );
   }
 
   /** Opens the run's session again in Terminal, to carry on talking to it. */
