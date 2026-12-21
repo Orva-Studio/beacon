@@ -12,13 +12,14 @@ feature lands and when it is checked.
 
 | What | Date | Commit | How |
 |---|---|---|---|
-| **The AI button** (sparkle, top right of the title bar) opens the AI panel in the right column in place of the properties (picking a clip gives them back): Ask (a prompt, suggestion chips that fill it, Ask AI) and History; Ask AI keeps the prompt as a comment over the whole video and sends it as Send to AI does (the remembered AI, or its picker) | 2026-12-20 | (this branch) | UI flow (`editor.test.ts`); panel screenshot looked at by the agent |
-| **Credits ring** beside the AI button while signed in to Beacon Cloud: fills with the credits used (green, amber past 80%, red at none left), asked for again when the window comes to the front; it opens the panel's Credits tab (plan, used and left, when they reset, this month by action, Upgrade or Manage) | 2026-12-20 | (this branch) | UI flow (the Settings › AI Cloud flow, a stand-in Cloud); screenshot looked at by the agent |
+| **The AI button** (sparkle, top right of the title bar) opens the AI panel in the right column in place of the properties (picking a clip gives them back): Ask (a prompt, suggestion chips that fill it, a full-width green Ask AI) and History; open, the button turns green and becomes the panel's tab, joined to it, and closes it again (no close button in the panel); Ask AI keeps the prompt as a comment over the whole video and sends it as Send to AI does (the remembered AI, or its picker) | 2026-12-20 | (this branch) | UI flow (`editor.test.ts`); panel and joint screenshots looked at by the agent |
+| **Credits ring** beside the AI button while signed in to Beacon Cloud: fills with the credits used (green, amber past 80%, red at none left), asked for again when the window comes to the front; it opens its own menu (plan, used and left, when they reset, this month by action, a full-width green Upgrade to the web app's upgrade page, Manage Plan on Pro, Sign Out) | 2026-12-20 | (this branch) | UI flow (the Settings › AI Cloud flow, a stand-in Cloud); menu screenshot looked at by the agent; Sign Out not clicked headless |
+| **The leader popup shows 12 rows at most**: over that, a new learned one and those used latest stay, in their usual order; the rest still work and are counted under them (Settings › Shortcuts); a leader use records its day | 2026-12-20 | (this branch) | UI flows (the leader key's), core test (`learned.test.ts`) |
 | **Done comments are kept**: `comment_done` moves a comment to the project's history with who did it (the AI app's name; none, you), when and a note; History lists them newest first and a click goes there; undone exactly; schema 8 | 2026-12-19 | (this branch) | core test (`comments.test.ts`); History screenshot looked at by the agent |
 
 ### Not checked yet
 
-- By hand: open the AI panel from the sparkle top right, pick a chip, Ask AI with Claude Code or Codex chosen; when it's done, the History tab shows what it did and where. Signed in to Beacon Cloud, the ring shows your real credits and opens Credits.
+- By hand: open the AI panel from the sparkle top right, pick a chip, Ask AI with Claude Code or Codex chosen; when it's done, the History tab shows what it did and where. Signed in to Beacon Cloud, the ring shows your real credits and opens its menu; Upgrade opens the upgrade page, Sign Out signs out and the ring goes. Press : and see at most 12 rows, the ones you use kept.
 
 ## Style previews play as videos (`feat/motion-styles`)
 

@@ -1185,24 +1185,33 @@ test.skipIf(skip)("Settings › AI opens on Beacon Cloud: Sign In goes through t
     await page.evaluate("document.querySelector('[data-cloud-sign-in]').click()");
     await page.until("document.querySelector('[data-cloud-email]')?.textContent === 'ada@example.com'", 10000);
     expect(await page.evaluate<string>("document.querySelector('[data-cloud-credits]').textContent")).toContain("412 left");
-    // Signed in, the top bar's ring fills with the credits used (88 of 500), and opens them in the AI panel.
+    // Signed in, the top bar's ring fills with the credits used (88 of 500), and opens them in its own menu, not the AI panel.
     await page.evaluate("window.dispatchEvent(new Event('focus'))");
     await page.until("document.querySelector('[data-credits-ring]')?.dataset.creditsRing === '18'", 5000);
     await page.evaluate("document.querySelector('[data-credits-ring]').click()");
-    await page.until("!!document.querySelector('[data-ask-ai-credits]')", 5000);
-    const credits = await page.evaluate<string>("document.querySelector('[data-ask-ai-credits]').textContent");
+    await page.until("!!document.querySelector('[data-credits-menu]')", 5000);
+    expect(await has("[data-ask-ai-panel]")).toBe(false);
+    const credits = await page.evaluate<string>("document.querySelector('[data-credits-menu]').textContent");
     expect(credits).toContain("88 used · 412 left");
     expect(credits).toContain("Motion graphic28");
-    await page.evaluate("window.harness.replica.askAi(undefined)");
+    expect(await has("[data-credits-sign-out]")).toBe(true);
+    // Upgrade, full width under it, opens the web app's upgrade page.
+    const widths = await page.evaluate<[number, number]>("[document.querySelector('[data-ask-ai-account]'), document.querySelector('[data-credits-menu]')].map((e) => e.getBoundingClientRect().width)");
+    expect(widths[0]).toBeGreaterThan(widths[1] - 30);
+    await page.evaluate("document.querySelector('[data-ask-ai-account]').click()");
+    await arrived(() => opened.length === 2);
+    expect(opened[1]).toBe("https://app.beaconedit.com/?page=upgrade");
+    await page.evaluate("document.querySelector('[data-credits-ring]').click()");
+    await page.until("!document.querySelector('[data-credits-menu]')");
     expect(await page.evaluate<string[]>("[...document.querySelectorAll('[data-cloud-edit]')].map((e) => e.textContent)")).toEqual([expect.stringContaining("Launch video"), expect.stringContaining("Short")]);
     await page.evaluate("document.querySelector('[data-cloud-edit=\"job-c\"]').click()");
-    await arrived(() => opened.length === 2);
-    expect(opened[1]).toBe("https://app.beaconedit.com/?edit=job-a");
+    await arrived(() => opened.length === 3);
+    expect(opened[2]).toBe("https://app.beaconedit.com/?edit=job-a");
     // The skills kept there, each opening the web app's Skills page.
     await page.until("document.querySelector('[data-cloud-skill=\"skl-1\"]')?.textContent === 'Paper cutout'");
     await page.evaluate("document.querySelector('[data-cloud-account]').click()");
-    await arrived(() => opened.length === 3);
-    expect(opened[2]).toBe("https://app.beaconedit.com/?page=account");
+    await arrived(() => opened.length === 4);
+    expect(opened[3]).toBe("https://app.beaconedit.com/?page=account");
     // Sign Out: signed out again.
     // Your Keys and back: the account shows at once, read again behind it; the beta's access token isn't offered.
     const toTab = (id: string) => page.evaluate(`document.querySelector('[data-ai-tab] [data-option="${id}"]').click()`);
@@ -2367,6 +2376,10 @@ test.skipIf(skip)("the leader key: : shows the keys that can follow; : c r label
   const shown = await page.evaluate<string[]>("[...document.querySelectorAll('[data-leader-next]')].map((e) => e.textContent)");
   expect(shown).toContain("ADelete Audio");
   expect(shown).toContain("CColor Label›");
+  // At most 12 rows: the rest, used least lately, still work and are counted under them.
+  const firsts = new Set((await ui.core.shortcuts()).flatMap((x) => x.keys).filter((k) => k.key === ":" && k.then?.length).map((k) => k.then![0]!.key.toLowerCase()));
+  expect(shown.length).toBe(Math.min(12, firsts.size));
+  if (firsts.size > 12) expect(await page.evaluate<string>("document.querySelector('[data-leader-more]')?.textContent ?? ''")).toStartWith(`${firsts.size - 12} more`);
   // Cut out of the native canvas, which draws over the page: over the whole popup, else the canvas hides its top.
   const covered = await page.evaluate<boolean>(`(() => {
     const box = document.querySelector('[data-leader]').getBoundingClientRect();
@@ -2664,7 +2677,9 @@ test.skipIf(skip)("the leader key's AI tools and Rectangle: : r opens Remove Ret
   await page.key(":", "Semicolon", ["shift"]);
   await page.until("!!document.querySelector('[data-leader]')");
   const shown = await page.evaluate<string[]>("[...document.querySelectorAll('[data-leader-next]')].map((e) => e.textContent)");
-  for (const s of ["RRemove Retakes…", "GMotion Graphic", "BB-roll", "KCaptions", "NAdd Rectangle"]) expect(shown).toContain(s);
+  // Listed, or past the 12 rows (used least lately) and counted under them: they work either way, as below.
+  const more = await page.evaluate<boolean>("!!document.querySelector('[data-leader-more]')");
+  for (const s of ["RRemove Retakes…", "GMotion Graphic", "BB-roll", "KCaptions", "NAdd Rectangle"]) expect(shown.includes(s) || more).toBe(true);
   expect(shown.some((s) => s.includes("Filler"))).toBe(false);
   await page.key("Escape", "Escape");
   await page.until("!document.querySelector('[data-leader]')");

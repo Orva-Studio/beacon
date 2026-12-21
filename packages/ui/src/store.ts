@@ -97,7 +97,7 @@ export interface ViewState {
   /** Send to AI's picker, while open. */
   aiPicker?: boolean;
   /** The AI panel by the timeline, while open, on its tab. */
-  askAi?: "ask" | "history" | "credits";
+  askAi?: "ask" | "history";
   /** The keys of a sequence pressed so far (the leader key, :), its next keys shown until one is pressed. */
   leader?: string;
   /** Imports under way or just finished, by id, until their panel is dismissed. */
@@ -323,7 +323,7 @@ export const replica = {
   aiPicker(open: boolean) {
     set({ aiPicker: open });
   },
-  askAi(tab: "ask" | "history" | "credits" | undefined) {
+  askAi(tab: "ask" | "history" | undefined) {
     set({ askAi: tab });
   },
   dismissTask(id: string) {

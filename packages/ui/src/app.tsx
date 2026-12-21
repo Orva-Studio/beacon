@@ -479,7 +479,7 @@ function TopBar({ name, project, session, host, status, saved, preparing, effect
           {typeof zoom === "number" && !CANVAS_ZOOMS.includes(zoom) && <option value={zoom}>{zoom}%</option>}
         </Select>
       )}
-      {project && session && <AskAiButton account={cloudAccount} />}
+      {project && session && <AskAiButton account={cloudAccount} host={host} />}
     </div>
   );
 }
