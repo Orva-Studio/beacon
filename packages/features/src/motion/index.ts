@@ -988,8 +988,8 @@ export const motion = defineFeature({
       description: "Who writes motion graphics (Make) and their Auto prompts: OpenAI (the default), Claude, Gemini or Apple's model; picked in Settings › AI",
       options: [
         { id: "apple", title: "Apple, on this Mac", description: "Templates only: free, offline, plain" },
-        { id: "openai", title: "OpenAI", description: "Designs anything. About $0.10–0.20 a Make, on your key", secret: OPENAI, online: true },
-        { id: "claude", title: "Claude", description: "Designs anything. About $0.20–0.35 a Make, on your key", secret: ANTHROPIC, online: true },
+        { id: "openai", title: "OpenAI", description: "Designs anything, on your key", secret: OPENAI, online: true },
+        { id: "claude", title: "Claude", description: "Designs anything, on your key", secret: ANTHROPIC, online: true },
         { id: "gemini", title: "Gemini", description: "Designs anything, through OpenRouter, on your key", secret: OPENROUTER, online: true },
       ],
       default: "openai",

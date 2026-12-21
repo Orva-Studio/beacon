@@ -253,7 +253,6 @@ export function StylePicker({
   current,
   wide,
   planner,
-  cost,
   onPick,
   onImport,
   importError,
@@ -264,8 +263,6 @@ export function StylePicker({
   /** The project is landscape: 16:9 first. */
   wide: boolean;
   planner: string;
-  /** A Make's likely cost, dollars. */
-  cost: number;
   onPick: (id: string | null) => void;
   onImport: () => void;
   /** Why the last Import Style failed: shown here, the tab's own note being behind the dialog. */
@@ -346,7 +343,6 @@ export function StylePicker({
     for (const id of ids) host.run("motion.preview", { style: id, shape });
   };
   const box = shape === "wide" ? { w: CARD, h: Math.round((CARD * 9) / 16) } : { w: Math.round((CARD * 9) / 16), h: CARD };
-  const dollars = (n: number) => `$${n < 1 ? n.toFixed(2) : n.toFixed(2).replace(/\.00$/, "")}`;
   return (
     <Modal
       title="Motion Graphics Style"
@@ -410,7 +406,7 @@ export function StylePicker({
                       </Button>
                     )}
                     {!s.made && !inMaking && planner !== "apple" && (
-                      <Button look="quiet" onClick={() => make([s.id])} title={`About ${dollars(cost)} with ${who}, on your key`} data-style-make>
+                      <Button look="quiet" onClick={() => make([s.id])} title={`One short sample, made by ${who} on your key`} data-style-make>
                         Make Preview
                       </Button>
                     )}
@@ -436,7 +432,7 @@ export function StylePicker({
           {planner !== "apple" && missing.length > 1 && (
             <div className="ml-auto">
               <Button look="quiet" onClick={() => make(missing.map((s) => s.id))} title={`One short sample in each, made by ${who} on your key`} data-style-make-all>
-                Make {missing.length} Previews · about {dollars(cost * missing.length)}
+                Make {missing.length} Previews
               </Button>
             </div>
           )}

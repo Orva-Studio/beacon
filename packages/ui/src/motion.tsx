@@ -18,14 +18,6 @@ export const isEmptyMotion = (c: Clip) => c.type === "motion" && !c.assetId;
 /** Images a reference can be: motion.refer's. */
 const REFERENCE_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "gif"];
 
-/** What a Make by OpenAI or Claude is likely to cost: the average of the project's Makes by it so far, else a typical one. */
-function typicalCost(project: Project, by: string): number {
-  const costs = project.tracks
-    .flatMap((t) => t.clips)
-    .flatMap((c) => (c.type === "motion" ? (c.props.motion as MotionProps).takes.flatMap((t) => (t.cost && (t.by ?? "openai") === by ? [t.cost] : [])) : []));
-  return costs.length ? costs.reduce((a, b) => a + b, 0) / costs.length : by === "claude" ? 0.3 : 0.15;
-}
-
 /** A take in the Take menu: its prompt, in a few words. */
 const takeName = (t: MotionProps["takes"][number]) => (t.prompt.length > 50 ? `${t.prompt.slice(0, 50)}…` : t.prompt) || "Untitled";
 
@@ -62,7 +54,6 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
   const reference = m.reference ? project.assets[m.reference] : undefined;
   /** The page the shown take was drawn from, written beside its movie. */
   const page = ((id) => (id ? project.assets[id]?.path.replace(/\.mov$/, ".html") : undefined))(m.takes[m.shown]?.assetId);
-  const cost = typicalCost(project, planner ?? "openai");
   const skills = useQuery<CustomStyle[]>(host, "motion.skills", {}, useView((v) => v.preferences.find((p) => p.id === "motionSkills")?.value)) ?? [];
   // Signed in to Beacon Cloud, the skills kept there too (signed out or offline: none).
   // Read again once Settings closes, when the Mac is back online, and on coming back to Beacon: signing in ends in the
@@ -209,7 +200,7 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
       onClick={() => host.run("motion.make", { clip: clip.id })}
       data-motion-make
     >
-      {making ? "Making…" : `${m.takes.length ? "Make Again" : "Make"} · ${planner === "apple" ? "Free" : `~$${cost.toFixed(2)}`}`}
+      {making ? "Making…" : m.takes.length ? "Make Again" : "Make"}
     </Button>
   );
   const revise = (
@@ -223,7 +214,7 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
         onClick={() => host.run("motion.revise", { clip: clip.id, note: note.trim() })}
         data-motion-revise
       >
-        {writing || making ? "Revising…" : `Revise · ~$${cost.toFixed(2)}`}
+        {writing || making ? "Revising…" : "Revise"}
       </Button>
     </div>
   );
@@ -309,7 +300,6 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
             current={m.skill}
             wide={project.settings.width >= project.settings.height}
             planner={planner ?? "openai"}
-            cost={cost}
             onPick={(id) => {
               if (id !== (m.skill ?? null)) pickSkill(id);
               setPicking(false);

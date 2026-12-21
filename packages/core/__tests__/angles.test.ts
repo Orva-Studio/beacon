@@ -100,7 +100,7 @@ test.skipIf(!existsSync(TAKE) || !existsSync(IMAGE))("a camera angle: added over
 
   // Over the limit per generation (shared with B-roll), nothing is sent.
   await core.setPreference("brollLimit", "1");
-  await expect(core.run(h, "angle.generate", { clip: angle.id })).rejects.toThrow("over the $1.00 limit per generation");
+  await expect(core.run(h, "angle.generate", { clip: angle.id })).rejects.toThrow("over the limit per generation");
   await core.setPreference("brollLimit", "0");
   expect(predictions).toHaveLength(0);
 

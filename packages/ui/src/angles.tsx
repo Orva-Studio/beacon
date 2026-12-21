@@ -1,5 +1,5 @@
 import { assetName, type Clip, type Project, type Session } from "@beacon/model";
-import type { AngleProps, AngleState, AngleTakeInfo } from "@beacon/features";
+import type { AngleProps, AngleState } from "@beacon/features";
 import { useState } from "react";
 import { Button, Icon, ListSelect, Row, Section, Select, TextArea, Toggle } from "./controls";
 import { ANGLE_ART } from "./angle-art";
@@ -26,12 +26,11 @@ const VIEWS: { id: AngleProps["view"]; title: string }[] = [
   { id: "detail", title: "Detail (hands, desk)" },
 ];
 
-const dollars = (v: number) => `$${v.toFixed(2)}`;
 export const angleStateOf = (s: Session | undefined) => (s?.features.angles as AngleState | undefined) ?? { making: [], errors: {} };
 
 /**
  * An Angle clip's tab: the angle (view, handheld or locked, a few words), the room photos its track's angles use,
- * what generating costs, Generate (or a close-up by cropping, when the camera has the pixels) and the takes made.
+ * Generate (or a close-up by cropping, when the camera has the pixels) and the takes made.
  */
 export function AngleTab({ clip, project, session, host }: { clip: Clip; project: Project; session: Session; host: Host }) {
   const a = clip.props.angle as AngleProps;
@@ -55,7 +54,6 @@ export function AngleTab({ clip, project, session, host }: { clip: Clip; project
     if (r.ok && r.result && !photos.includes(r.result)) setPhotos([...photos, r.result].slice(0, 4));
   };
   const takes = a.takes.map((t) => t.assetId).filter((id) => project.assets[id]);
-  const info = (id: string) => project.assets[id]?.derived.angle as AngleTakeInfo | undefined;
   const over = !!estimate && estimate.limit > 0 && estimate.cost > estimate.limit;
   const ready = !!estimate?.camera && !making && online && !over;
   const crop = a.view === "closeup" && estimate?.crop;
@@ -115,7 +113,7 @@ export function AngleTab({ clip, project, session, host }: { clip: Clip; project
           (crop || over) && (
             <div className="mb-2 text-label text-text-muted" data-angle-cost>
               {crop && "Your camera is sharp enough to crop this close-up: free and in sync."}
-              {over && <span className="text-danger">About {dollars(estimate.cost)}: over your {dollars(estimate.limit)} limit per generation (Settings › AI).</span>}
+              {over && <span className="text-danger">Over your limit per generation (Settings › AI).</span>}
             </div>
           )
         )}
@@ -130,7 +128,6 @@ export function AngleTab({ clip, project, session, host }: { clip: Clip; project
               {takes.map((id) => (
                 <option key={id} value={id}>
                   {assetName(project.assets[id]!)}
-                  {info(id) ? ` · ${dollars(info(id)!.cost)}` : ""}
                 </option>
               ))}
             </Select>
@@ -149,7 +146,7 @@ export function AngleTab({ clip, project, session, host }: { clip: Clip; project
             onClick={() => host.run("angle.generate", { clip: clip.id })}
             data-angle-generate
           >
-            {making ? "Generating…" : `${crop ? "Generate Anyway" : takes.length ? "Generate Again" : "Generate"}${estimate?.camera ? ` · ~${dollars(estimate.cost)}` : ""}`}
+            {making ? "Generating…" : crop ? "Generate Anyway" : takes.length ? "Generate Again" : "Generate"}
           </Button>
         </div>
       </Section>

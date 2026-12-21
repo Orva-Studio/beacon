@@ -70,7 +70,7 @@ test.skipIf(!existsSync(VIDEO))("Auto Tune sends three frames of the clip with F
   expect(fx().params).toMatchObject({ warmth: 0.5, grain: 1 });
   const history = (await core.history(h)).undo;
   expect(history.length - steps).toBe(1);
-  expect(history.at(-1)).toMatch(/^Auto Tune Film Look \(\$0\.\d{3}\)$/);
+  expect(history.at(-1)).toBe("Auto Tune Film Look");
   await core.undo(h);
   expect(JSON.stringify(fx().params)).toBe(before);
 

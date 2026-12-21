@@ -350,7 +350,7 @@ const angleGenerate = defineAction({
     const title = model === "wan" ? WAN.title : SEEDANCE.title;
     const limit = Number(ctx.pref(LIMIT)) || 0;
     const resolution = RESOLUTIONS.some((r) => r.id === ctx.pref(RESOLUTION)) ? String(ctx.pref(RESOLUTION)) : "1080p";
-    if (limit > 0 && price > limit) throw new Error(`about $${price.toFixed(2)} for ${title} alone, over the $${limit.toFixed(2)} limit per generation set in Settings › AI`);
+    if (limit > 0 && price > limit) throw new Error(`${title} alone is over the limit per generation set in Settings › AI`);
     const track = ctx.project.tracks.find((t) => t.clips.some((c) => c.id === clip.id));
     const photos = ((track?.props?.angleRoom as { photos?: string[] } | undefined)?.photos ?? []).flatMap((p) => {
       const asset = ctx.project.assets[p];

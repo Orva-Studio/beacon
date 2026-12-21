@@ -4723,6 +4723,12 @@ The server's instructions point agents at https://beaconedit.com/llms.txt for qu
 resources (`beacon://docs/help/<page>`), copied from `beacon-site` at build time so they match the app's version and
 work offline. Not before an agent is seen failing for want of them.
 
+### No prices in the app (the user, 2026-12-21)
+
+With Beacon Cloud's credits, the app shows no dollars or cents on buttons, menus, takes or messages. The limit per
+generation in Settings › AI stays (a cap the user sets, still in dollars, on their own keys), and so do the estimates
+agents read over MCP, so they can ask before spending.
+
 ### Relight the camera after the take (the user, 2026-11-04; a future feature)
 The camera's light changed after recording: a key moved to the side, warmer or
 cooler, brighter on a dull UK evening, or matched to a generated angle or a

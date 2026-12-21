@@ -308,7 +308,7 @@ test.skipIf(!existsSync(AUDIO))("B-roll is a clip: added over the range in a reg
 
   // Over the limit set in Settings › AI, nothing is sent.
   await core.setPreference("brollLimit", String(estimate.total / 2));
-  await expect(core.run(h, "broll.generate", { clips: shots.map((c) => c.id) })).rejects.toThrow(/over the \$[\d.]+ limit per generation/);
+  await expect(core.run(h, "broll.generate", { clips: shots.map((c) => c.id) })).rejects.toThrow("over the limit per generation");
   await core.setPreference("brollLimit", "0");
   await expect(waitJob(core, jobOf(await core.run(h, "broll.generate", { clips: shots.map((c) => c.id) })))).rejects.toThrow(/no Replicate API token: add one in Settings › AI/);
   expect((await state())!.making).toEqual([]);
@@ -707,7 +707,7 @@ test("B-roll's models come from data/broll-models.json as read from GitHub: a mo
     await refreshModels();
     const p = await model();
     expect(p.options.map((o) => o.id)).toEqual([...shipped.models.map((m) => m.id), "veo-4"]);
-    expect(p.options.find((o) => o.id === "veo-4")!.description).toBe("About $0.30/s · 16:9 · 4–8 s shots");
+    expect(p.options.find((o) => o.id === "veo-4")!.description).toBe("16:9 · 4–8 s shots");
     expect(p.value).toBe("veo-4");
     expect(JSON.parse(readFileSync(join(cache, "broll-models.json"), "utf8")).default).toBe("veo-4");
     // Unreadable, or gone: the list stays as it was.

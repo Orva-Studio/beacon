@@ -209,16 +209,12 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     await page.until("!!document.querySelector('[data-motion-tab]')");
     await page.until("(document.querySelector('[data-motion-code]')?.textContent ?? '') === 'Write Code…'");
     expect(await page.evaluate<boolean>("!document.querySelector('[data-motion-revise]') && !document.querySelector('[data-motion-note]')")).toBe(true);
-    // OpenAI by default, its likely cost on Make; who makes it is chosen in Settings › AI, not on the tab.
-    await page.until("/^Make · ~\\$0\\.15$/.test(document.querySelector('[data-motion-make]')?.textContent ?? '')");
+    // Make says no price; who makes it is chosen in Settings › AI, not on the tab.
+    await page.until("document.querySelector('[data-motion-make]')?.textContent === 'Make'");
     await page.until("!document.querySelector('[data-motion-planner]')");
-    await ui.core.setSecret("anthropic-api-key", "sk-ant-test");
-    await ui.core.setPreference("motionPlanner", "claude");
-    await page.until("/^Make · ~\\$0\\.30$/.test(document.querySelector('[data-motion-make]')?.textContent ?? '')");
-    // Apple's model (the stand-in here) makes the rest of this flow: free.
+    // Apple's model (the stand-in here) makes the rest of this flow.
     await ui.core.setPreference("motionPlanner", "apple");
-    await page.until("(document.querySelector('[data-motion-make]')?.textContent ?? '') === 'Make · Free'");
-    await ui.core.setSecret("anthropic-api-key", null);
+    await page.until("window.harness.replica.get().preferences.find((p) => p.id === 'motionPlanner')?.value === 'apple'");
     // The tile writes Auto's prompt as it adds the clip (or says nothing is said there): Manual once that's done.
     await page.until("!document.querySelector('[data-motion-tab]').textContent.includes('Writing')", 10_000);
     await page.evaluate(`[...document.querySelectorAll('[data-motion-source] button')].find((b) => b.textContent === 'Manual').click()`);
@@ -310,7 +306,7 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     await page.click(...(await centre("[data-motion-make]")));
     // While it's made, the tab says the clip can still be edited.
     await page.until("!!document.querySelector('[data-motion-making-note]')", 10_000);
-    await page.until("(document.querySelector('[data-motion-make]')?.textContent ?? '') === 'Make Again · Free'", 20_000);
+    await page.until("(document.querySelector('[data-motion-make]')?.textContent ?? '') === 'Make Again'", 20_000);
     await page.until("!document.querySelector('[data-motion-making-note]')");
     // Made, the tab edits it: Apple's templates have no Revise, so the prompt and Make Again stay.
     await page.until("document.querySelector('[data-motion-tab]').dataset.motionMode === 'edit'");
@@ -406,7 +402,7 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     await page.until("!document.querySelector('[data-motion-code-dialog]')");
     // With OpenAI, a made graphic is edited by asking: Revise first, no Make Again.
     await ui.core.setPreference("motionPlanner", "openai");
-    await page.until("(document.querySelector('[data-motion-revise]')?.textContent ?? '') === 'Revise · ~$0.15'");
+    await page.until("(document.querySelector('[data-motion-revise]')?.textContent ?? '') === 'Revise'");
     expect(await page.evaluate<boolean>("document.querySelector('[data-motion-revise]').disabled && !document.querySelector('[data-motion-make]') && !document.querySelector('[data-motion-look]') && !document.querySelector('[data-motion-prompt]')")).toBe(true);
     await page.evaluate("document.querySelector('[data-motion-note]').focus()");
     await type("slower");
@@ -420,7 +416,7 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
   }
 }, 90_000);
 
-test.skipIf(skip)("Motion Graphics Style: the Style button opens the styles, a row each with its name on a card; their previews made when asked (one Make each, its cost said), then playing; 16:9 and 9:16 each made apart; Use picks one for the clip", async () => {
+test.skipIf(skip)("Motion Graphics Style: the Style button opens the styles, a row each with its name on a card; their previews made when asked (one Make each), then playing; 16:9 and 9:16 each made apart; Use picks one for the clip", async () => {
   const cache = join(dir, "style-cache");
   const openai = Bun.serve({
     port: 0,
@@ -456,7 +452,7 @@ test.skipIf(skip)("Motion Graphics Style: the Style button opens the styles, a r
     await page.click(...(await centre("[data-motion-style]")));
     await page.until("document.querySelector('[data-style-picker]')?.dataset.styleCount === '7'");
     expect(await page.evaluate<string>("[...document.querySelectorAll('[data-style-name]')].map((n) => n.textContent).join()")).toBe("Blue Glass,2D Pop,3D Diorama,Voxel Burst,2D Pop,Blue Glass,Runaway");
-    // The project is 16:9: its cards are. Beacon's own play at once; the user's aren't made yet, and making them says what it costs.
+    // The project is 16:9: its cards are. Beacon's own play at once; the user's aren't made yet, and can be.
     // Recordings and pages load as their cards come near the view: each scrolled to in turn.
     const allPlaying = async (n: number) => {
       await page.until("!!document.querySelector('[data-style-card]')");
@@ -476,7 +472,7 @@ test.skipIf(skip)("Motion Graphics Style: the Style button opens the styles, a r
     const card = "(() => { const r = document.querySelector('[data-style-card]').getBoundingClientRect(); return r.width > r.height; })()";
     expect(await page.evaluate<boolean>(card)).toBe(true);
     expect(await page.evaluate<number>("document.querySelectorAll('[data-style-make]').length")).toBe(3);
-    expect(await page.evaluate<string>("document.querySelector('[data-style-make-all]').textContent")).toBe("Make 3 Previews · about $0.45");
+    expect(await page.evaluate<string>("document.querySelector('[data-style-make-all]').textContent")).toBe("Make 3 Previews");
     await page.click(...(await centre("[data-style-make-all]")));
     await page.until("document.querySelectorAll('[data-style-making]').length === 3");
     // Made, each plays: its page in the frame, told the time on a loop. The one that navigates away is taken down.
@@ -5561,8 +5557,8 @@ test.skipIf(skip)("Camera Angle: the AI tile puts an Angle clip over the camera 
   expect(ticksToSeconds(angle()!.duration)).toBeLessThanOrEqual(3);
   await page.until("!!document.querySelector('[data-angle-view]')");
   expect(await page.evaluate<string>("document.querySelector('[data-angle-room-hint]').textContent")).toContain("Optional: up to four photos of your room");
-  // The price is on Generate, no line of text above it; Handheld or Locked is a toggle.
-  await page.until("/^Generate · ~\\$\\d+\\.\\d\\d$/.test(document.querySelector('[data-angle-generate]')?.textContent ?? '')");
+  // No price is shown; Handheld or Locked is a toggle.
+  await page.until("document.querySelector('[data-angle-generate]')?.textContent === 'Generate'");
   expect(await page.evaluate<boolean>("!!document.querySelector('[data-angle-cost]')")).toBe(false);
   expect(await page.evaluate<string>("document.querySelector('[data-angle-move] [aria-checked=true]').dataset.option")).toBe("handheld");
   const steps = (await ui.core.history(ui.handle)).undo.length;
@@ -6679,10 +6675,10 @@ test.skipIf(skip)("B-roll from the AI panel adds a clip over the range whose pro
     // No Style menu: the look is said in the prompt.
     expect(await has("[data-broll-style]")).toBe(false);
     expect(props()).not.toHaveProperty("style");
-    // The Model menu: Settings › AI's by default, each model with its price for this clip; one picked is the clip's.
+    // The Model menu: Settings › AI's by default, each model by its name, no price; one picked is the clip's.
     await page.until("!!document.querySelector('[data-broll-model]')");
-    expect(await page.evaluate<string>("document.querySelector('[data-broll-model] option').textContent")).toMatch(/^Default · Veo 3\.1 Fast · \$\d/);
-    // The menu can re-render between steps (its prices arrive): each pick waits for it, with the option, and is picked again if one was lost.
+    expect(await page.evaluate<string>("document.querySelector('[data-broll-model] option').textContent")).toBe("Default · Veo 3.1 Fast");
+    // The menu can re-render between steps (its models arrive): each pick waits for it, with the option, and is picked again if one was lost.
     const pick = async (value: string) => {
       const option = `[data-broll-model] option[value=${JSON.stringify(value)}]`;
       for (let i = 0; i < 3 && (props() as { model?: string }).model !== value; i++) {
@@ -6693,7 +6689,8 @@ test.skipIf(skip)("B-roll from the AI panel adds a clip over the range whose pro
       expect((props() as { model?: string }).model).toBe(value);
     };
     await pick("flux-3");
-    await page.until("(document.querySelector('[data-broll-generate]')?.textContent ?? '').includes('$')");
+    await page.until("document.querySelector('[data-broll-generate]')?.textContent === 'Generate'");
+    expect(await page.evaluate<string>("document.querySelector('[data-broll-tab]').textContent")).not.toContain("$");
     await pick("");
     // Written once: picking another clip and this one again doesn't write it anew.
     const written = readFileSync(writes, "utf8").length;
