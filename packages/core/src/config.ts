@@ -459,6 +459,11 @@ export class AppConfig {
     return this.#settings.load();
   }
 
+  /** As last read or written, without reading the file: for a check made on every command. */
+  knownSettings(): AppSettings {
+    return this.#settings.value;
+  }
+
   /** Reads the settings again after another process (an agent's core) may have written them, telling a change. */
   reloadSettings(): AppSettings {
     const changed = this.#settings.reload();

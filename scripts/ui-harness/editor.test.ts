@@ -2527,16 +2527,17 @@ test.skipIf(skip)(": u unlinks the selected recording (the user found it doing n
   await select([]);
 });
 
-test.skipIf(skip)("error reports: a first-run notice (release builds) until it is answered, Turn Off turning them off and OK keeping them; Settings › General's switch; an error nothing in the window caught, and a rejection, go to the main process", async () => {
+test.skipIf(skip)("error and usage reports: one first-run notice (release builds) until it is answered, Turn Off turning both off and OK keeping them; Settings › General's switches; an error nothing in the window caught, and a rejection, go to the main process", async () => {
   const on = async () => (await ui.core.settings()).errorReports;
   ui.reports.notice = true;
   const p = await openPage(ui.url);
   try {
     await p.until("!!document.querySelector('[data-error-reports-notice]')", 10_000);
     expect(await p.evaluate<string>("document.querySelector('[data-error-reports-notice]').textContent")).toContain("Never your files, their names, folders or keys");
+    expect(await p.evaluate<string>("document.querySelector('[data-usage-reports-notice]').textContent")).toContain("Never your work or what you type");
     await p.evaluate("document.querySelector('[data-error-reports-off]').click()");
     for (let i = 0; i < 50 && (await on()) !== false; i++) await Bun.sleep(20);
-    expect(await ui.core.settings()).toMatchObject({ errorReports: false, errorReportsNoticed: true });
+    expect(await ui.core.settings()).toMatchObject({ errorReports: false, errorReportsNoticed: true, usageReports: false, usageReportsNoticed: true });
     await p.until("!document.querySelector('[data-error-reports-notice]')");
     // Answered: a window opened afterwards doesn't ask again.
     const again = await openPage(ui.url);
@@ -2551,6 +2552,11 @@ test.skipIf(skip)("error reports: a first-run notice (release builds) until it i
     for (let i = 0; i < 50 && (await on()) !== true; i++) await Bun.sleep(20);
     expect(await on()).toBe(true);
     await page.until("document.querySelector('[data-error-reports]').getAttribute('aria-checked') === 'true'");
+    // And usage reports, its own switch beside it.
+    expect(await page.evaluate<string | null>("document.querySelector('[data-usage-reports]').getAttribute('aria-checked')")).toBe("false");
+    await page.evaluate("document.querySelector('[data-usage-reports]').click()");
+    for (let i = 0; i < 50 && (await ui.core.settings()).usageReports !== true; i++) await Bun.sleep(20);
+    expect((await ui.core.settings()).usageReports).toBe(true);
     await page.evaluate("[...document.querySelectorAll('button')].find((b) => b.textContent === 'Done').click()");
     // What the window couldn't catch reaches the main process, with its stack.
     ui.windowErrors.length = 0;
@@ -2565,7 +2571,7 @@ test.skipIf(skip)("error reports: a first-run notice (release builds) until it i
   } finally {
     p.close();
     ui.reports.notice = false;
-    await ui.core.setSettings({ errorReports: true });
+    await ui.core.setSettings({ errorReports: true, usageReports: true });
   }
 }, 40_000);
 

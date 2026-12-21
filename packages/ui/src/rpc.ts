@@ -98,6 +98,7 @@ export interface Init {
   keyLog?: boolean;
   /** Error reports would be sent and the user hasn't answered the first-run notice about them yet. */
   errorReportsNotice?: boolean;
+  usageReportsNotice?: boolean;
   /** BEACON_CRASH_TEST=window: the window throws an error nothing catches, to try error reports. */
   crashTest?: boolean;
 }

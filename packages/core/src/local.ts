@@ -93,6 +93,7 @@ import { registryInfo, UI_STATE } from "./registry-info";
 import { currentAuthor } from "./author";
 import { loadScriptEngine, runScript, SCRIPT_SECONDS, type ScriptHost } from "./script";
 import { Tasks } from "./tasks";
+import { UsageCounts } from "./usage";
 import { AiRuns, type AiRunsOptions } from "./ai-runs";
 import { assetThumbnail, clipThumbnail } from "./thumbnails";
 
@@ -179,6 +180,7 @@ export class LocalCore implements BeaconCore {
       for (const l of this.#appListeners) l(e);
     });
     this.#pref = this.#config.pref;
+    this.usage = new UsageCounts(join(this.#config.dir, "usage-reports"), () => this.#config.knownSettings().usageReports !== false);
     this.#owner = { ...(opts.name ? { name: opts.name } : {}), ...(opts.socket ? { socket: opts.socket } : {}), ...(opts.control ? { control: opts.control } : {}) };
     this.#reveal = opts.reveal ?? ((path) => void Bun.spawn(["/usr/bin/open", "-R", path]));
     this.#openUrl = opts.openUrl ?? ((url) => void Bun.spawn(["/usr/bin/open", url]));
@@ -451,6 +453,7 @@ export class LocalCore implements BeaconCore {
   /** Releases every lock; call on exit. */
   closeAll() {
     this.#jobs.cancelOf(undefined);
+    this.usage.flush();
     for (const p of this.#projects.values()) {
       // A drag's last change is saved after a pause; quitting must not lose it.
       if (p.saveTimer !== undefined) {
@@ -472,8 +475,21 @@ export class LocalCore implements BeaconCore {
     return this.#get(h).store.doc;
   }
 
+  /** What is used, by day, for usage reports (the app sends them). */
+  readonly usage: UsageCounts;
+  /** The drag last counted: its steps count once. */
+  #counted: string | undefined;
+
+  #count(command: string, opts: { dryRun?: boolean; coalesce?: string } = {}) {
+    if (opts.dryRun) return;
+    if (opts.coalesce !== undefined && opts.coalesce === this.#counted) return;
+    this.#counted = opts.coalesce;
+    this.usage.count(command, currentAuthor());
+  }
+
   async run(h: ProjectHandle, command: string, args: unknown, opts: RunOptions = {}): Promise<CommandResult> {
     const p = this.#get(h);
+    this.#count(command, opts);
     if (command === "project.settings.set" && (args as { standalone?: unknown } | null)?.standalone === true && !p.store.doc.settings.standalone && !opts.dryRun) {
       return this.#makeStandalone(p, args, opts);
     }
@@ -573,6 +589,7 @@ export class LocalCore implements BeaconCore {
     if (steps.some((s) => s.command === "project.settings.set" && (s.args as { standalone?: unknown } | null)?.standalone === true)) {
       throw new Error("standalone copies media into the project: run project.settings.set on its own, outside a transaction");
     }
+    for (const s of steps) this.#count(s.command, opts);
     const plain = steps.every((s) => !p.session.has(s.command) && !this.registry.actions.has(s.command));
     if (plain) {
       return this.#saved(p, p.store.transaction(label, (tx) => {
@@ -597,6 +614,7 @@ export class LocalCore implements BeaconCore {
    */
   async script(h: ProjectHandle, code: string, opts: { label?: string; dryRun?: boolean; seconds?: number } = {}): Promise<ScriptResult> {
     const p = this.#get(h);
+    this.#count("script", opts);
     const names = this.#scriptNames();
     const id = (name: string, kind: string) => {
       const found = names.get(name) ?? names.get(name.replaceAll("_", "."));
@@ -1361,6 +1379,8 @@ export class LocalCore implements BeaconCore {
   }
 
   async setSettings(patch: SettingsPatch): Promise<AppSettings> {
+    // Turned off: what was counted and not sent goes too.
+    if (patch.usageReports === false) this.usage.drop();
     return this.#config.setSettings(patch);
   }
 

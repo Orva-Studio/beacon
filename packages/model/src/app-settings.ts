@@ -30,6 +30,10 @@ export const AppSettingsSchema = z.object({
   errorReports: z.boolean().optional(),
   /** The first-run notice about error reports was answered. */
   errorReportsNoticed: z.boolean().optional(),
+  /** Usage reports (release builds only): each day, how many times each command was used, the user's and agents' apart; sent unless turned off. */
+  usageReports: z.boolean().optional(),
+  /** The first-run notice about usage reports was answered. */
+  usageReportsNoticed: z.boolean().optional(),
   /** Where Send to AI sends comments: a new run of an app (its id in `data/ai-apps.json`), or an open session by app and folder. */
   sendToAi: z.union([z.strictObject({ run: z.string() }), z.strictObject({ app: z.string(), cwd: z.string() })]).optional(),
 });

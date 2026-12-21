@@ -8,6 +8,7 @@ import { patchInfoPlist } from "./info-plist";
 import { checkForUpdates, checkForUpdatesSoon } from "./updates";
 import { crashReports, log, logTail, startLog } from "./log";
 import { createReporter, envelope, feedbackEvent, reportNewCrashes } from "./error-reports";
+import { sendUsage } from "./usage-reports";
 
 const appVersion = await Updater.localInfo.version().catch(() => "unknown");
 startLog(appVersion);
@@ -91,6 +92,15 @@ const reportError = (e: unknown, mechanism: "onerror" | "onunhandledrejection") 
 process.prependListener("uncaughtException", (e) => reportError(e, "onerror"));
 process.on("unhandledRejection", (e) => reportError(e, "onunhandledrejection"));
 void reporter.sendPending();
+// Usage reports: release builds only, as error reports (BEACON_USAGE_REPORTS=1 from a dev build, 0 never); the finished
+// days, at launch and every few hours after.
+const usageAvailable = process.env.BEACON_USAGE_REPORTS === "1" || (channel !== "dev" && process.env.BEACON_USAGE_REPORTS !== "0");
+const sendUsageNow = async () => {
+  if (!usageAvailable || (await core.settings()).usageReports === false) return;
+  await sendUsage({ days: core.usage.finished(), context: { version: appVersion, channel, macos, arch: process.arch }, sent: (day) => core.usage.sent(day) }).catch((e: unknown) => log("warn", "usage not sent:", e));
+};
+void sendUsageNow();
+setInterval(() => void sendUsageNow(), 6 * 3600_000).unref?.();
 if (reportsAvailable && bundle) {
   const crashDir = join(homedir(), "Library/Logs/DiagnosticReports");
   void reportNewCrashes(reporter, crashReports().names, join(core.configDir, "reported-crashes.json"), crashDir, bundle, (file, text) => {
@@ -495,6 +505,7 @@ function openWindow(): Win {
             keyLog: !!keyLog,
             socket,
             errorReportsNotice: reportsAvailable && !(await core.settings()).errorReportsNoticed,
+            usageReportsNotice: usageAvailable && !(await core.settings()).usageReportsNoticed,
             ...(process.env.BEACON_CRASH_TEST === "window" ? { crashTest: true } : {}),
           };
           return payload;
