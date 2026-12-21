@@ -4328,6 +4328,8 @@ Beacon's own. Decided:
 - **Built-in styles**: Blue Glass, 2D Pop, 3D Diorama ship with Beacon (`motion/builtin/*.md`), cleaned copies of the
   user's skills: design only, no client names, paths, approvals or sound/Instagram ids; Firecrawl's orange made
   neutral, Inter for the paid font. `~/skills` untouched. Listed first in the dialog, before the user's.
+- **Voxel Burst** (the user, 2026-12-21, from a reference reel): a fourth, its preview's page written by hand and only
+  recorded by the script.
 - **Their previews shipped made**: `bun scripts/style-previews.ts` makes each in 16:9 and 9:16 on the OpenAI key once
   (6 Makes, about $1) into `motion/builtin/previews.json`, kept with the text they were made from: a changed style
   text makes its preview stale until the script is run again. They play at once, no Make offered.

@@ -252,13 +252,13 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     process.env.BEACON_CLOUD_AUTH = `http://localhost:${cloud.server.port}`;
     try {
       // Beacon's own styles, always there.
-      expect(await listed()).toBe("Blue Glass,2D Pop,3D Diorama");
+      expect(await listed()).toBe("Blue Glass,2D Pop,3D Diorama,Voxel Burst");
       ui.send("settingsSheet", { exportColorSpace: "bt709", autoProxy: { recording: true, video: true }, proxyMode: "quiet", resources: [], preferences: await ui.core.preferences(), secrets: await ui.core.secrets(), tab: "general" });
       await page.until("!!document.querySelector('[data-section=\"ai\"]')");
       cloud.live.add("at-menu");
       await ui.core.setSecret("beacon-cloud-sign-in", JSON.stringify({ client: "c", access: "at-menu", refresh: "r", expires: Date.now() + 3600_000 }));
       await page.key("Escape", "Escape");
-      await listedSoon("Blue Glass,2D Pop,3D Diorama,Paper cutout");
+      await listedSoon("Blue Glass,2D Pop,3D Diorama,Voxel Burst,Paper cutout");
       await pickStyle("skl-1");
       await arrived(() => (motion().props.motion as { skill?: string }).skill === "skl-1");
       await page.until("document.querySelector('[data-motion-style]').textContent === 'Paper cutout'");
@@ -267,7 +267,7 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
       await page.until("document.querySelector('[data-motion-style]').textContent === 'None'");
       // Signed out, they're gone.
       await ui.core.setSecret("beacon-cloud-sign-in", null);
-      await listedSoon("Blue Glass,2D Pop,3D Diorama");
+      await listedSoon("Blue Glass,2D Pop,3D Diorama,Voxel Burst");
     } finally {
       await ui.core.setSecret("beacon-cloud-sign-in", null);
       delete process.env.BEACON_CLOUD_AUTH;
@@ -293,7 +293,7 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     await page.evaluate("document.querySelector('[data-style-import]').click()");
     await arrived(() => !!(motion().props.motion as { skill?: string }).skill);
     // Listed in the open dialog, picked, and with no preview yet: Apple's model makes none.
-    await page.until("[...document.querySelectorAll('[data-style-name]')].map((n) => n.textContent).join() === 'Blue Glass,2D Pop,3D Diorama,paper-cutout'");
+    await page.until("[...document.querySelectorAll('[data-style-name]')].map((n) => n.textContent).join() === 'Blue Glass,2D Pop,3D Diorama,Voxel Burst,paper-cutout'");
     await page.until("!!document.querySelector('[data-style-in-use]') && !document.querySelector('[data-style-make]')");
     await closeStyles();
     expect(ui.menus).toContain("chooseFile:md,markdown,txt");
@@ -454,23 +454,9 @@ test.skipIf(skip)("Motion Graphics Style: the Style button opens the styles, a r
     await page.until("!!document.querySelector('[data-motion-style]')");
     await page.evaluate("document.querySelector('[data-motion-style]').scrollIntoView({ block: 'center' })");
     await page.click(...(await centre("[data-motion-style]")));
-    await page.until("document.querySelector('[data-style-picker]')?.dataset.styleCount === '6'");
-    expect(await page.evaluate<string>("[...document.querySelectorAll('[data-style-name]')].map((n) => n.textContent).join()")).toBe("Blue Glass,2D Pop,3D Diorama,2D Pop,Blue Glass,Runaway");
+    await page.until("document.querySelector('[data-style-picker]')?.dataset.styleCount === '7'");
+    expect(await page.evaluate<string>("[...document.querySelectorAll('[data-style-name]')].map((n) => n.textContent).join()")).toBe("Blue Glass,2D Pop,3D Diorama,Voxel Burst,2D Pop,Blue Glass,Runaway");
     // The project is 16:9: its cards are. Beacon's own play at once; the user's aren't made yet, and making them says what it costs.
-    await page.until("document.querySelectorAll('[data-style-playing]').length === 3", 15_000);
-    // As the videos recorded from them, shipped: no page to start.
-    expect(await page.evaluate<number>("document.querySelectorAll('[data-style-card] video[data-style-playing]').length")).toBe(3);
-    expect(await page.evaluate<number>("document.querySelectorAll('[data-style-card] iframe').length")).toBe(0);
-    // 9:16's are loaded too before that tab is opened, so switching shows them at once.
-    const fetched = (end: string) => page.evaluate<number>(`performance.getEntriesByType('resource').filter((e) => e.name.includes('/style-previews/') && e.name.endsWith('${end}')).length`);
-    await page.until("performance.getEntriesByType('resource').filter((e) => e.name.includes('/style-previews/') && e.name.endsWith('-tall.mp4')).length === 3");
-    const card = "(() => { const r = document.querySelector('[data-style-card]').getBoundingClientRect(); return r.width > r.height; })()";
-    expect(await page.evaluate<boolean>(card)).toBe(true);
-    expect(await page.evaluate<number>("document.querySelectorAll('[data-style-make]').length")).toBe(3);
-    expect(await page.evaluate<string>("document.querySelector('[data-style-make-all]').textContent")).toBe("Make 3 Previews · about $0.45");
-    await page.click(...(await centre("[data-style-make-all]")));
-    await page.until("document.querySelectorAll('[data-style-making]').length === 3");
-    // Made, each plays: its page in the frame, told the time on a loop. The one that navigates away is taken down.
     // Recordings and pages load as their cards come near the view: each scrolled to in turn.
     const allPlaying = async (n: number) => {
       await page.until("!!document.querySelector('[data-style-card]')");
@@ -480,26 +466,41 @@ test.skipIf(skip)("Motion Graphics Style: the Style button opens the styles, a r
       }
       await page.until(`document.querySelectorAll('[data-style-playing]').length === ${n}`, 15_000);
     };
-    await allPlaying(5);
+    await allPlaying(4);
+    // As the videos recorded from them, shipped: no page to start.
+    expect(await page.evaluate<number>("document.querySelectorAll('[data-style-card] video[data-style-playing]').length")).toBe(4);
+    expect(await page.evaluate<number>("document.querySelectorAll('[data-style-card] iframe').length")).toBe(0);
+    // 9:16's are loaded too before that tab is opened, so switching shows them at once.
+    const fetched = (end: string) => page.evaluate<number>(`performance.getEntriesByType('resource').filter((e) => e.name.includes('/style-previews/') && e.name.endsWith('${end}')).length`);
+    await page.until("performance.getEntriesByType('resource').filter((e) => e.name.includes('/style-previews/') && e.name.endsWith('-tall.mp4')).length === 4");
+    const card = "(() => { const r = document.querySelector('[data-style-card]').getBoundingClientRect(); return r.width > r.height; })()";
+    expect(await page.evaluate<boolean>(card)).toBe(true);
+    expect(await page.evaluate<number>("document.querySelectorAll('[data-style-make]').length")).toBe(3);
+    expect(await page.evaluate<string>("document.querySelector('[data-style-make-all]').textContent")).toBe("Make 3 Previews · about $0.45");
+    await page.click(...(await centre("[data-style-make-all]")));
+    await page.until("document.querySelectorAll('[data-style-making]').length === 3");
+    // Made, each plays: its page in the frame, told the time on a loop. The one that navigates away is taken down.
+    await allPlaying(6);
     await page.until("!!document.querySelector('[data-style=\"skill-away\"] [data-style-left]') && !document.querySelector('[data-style=\"skill-away\"] iframe')");
     expect(readdirSync(cache, { recursive: true }).filter((f) => String(f).endsWith("-wide.html"))).toHaveLength(3);
     // Closed and opened again, a made preview isn't offered again.
     await page.key("Escape", "Escape");
     await page.until("!document.querySelector('[data-style-picker]')");
     await page.click(...(await centre("[data-motion-style]")));
-    await allPlaying(5);
+    await allPlaying(6);
     expect(await page.evaluate<number>("document.querySelectorAll('[data-style-make]').length")).toBe(0);
     // 9:16 is made apart: tall cards, only Beacon's made.
     await page.evaluate(`[...document.querySelectorAll('[data-style-shape] button')].find((b) => b.textContent === '9:16').click()`);
-    await page.until(`!${card} && document.querySelectorAll('[data-style-make]').length === 3 && document.querySelectorAll('[data-style-playing]').length === 3`, 15_000);
-    // Switched back and forth, nothing is loaded again: each of Beacon's six once.
-    await page.evaluate(`[...document.querySelectorAll('[data-style-shape] button')].find((b) => b.textContent === '16:9').click()`);
-    await page.until(`${card} && document.querySelectorAll('[data-style-card] video').length === 5`);
-    await page.evaluate(`[...document.querySelectorAll('[data-style-shape] button')].find((b) => b.textContent === '9:16').click()`);
-    await page.until(`!${card} && document.querySelectorAll('[data-style-card] video').length === 3`);
-    expect([await fetched("-wide.mp4"), await fetched("-tall.mp4")]).toEqual([3, 3]);
-    await page.click(...(await centre('[data-style="skill-glass"] [data-style-make]')));
+    await page.until(`!${card} && document.querySelectorAll('[data-style-make]').length === 3`, 15_000);
     await allPlaying(4);
+    // Switched back and forth, nothing is loaded again: each of Beacon's eight once.
+    await page.evaluate(`[...document.querySelectorAll('[data-style-shape] button')].find((b) => b.textContent === '16:9').click()`);
+    await page.until(`${card} && document.querySelectorAll('[data-style-card] video').length === 6`);
+    await page.evaluate(`[...document.querySelectorAll('[data-style-shape] button')].find((b) => b.textContent === '9:16').click()`);
+    await page.until(`!${card} && document.querySelectorAll('[data-style-card] video').length === 4`);
+    expect([await fetched("-wide.mp4"), await fetched("-tall.mp4")]).toEqual([4, 4]);
+    await page.click(...(await centre('[data-style="skill-glass"] [data-style-make]')));
+    await allPlaying(5);
     // Use picks it for the clip (and new ones), and closes.
     await page.click(...(await centre('[data-style="skill-glass"] [data-style-use]')));
     await page.until("!document.querySelector('[data-style-picker]')");

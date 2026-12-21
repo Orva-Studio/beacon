@@ -522,9 +522,10 @@ test("styles: each skill's preview made once per shape by the AI on the same sam
       ["beacon-blue-glass", true, true],
       ["beacon-2d-pop", true, true],
       ["beacon-3d-diorama", true, true],
+      ["beacon-voxel-burst", true, true],
       ["skill-pop", false, false],
     ]);
-    expect(all[3]).toEqual({ id: "skill-pop", name: "2D pop", description: "Flat colourful starfields.", builtIn: false, cloud: false, shape: "wide", made: false, making: false });
+    expect(all[4]).toEqual({ id: "skill-pop", name: "2D pop", description: "Flat colourful starfields.", builtIn: false, cloud: false, shape: "wide", made: false, making: false });
     // The list stays small (it is asked for again as Makes move on); each page is asked for on its own.
     expect(JSON.stringify(all).length).toBeLessThan(5_000);
     // Beacon's own play as the videos recorded from them, shipped beside the editor's page.
