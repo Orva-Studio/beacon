@@ -8110,7 +8110,7 @@ test.skipIf(skip)("Ask AI with Beacon Cloud: Do it with offers it signed out, le
     await page.until("document.querySelectorAll('[data-ask-ai-who] option').length === 3", 5000);
     expect(await page.evaluate<string[]>("[...document.querySelectorAll('[data-ask-ai-who] option')].map((o) => o.textContent)")).toEqual(["Beacon Cloud", "Claude", "Copy for an open session"]);
     await who("claude");
-    await page.until("document.querySelector('[data-ask-ai-about]').textContent.includes('on your plan') && !!document.querySelector('[data-ask-ai-suggestion=Music]')");
+    await page.until("document.querySelector('[data-ask-ai-who]').closest('label').title.includes('on your plan') && !!document.querySelector('[data-ask-ai-suggestion=Music]')");
     // Signed out: it says so, and its button opens Settings › AI instead.
     await who("beacon-cloud");
     await page.until("document.querySelector('[data-ask-ai-send]').textContent === 'Sign In…'");
@@ -8122,7 +8122,7 @@ test.skipIf(skip)("Ask AI with Beacon Cloud: Do it with offers it signed out, le
     for (const end = Date.now() + 10_000; Date.now() < end && !((await ui.core.appQuery("cloud.account")) as { signedIn: boolean }).signedIn; ) await Bun.sleep(50);
     await page.evaluate("window.dispatchEvent(new Event('focus'))");
     await page.until("document.querySelector('[data-ask-ai-send]')?.textContent === 'Ask AI'", 5000);
-    expect(await page.evaluate<string>("document.querySelector('[data-ask-ai-about]').textContent")).toContain("Uses your credits");
+    expect(await page.evaluate<string>("document.querySelector('[data-ask-ai-who]').closest('label').title")).toContain("Uses your credits");
     // Music is beyond it: not suggested.
     expect(await has("[data-ask-ai-suggestion=Music]")).toBe(false);
     ai.answer = (prompt) => {

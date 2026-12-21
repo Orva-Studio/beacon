@@ -4422,6 +4422,17 @@ Next:
   asked through `POST /mcp/app/ai` (beacon-cloud `web/ask.ts`), which holds credits, asks on Cloud's key and charges the
   real cost. Sent: the comments, what is attached to them, the words and timeline details; never media, paths or the user's memory. Not done, with
   a note naming Beacon's tool: music, sound effects, B-roll, cleaning the voice, bringing back cuts.
+- **Everything with Beacon Cloud, no other AI needed (the user, 2026-12-21; to design):** people without Claude or
+  ChatGPT get all of Ask AI on credits. Proposed, not decided: Cloud's model works in a loop with Beacon's own tools
+  (as Claude Code does over MCP) in place of one answer, with a credit limit per prompt; the one-answer recipe stays for
+  what it covers, being quicker and cheaper. Then the paid extras on Cloud's keys, each with its credits shown first:
+  music, voice cleaning, B-roll, camera angles.
+- **Local memory in Beacon Cloud (the user, 2026-12-21; another time):** the habits in Settings › Memory used by Cloud too,
+  both Ask AI in the app and edits made online. Today none is sent; it's the user's own writing, so say so where it's
+  turned on.
+- **First real prompt (2026-12-21, the server code run locally, a 1.9 s recording with no speech):** right answer, look
+  applied, music left with its note; 20 s, 5 cents, 3 credits, nearly all of it the model's reasoning (2,692 of 2,796
+  tokens). Still to try: a recording with speech, and less reasoning.
 - **Files on a prompt (the user, 2026-12-21; built):** scripts, notes and screenshots attached to Ask AI's prompt, kept
   in the project's `attachments` folder and on the comment (`files`, schema 9), read by agents with `comment_files` and
   sent to Beacon Cloud. Next: on timeline comments too; PDF and Word. A copy stays when its comment is deleted, so undo

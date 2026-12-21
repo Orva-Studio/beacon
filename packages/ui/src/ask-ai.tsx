@@ -22,7 +22,7 @@ const SUGGESTIONS = [
   { label: "Tighten for a Short", prompt: "Tighten this into a Short under 60 seconds: the strongest hook first, then the key points." },
 ];
 
-/** Who can do it, as the user knows them, and what it means for them. */
+/** Who can do it, as the user knows them, and what it means for them (the menu's tooltip). */
 const WHO: Record<string, { name: string; about: string }> = {
   [CLOUD]: { name: "Beacon Cloud", about: "Uses your credits. Cuts, pauses, captions, zooms, transitions, looks and motion graphics. It is sent your words and what you attach, never your video." },
   claude: { name: "Claude", about: "Claude Code works in the background, on your plan, with all of Beacon's tools." },
@@ -286,24 +286,18 @@ export function AskAiPanel({ project, host, account }: { project: Project; host:
               </button>
             ))}
           </div>
-          <p className="text-label text-text-muted">For one part of the video, leave a comment on the timeline instead. Each is sent along with this.</p>
-          <div className="flex flex-col gap-1.5">
-            <label className="flex items-center justify-between gap-2 text-label text-text-muted">
-              <span className="shrink-0">Do it with</span>
-              <Select value={who} onChange={(e) => setPicked(e.target.value)} data-ask-ai-who>
-                <option value={CLOUD}>Beacon Cloud</option>
-                {apps.filter((a) => a.id !== CLOUD).map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {WHO[a.id]?.name ?? a.name}
-                  </option>
-                ))}
-                <option value={COPY}>Copy for an open session</option>
-              </Select>
-            </label>
-            <p className="text-label text-text-muted" data-ask-ai-about>
-              {signIn ? "Sign in to use Beacon Cloud: no other AI app needed." : WHO[who]?.about}
-            </p>
-          </div>
+          <label className="flex items-center justify-between gap-2 text-label text-text-muted" title={WHO[who]?.about}>
+            <span className="shrink-0">Do it with</span>
+            <Select value={who} onChange={(e) => setPicked(e.target.value)} data-ask-ai-who>
+              <option value={CLOUD}>Beacon Cloud</option>
+              {apps.filter((a) => a.id !== CLOUD).map((a) => (
+                <option key={a.id} value={a.id}>
+                  {WHO[a.id]?.name ?? a.name}
+                </option>
+              ))}
+              <option value={COPY}>Copy for an open session</option>
+            </Select>
+          </label>
           <Button look="primary" disabled={!targets || (!signIn && !text.trim())} onClick={() => (signIn ? host.app("app.settings:ai") : void ask())} data-ask-ai-send>
             {signIn ? "Sign In…" : who === COPY ? "Copy" : "Ask AI"}
           </Button>
