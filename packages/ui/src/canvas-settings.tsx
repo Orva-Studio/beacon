@@ -68,9 +68,10 @@ function NumberField({ value, onCommit, title }: { value: number; onCommit: (v: 
  * Project Settings, laid out by shape: Landscape, Square or
  * Portrait, then that shape's sizes (presets, or Custom), Width and
  * Height with a padlock that keeps the shape, Background Color, Frame Rate and
- * Auto-normalize loudness. Used by Settings > Project and New Project.
+ * Auto-normalize loudness (`loudness`; New Project leaves it out: every new project has it, and it's turned off in
+ * Settings > Project). Used by Settings > Project and New Project.
  */
-export function CanvasSettings({ value, onChange }: { value: CanvasValues; onChange: (patch: Partial<CanvasValues>, label: string, key?: string) => void }) {
+export function CanvasSettings({ value, onChange, loudness = true }: { value: CanvasValues; onChange: (patch: Partial<CanvasValues>, label: string, key?: string) => void; loudness?: boolean }) {
   const shape = shapeOf(value.width, value.height);
   const presets = PRESETS.find(([group]) => group === shape)![1];
   const preset = presets.find(([w, h]) => w === value.width && h === value.height);
@@ -129,9 +130,11 @@ export function CanvasSettings({ value, onChange }: { value: CanvasValues; onCha
           </Select>
         </div>
       </SettingsRow>
-      <SettingsRow label="">
-        <Check label="Auto-normalize loudness" checked={value.normalize} onChange={(on) => onChange({ normalize: on }, "Auto-normalize Loudness")} />
-      </SettingsRow>
+      {loudness && (
+        <SettingsRow label="">
+          <Check label="Auto-normalize loudness" checked={value.normalize} onChange={(on) => onChange({ normalize: on }, "Auto-normalize Loudness")} />
+        </SettingsRow>
+      )}
     </div>
   );
 }

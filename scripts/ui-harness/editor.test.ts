@@ -941,7 +941,7 @@ test.skipIf(skip)("the Y dial tilts a clip in perspective and its outline follow
   await run("clip.set", { clips: [screen.id], props: { transform: { rotationY: 0 } } });
 });
 
-test.skipIf(skip)("New Project asks for a name, where (Choose…) and the canvas (presets); the project's name renames it", async () => {
+test.skipIf(skip)("New Project asks for a name, where (Choose…) and the canvas (presets), with Auto-normalize loudness always on; the project's name renames it", async () => {
   ui.send("newProjectSheet", { name: "Untitled Project", folder: "/Users/someone/Movies/Beacon" });
   await page.until("document.body.innerText.includes('New Project')");
   await type("Episode 12");
@@ -970,6 +970,8 @@ test.skipIf(skip)("New Project asks for a name, where (Choose…) and the canvas
   // Locked, the height keeps the shape.
   await page.until(`${dims} === '1440x2560'`);
   expect(await page.evaluate<string>(`document.querySelector('[data-lock]').dataset.lock`)).toBe("true");
+  // No Auto-normalize box: every new project has it (on, below); Settings › Project turns it off.
+  expect(await page.evaluate<boolean>("document.body.innerText.includes('Auto-normalize loudness')")).toBe(false);
   await page.click(...(await centre('[aria-label="Standalone project"]')));
   await page.until(`document.querySelector('[aria-label="Standalone project"]').getAttribute('aria-checked') === 'true'`);
   await page.evaluate(`[...document.querySelectorAll('button')].find((b) => b.textContent === 'Create').click()`);
@@ -4388,6 +4390,12 @@ test.skipIf(skip)("right-click on the canvas: a clip's menu over a clip, the can
   // What Project Settings… does in the app: its own dialog.
   ui.send("projectSettings", {});
   await page.until(`!!document.querySelector('[data-project-settings] [data-canvas-settings]')`);
+  // Auto-normalize loudness is here (not in New Project), on, and turns off the loudness target, undone exactly.
+  expect(ui.core.doc(ui.handle).settings.loudnessTarget).toBe(-18);
+  await page.evaluate(`document.querySelector('[data-project-settings] [aria-label="Auto-normalize loudness"]').click()`);
+  await arrived(() => ui.core.doc(ui.handle).settings.loudnessTarget === undefined);
+  await ui.core.undo(ui.handle);
+  await arrived(() => ui.core.doc(ui.handle).settings.loudnessTarget === -18);
   await page.key("Escape", "Escape");
   await run("selection.clear");
 });

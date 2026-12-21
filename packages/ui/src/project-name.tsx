@@ -71,7 +71,7 @@ function NewProjectDialog({ sheet, host }: { sheet: { name: string; folder: stri
         />
       </SettingsRow>
       <WhereRow folder={folder} host={host} onChange={(f) => (setFolder(f), setError(undefined))} />
-      <CanvasSettings value={canvas} onChange={(patch) => setCanvas({ ...canvas, ...patch })} />
+      <CanvasSettings value={canvas} loudness={false} onChange={(patch) => setCanvas({ ...canvas, ...patch })} />
       <StandaloneCheck checked={standalone} onChange={setStandalone} />
       <div className="mt-3 flex justify-end gap-2">
         <Button onClick={close}>Cancel</Button>
