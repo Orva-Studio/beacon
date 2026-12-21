@@ -8003,6 +8003,10 @@ test.skipIf(skip)("Send to AI: shown while there are comments; the first press a
     await run("comment.add", { start: 2, end: 3, text: "add the logo" });
     await page.until("document.querySelector('[data-send-to-ai-button]')?.textContent === 'Send to AI (2)'", 5000);
 
+    // The button and its ▾ are one: joined, the same height.
+    expect(await page.evaluate<number[]>("(() => { const [a, b] = ['button', 'choose'].map((k) => document.querySelector(`[data-send-to-ai-${k}]`).getBoundingClientRect()); return [Math.round(b.left - a.right), Math.round(b.height - a.height)]; })()")).toEqual([0, 0]);
+    await page.screenshot(join(dir, "send-to-ai-button.png"));
+
     await page.click(...(await centre("[data-send-to-ai-button]")));
     await page.until("!!document.querySelector('[data-send-to-ai-app=claude]')", 5000);
     // Beacon Cloud (signed out: it leads to signing in), Claude (installed here) and Copy; ChatGPT, not installed, isn't offered.
@@ -8012,7 +8016,8 @@ test.skipIf(skip)("Send to AI: shown while there are comments; the first press a
     await arrived(() => ui.copied.at(-1)?.includes("project_open") ?? false);
     expect(ui.copied.at(-1)).toContain(join(dir, "e2e.beproj"));
     expect(ui.copied.at(-1)).toContain(`[${comments()[1]!.id}] add the logo`);
-    expect(ui.menus).toContain(`setAppSettings:${JSON.stringify({ sendToAi: { run: "copy" } })}`);
+    // For that once: the usual is Settings' to change.
+    expect(ui.menus).not.toContain(`setAppSettings:${JSON.stringify({ sendToAi: { run: "copy" } })}`);
 
     // ▾ chooses again: a new run. It takes the comments, fades them, and says who is on it.
     await page.click(...(await centre("[data-send-to-ai-choose]")));
@@ -8092,10 +8097,20 @@ test.skipIf(skip)("Ask AI: the AI button opens a panel; a suggestion fills the p
   }
 }, 30_000);
 
-test.skipIf(skip)("Ask AI with Beacon Cloud: Do it with offers it signed out, leading to signing in; signed in, it does the prompt on the open project, says what it couldn't, and the choice is remembered", async () => {
+test.skipIf(skip)("Ask AI with Beacon Cloud: set in Settings › AI, the button says who it asks; signed out it signs in; signed in, it does the prompt on the open project and says what it couldn't", async () => {
   const comments = () => ui.core.doc(ui.handle).comments;
   const { server, browse, ai } = signInStandIn();
-  const who = (value: string) => page.evaluate(`(() => { const s = document.querySelector('[data-ask-ai-who]'); s.value = '${value}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  // Who does it is set in Settings › AI.
+  const who = async (value: string) => {
+    ui.send("settingsSheet", { exportColorSpace: "bt709", autoProxy: { recording: true, video: true }, proxyMode: "quiet", resources: [], preferences: await ui.core.preferences(), secrets: await ui.core.secrets(), tab: "ai" });
+    await page.until("!!document.querySelector('[data-ask-with]')", 5000);
+    const options = await page.evaluate<string[]>("[...document.querySelectorAll('[data-ask-with] option')].map((o) => o.textContent)");
+    await page.evaluate(`(() => { const s = document.querySelector('[data-ask-with]'); s.value = '${value}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await arrived(() => ui.menus.at(-1) === `setAppSettings:${JSON.stringify({ sendToAi: { run: value } })}`);
+    await page.screenshot(join(dir, "ask-with.png"));
+    await page.evaluate("[...document.querySelectorAll('button')].find((b) => b.textContent === 'Done').click()");
+    return options;
+  };
   const type = async (text: string) => {
     await page.evaluate(`(() => { const t = document.querySelector('[data-ask-ai-prompt]'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, ${JSON.stringify(text)}); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
     await page.until(`document.querySelector('[data-ask-ai-send]')?.disabled === false`, 5000);
@@ -8107,22 +8122,16 @@ test.skipIf(skip)("Ask AI with Beacon Cloud: Do it with offers it signed out, le
   setOpenPage((url) => void browse(url));
   try {
     await page.click(...(await centre("[data-ask-ai-button]")));
-    await page.until("document.querySelectorAll('[data-ask-ai-who] option').length === 3", 5000);
-    expect(await page.evaluate<string[]>("[...document.querySelectorAll('[data-ask-ai-who] option')].map((o) => o.textContent)")).toEqual(["Beacon Cloud", "Claude", "Copy for an open session"]);
-    await who("claude");
-    await page.until("document.querySelector('[data-ask-ai-who]').closest('label').title.includes('on your plan') && !!document.querySelector('[data-ask-ai-suggestion=Music]')");
-    // Signed out: it says so, and its button opens Settings › AI instead.
+    expect(await who("claude")).toEqual(["Beacon Cloud", "Claude", "Copy for an open session"]);
+    await page.until("document.querySelector('[data-ask-ai-send]').textContent === 'Ask Claude' && !!document.querySelector('[data-ask-ai-suggestion=Music]')", 5000);
+    // Signed out: its button signs in, in the browser.
     await who("beacon-cloud");
-    await page.until("document.querySelector('[data-ask-ai-send]').textContent === 'Sign In…'");
-    const menus = ui.menus.length;
+    await page.until("document.querySelector('[data-ask-ai-send]').textContent === 'Sign In to Beacon Cloud…'", 5000);
     await page.evaluate("document.querySelector('[data-ask-ai-send]').click()");
-    await arrived(() => ui.menus.slice(menus).includes("app:app.settings:ai"));
-
-    await ui.core.appQuery("cloud.signIn");
     for (const end = Date.now() + 10_000; Date.now() < end && !((await ui.core.appQuery("cloud.account")) as { signedIn: boolean }).signedIn; ) await Bun.sleep(50);
     await page.evaluate("window.dispatchEvent(new Event('focus'))");
-    await page.until("document.querySelector('[data-ask-ai-send]')?.textContent === 'Ask AI'", 5000);
-    expect(await page.evaluate<string>("document.querySelector('[data-ask-ai-who]').closest('label').title")).toContain("Uses your credits");
+    await page.until("document.querySelector('[data-ask-ai-send]')?.textContent === 'Ask Beacon Cloud'", 5000);
+    expect(await page.evaluate<string>("document.querySelector('[data-ask-ai-send]').title")).toContain("Uses your credits");
     // Music is beyond it: not suggested.
     expect(await has("[data-ask-ai-suggestion=Music]")).toBe(false);
     ai.answer = (prompt) => {
@@ -8136,7 +8145,6 @@ test.skipIf(skip)("Ask AI with Beacon Cloud: Do it with offers it signed out, le
     expect(ui.core.doc(ui.handle).doneComments!.at(-1)).toMatchObject({ by: "beacon-cloud", note: "Warmed the footage" });
     expect(ai.asked.length).toBe(1);
     expect((await ui.core.history(ui.handle)).undo.length).toBe(steps + 2);
-    expect(ui.menus).toContain(`setAppSettings:${JSON.stringify({ sendToAi: { run: "beacon-cloud" } })}`);
     // The panel stays, and History says who did it.
     await page.evaluate("document.querySelector('[data-ask-ai-tab=history]').click()");
     await page.until("document.querySelector('[data-ask-ai-history]')?.textContent.includes('Beacon Cloud')", 5000);
@@ -8144,7 +8152,7 @@ test.skipIf(skip)("Ask AI with Beacon Cloud: Do it with offers it signed out, le
     // One it can't do stays on the timeline, and the toast says why.
     ai.answer = (prompt) => ({ fixes: { [/(comment-\w+) on the whole video: calm music/.exec(prompt)![1]!]: { done: false, note: "Music is in the AI panel" } } });
     await page.evaluate("document.querySelector('[data-ask-ai-tab=ask]').click()");
-    await page.until("document.querySelector('[data-ask-ai-who]')?.value === 'beacon-cloud'", 5000);
+    await page.until("document.querySelector('[data-ask-ai-send]')?.textContent === 'Ask Beacon Cloud'", 5000);
     await type("calm music");
     await page.evaluate("document.querySelector('[data-ask-ai-send]').click()");
     await page.until("[...document.querySelectorAll('[data-task-done]')].some((t) => t.textContent === '0 done, 1 left: Music is in the AI panel')", 5000);
@@ -8172,6 +8180,8 @@ test.skipIf(skip)("Attach files to Ask AI's prompt: picked, dropped on the panel
   const assets = Object.keys(ui.core.doc(ui.handle).assets).length;
   const steps = (await ui.core.history(ui.handle)).undo.length;
   const copied = ui.copied.length;
+  const chosen = (await ui.core.settings()).sendToAi;
+  await ui.core.setSettings({ sendToAi: { run: "copy" } });
   try {
     await page.click(...(await centre("[data-ask-ai-button]")));
     await page.until("!!document.querySelector('[data-ask-ai-attach]')");
@@ -8198,7 +8208,7 @@ test.skipIf(skip)("Attach files to Ask AI's prompt: picked, dropped on the panel
     await count(2);
     expect(Object.keys(ui.core.doc(ui.handle).assets).length).toBe(assets);
 
-    await page.evaluate(`(() => { const s = document.querySelector('[data-ask-ai-who]'); s.value = 'copy'; s.dispatchEvent(new Event('change', { bubbles: true })); const t = document.querySelector('[data-ask-ai-prompt]'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, 'cut to my script'); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await page.evaluate(`(() => { const t = document.querySelector('[data-ask-ai-prompt]'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, 'cut to my script'); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
     await page.until("document.querySelector('[data-ask-ai-send]')?.disabled === false && document.querySelector('[data-ask-ai-send]').textContent === 'Copy'", 5000);
     await page.evaluate("document.querySelector('[data-ask-ai-send]').click()");
     await arrived(() => ui.copied.length > copied);
@@ -8208,6 +8218,7 @@ test.skipIf(skip)("Attach files to Ask AI's prompt: picked, dropped on the panel
     expect((await ui.core.commentFiles(ui.handle, c.id))[0]).toMatchObject({ text: "# Hook" });
     await count(0);
   } finally {
+    if (chosen) await ui.core.setSettings({ sendToAi: chosen });
     ui.chooseFile(null);
     await page.evaluate("window.harness.replica.askAi(undefined)");
     while ((await ui.core.history(ui.handle)).undo.length > steps) await ui.core.undo(ui.handle);

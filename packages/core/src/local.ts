@@ -1395,9 +1395,9 @@ export class LocalCore implements BeaconCore {
     this.#emit(p, { kind: "agentStatus", agent: agentName(agent), text: text.slice(0, 120) });
   }
 
-  async aiTargets(h: ProjectHandle): Promise<AiTargets> {
+  async aiTargets(h?: ProjectHandle): Promise<AiTargets> {
     const chosen = this.#config.settings().sendToAi;
-    this.#get(h);
+    if (h !== undefined) this.#get(h);
     return { ...(await this.#ai.targets()), ...(chosen ? { chosen } : {}) };
   }
 

@@ -8,6 +8,9 @@ import { type ButtonHTMLAttributes, type ComponentProps, type HTMLAttributes, ty
 const BUTTON = {
   /** A filled button (the top bar's Open…). */
   solid: "rounded-md bg-control px-2.5 py-1 text-text-strong hover:bg-tile-hover disabled:opacity-50 disabled:hover:bg-control",
+  /** A filled button's ▾ for its choices, the two in a row clipped to one shape (`SplitButton`). */
+  solidMain: "bg-control py-1 pr-2 pl-2.5 text-text-strong hover:bg-tile-hover",
+  solidMore: "flex items-center border-l border-divider bg-control px-1.5 text-text-strong hover:bg-tile-hover",
   /** The one action a sheet is for (Export, Done). */
   primary: "rounded-md bg-accent px-3 py-1 font-semibold text-accent-text hover:brightness-110 disabled:opacity-50 disabled:hover:brightness-100",
   /** Stopping something under way (a recording). */
@@ -22,6 +25,11 @@ const BUTTON = {
 
 export function Button({ look = "solid", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { look?: keyof typeof BUTTON }) {
   return <button type="button" {...props} className={BUTTON[look]} />;
+}
+
+/** A button and the ▾ beside it that changes what it does, as one: both `Button`s, `solidMain` then `solidMore`. */
+export function SplitButton({ children }: { children: ReactNode }) {
+  return <div className="flex items-stretch overflow-hidden rounded-md">{children}</div>;
 }
 
 const SELECT = {

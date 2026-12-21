@@ -8,12 +8,14 @@ import { CameraSyncControl, type SyncCheckHost } from "./sync-check";
 import { replica, useView } from "./store";
 import { TranscriptsSettings, type TranscriptsHost } from "./transcripts-settings";
 import { ShortcutsSettings, type ShortcutsHost } from "./shortcuts-settings";
+import type { Host } from "./app";
 import { MemorySettings, type MemoryHost } from "./memory-settings";
 
 export interface SettingsHost extends SyncCheckHost, TranscriptsHost, ShortcutsHost, MemoryHost {
   run(command: string, args?: unknown, label?: string): void;
   appQuery(name: string, args?: unknown): Promise<unknown>;
   setAppSettings(patch: SettingsPatch): void;
+  aiTargets: Host["aiTargets"];
   proxySpace(): Promise<number>;
   deleteAllProxies(): Promise<number>;
   chooseFolder(start: string): Promise<string | null>;
@@ -196,6 +198,7 @@ function SettingsWindow({ app: { tab: opening, devices, resources, preferences, 
               changed={setPrefs}
               keySet={(id, set) => setKeys((all) => all?.map((k) => (k.id === id ? { ...k, set } : k)))}
               waiting={waiting}
+              askWith={(run) => update({ sendToAi: { run } })}
               // Opened straight to AI (a missing key's Open Settings…, an agent): Your Keys; browsed to: Beacon Cloud.
               start={opening === "ai" ? "keys" : "cloud"}
             />

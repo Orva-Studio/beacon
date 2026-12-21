@@ -2,10 +2,10 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { AiTargets } from "@beacon/core";
 import type { Comment, Project } from "@beacon/model";
 import type { Host } from "./app";
-import { AiWorking, Button, Icon, Modal } from "./controls";
+import { AiWorking, Button, Icon, Modal, SplitButton } from "./controls";
 import { replica, useView, type ViewState } from "./store";
 
-export type SendHost = Pick<Host, "aiTargets" | "aiRun" | "copyText" | "setAppSettings" | "app">;
+export type SendHost = Pick<Host, "aiTargets" | "aiRun" | "copyText" | "setAppSettings" | "appQuery">;
 
 /** The comments a run still working has, space-separated (a string, so the timeline redraws only when it changes). */
 export const claimedComments = (v: ViewState) =>
@@ -30,7 +30,27 @@ export const CLOUD = "beacon-cloud";
 export function chosenRun({ apps, chosen }: AiTargets): string | undefined {
   if (!chosen) return undefined;
   if ("cwd" in chosen || chosen.run === COPY) return COPY;
-  return apps.find((a) => a.id === chosen.run)?.id;
+  // Beacon Cloud stays the choice signed out: asking leads to signing in.
+  return chosen.run === CLOUD ? CLOUD : apps.find((a) => a.id === chosen.run)?.id;
+}
+
+/** Who can do it, as the user knows them, and what it means for them (Settings › AI's note, Ask AI's tooltip). */
+export const WHO: Record<string, { name: string; about: string }> = {
+  [CLOUD]: { name: "Beacon Cloud", about: "Uses your credits. Cuts, pauses, captions, zooms, transitions, looks and motion graphics. It is sent your words and what you attach, never your video." },
+  claude: { name: "Claude", about: "Claude Code works in the background, on your plan, with all of Beacon's tools." },
+  codex: { name: "ChatGPT", about: "Codex works in the background, on your plan, with all of Beacon's tools." },
+  [COPY]: { name: "Copy", about: "Paste it into any AI you have open with Beacon connected." },
+};
+
+/** Who does it until the user sets one in Settings: their own AI before Beacon Cloud, which takes credits. */
+export const runOf = (targets: AiTargets): string => chosenRun(targets) ?? targets.apps.find((a) => a.id !== CLOUD)?.id ?? CLOUD;
+
+/** Starts signing in to Beacon Cloud, in the browser; the window reads the account again as it comes back. */
+export function signInToCloud(host: Pick<Host, "appQuery">) {
+  host.appQuery("cloud.signIn").then(
+    () => replica.status("Finish signing in in your browser, then come back"),
+    (e: Error) => replica.status(e.message),
+  );
 }
 
 function toCopy(host: SendHost, project: Project) {
@@ -61,6 +81,7 @@ export async function sendToAi(host: SendHost, project: Project, run?: string) {
   if (to === COPY) return toCopy(host, project);
   const app = targets.apps.find((a) => a.id === to);
   if (app) return toRun(host, app, unclaimed(project));
+  if (to === CLOUD) return signInToCloud(host);
   replica.aiPicker(true);
 }
 
@@ -80,14 +101,14 @@ export function SendToAi({ project, host }: { project: Project; host: SendHost }
         </span>
       )}
       {free > 0 && (
-        <>
-          <Button look="solid" title="Hand your comments to an AI app to do" onClick={() => void send()} data-send-to-ai-button>
+        <SplitButton>
+          <Button look="solidMain" title="Hand your comments to an AI app to do" onClick={() => void send()} data-send-to-ai-button>
             Send to AI ({free})
           </Button>
-          <Button look="icon" title="Choose where comments go" onClick={() => replica.aiPicker(true)} data-send-to-ai-choose>
-            <Icon name="caret-down" />
+          <Button look="solidMore" title="Choose where comments go" aria-label="Choose where comments go" onClick={() => replica.aiPicker(true)} data-send-to-ai-choose>
+            <Icon name="caret-down" size={14} />
           </Button>
-        </>
+        </SplitButton>
       )}
     </div>
   );
@@ -138,7 +159,7 @@ export function SendToAiPicker({ project, host }: { project: Project | undefined
               {!targets.apps.some((a) => a.id === CLOUD) &&
                 row(CLOUD, <AiWorking who="Beacon Cloud" working={false} />, "Run with Beacon Cloud", "Sign in to use it, on your credits", () => {
                   close();
-                  host.app("app.settings:ai");
+                  signInToCloud(host);
                 }, { "data-send-to-ai-app": CLOUD })}
               {targets.apps.map((a) =>
                 row(a.id, <AiWorking who={a.name} working={false} />, APPS[a.id]?.title ?? a.name, APPS[a.id]?.detail ?? "", () => {
@@ -147,7 +168,8 @@ export function SendToAiPicker({ project, host }: { project: Project | undefined
                 }, { "data-send-to-ai-app": a.id }),
               )}
               {row(COPY, <Icon name="copy" size={16} />, "Copy for an open session", "Paste it into any AI you have open with Beacon connected", () => {
-                choose(COPY);
+                // For this once: Settings › AI makes it the usual.
+                close();
                 toCopy(host, project);
               }, { "data-send-to-ai-copy": "" })}
             </div>

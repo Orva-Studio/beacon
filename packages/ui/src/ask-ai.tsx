@@ -3,9 +3,9 @@ import type { AiTargets } from "@beacon/core";
 import type { CloudAccount } from "@beacon/features";
 import { agentName, MOST_COMMENT_FILES, projectDuration, ticksToSeconds, type CommentFile, type DoneComment, type Project } from "@beacon/model";
 import type { Host } from "./app";
-import { Button, Icon, Select, Tab as TabButton, TextArea, type IconName } from "./controls";
+import { Button, Icon, Tab as TabButton, TextArea, type IconName } from "./controls";
 import { replica, useView } from "./store";
-import { chosenRun, CLOUD, COPY, sendToAi, type SendHost } from "./send-to-ai";
+import { CLOUD, COPY, runOf, sendToAi, signInToCloud, WHO, type SendHost } from "./send-to-ai";
 import { acceptFiles, base64 } from "./drop";
 import { SIDE_PANEL } from "./side-panel";
 
@@ -21,14 +21,6 @@ const SUGGESTIONS = [
   { label: "Music", prompt: "Put calm music under the whole video, ducked under my voice." },
   { label: "Tighten for a Short", prompt: "Tighten this into a Short under 60 seconds: the strongest hook first, then the key points." },
 ];
-
-/** Who can do it, as the user knows them, and what it means for them (the menu's tooltip). */
-const WHO: Record<string, { name: string; about: string }> = {
-  [CLOUD]: { name: "Beacon Cloud", about: "Uses your credits. Cuts, pauses, captions, zooms, transitions, looks and motion graphics. It is sent your words and what you attach, never your video." },
-  claude: { name: "Claude", about: "Claude Code works in the background, on your plan, with all of Beacon's tools." },
-  codex: { name: "ChatGPT", about: "Codex works in the background, on your plan, with all of Beacon's tools." },
-  [COPY]: { name: "Copy", about: "Paste it into any AI you have open with Beacon connected." },
-};
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
@@ -155,22 +147,21 @@ export function AskAiPanel({ project, host, account }: { project: Project; host:
   const tab = useView((v) => v.askAi);
   const [text, setText] = useState("");
   const [targets, setTargets] = useState<AiTargets>();
-  const [picked, setPicked] = useState<string>();
   const [files, setFiles] = useState<CommentFile[]>([]);
   const [fileError, setFileError] = useState<string>();
   const [over, setOver] = useState(false);
   const signedIn = account?.signedIn;
+  const settings = useView((v) => !!v.settings);
   useEffect(() => {
     if (tab !== "ask") return;
     let live = true;
     host.aiTargets().then((t) => live && setTargets(t), (e: Error) => replica.status(e.message));
     return () => void (live = false);
-  // oxlint-disable-next-line react-hooks/exhaustive-deps -- as Ask opens and as someone signs in or out, not on every host
-  }, [tab, signedIn]);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- as Ask opens, Settings closes and someone signs in or out, not on every host
+  }, [tab, signedIn, settings]);
   if (!tab) return null;
-  // The user's own AI before Beacon Cloud, which takes credits, until they choose.
   const apps = targets?.apps ?? [];
-  const who = picked ?? (targets && chosenRun(targets)) ?? apps.find((a) => a.id !== CLOUD)?.id ?? CLOUD;
+  const who = targets ? runOf(targets) : undefined;
   const cloud = who === CLOUD;
   const signIn = cloud && !!targets && !apps.some((a) => a.id === CLOUD);
   const done = [...(project.doneComments ?? [])].reverse();
@@ -196,9 +187,8 @@ export function AskAiPanel({ project, host, account }: { project: Project; host:
   };
   const ask = async () => {
     const prompt = text.trim();
-    if (!prompt || !targets) return;
-    if (signIn) return host.app("app.settings:ai");
-    host.setAppSettings({ sendToAi: { run: who } });
+    if (!prompt || !who) return;
+    if (signIn) return signInToCloud(host);
     const end = ticksToSeconds(projectDuration(project));
     host.run("comment.add", { start: 0, ...(end > 0 ? { end } : {}), text: prompt, ...(files.length ? { files } : {}) }, "Ask AI");
     setText("");
@@ -286,20 +276,9 @@ export function AskAiPanel({ project, host, account }: { project: Project; host:
               </button>
             ))}
           </div>
-          <label className="flex items-center justify-between gap-2 text-label text-text-muted" title={WHO[who]?.about}>
-            <span className="shrink-0">Do it with</span>
-            <Select value={who} onChange={(e) => setPicked(e.target.value)} data-ask-ai-who>
-              <option value={CLOUD}>Beacon Cloud</option>
-              {apps.filter((a) => a.id !== CLOUD).map((a) => (
-                <option key={a.id} value={a.id}>
-                  {WHO[a.id]?.name ?? a.name}
-                </option>
-              ))}
-              <option value={COPY}>Copy for an open session</option>
-            </Select>
-          </label>
-          <Button look="primary" disabled={!targets || (!signIn && !text.trim())} onClick={() => (signIn ? host.app("app.settings:ai") : void ask())} data-ask-ai-send>
-            {signIn ? "Sign In…" : who === COPY ? "Copy" : "Ask AI"}
+          {/* Who does it is set once, in Settings › AI: the button says who. */}
+          <Button look="primary" title={who && `${WHO[who]?.about} Change who does it in Settings › AI.`} disabled={!who || (!signIn && !text.trim())} onClick={() => (signIn ? signInToCloud(host) : void ask())} data-ask-ai-send={who}>
+            {signIn ? "Sign In to Beacon Cloud…" : !who ? "Ask AI" : who === COPY ? "Copy" : `Ask ${WHO[who]?.name}`}
           </Button>
         </>
       ) : tab === "history" ? (

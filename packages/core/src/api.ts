@@ -200,7 +200,7 @@ export interface AgentSessionInfo {
 export interface AiTargets {
   /** The AIs Beacon can start a run of: Beacon Cloud when signed in, then the AI apps installed; `resumable`: a run can be opened again in Terminal. */
   apps: { id: string; name: string; resumable: boolean }[];
-  /** The choice remembered from last time (Settings `sendToAi`). */
+  /** The one the user set in Settings › AI, or ran comments with last (`sendToAi`). */
   chosen?: AppSettings["sendToAi"];
 }
 
@@ -335,7 +335,7 @@ export interface BeaconCore {
    */
   agentStatus(h: ProjectHandle, text: string, session?: AgentSessionInfo): Promise<void>;
   /** Send to AI's choices: open sessions that have worked on this project, newest first, and the AI apps Beacon can start a run of. */
-  aiTargets(h: ProjectHandle): Promise<AiTargets>;
+  aiTargets(h?: ProjectHandle): Promise<AiTargets>;
   /** What the user attached to a comment: text as it is, images as a model takes them. */
   commentFiles(h: ProjectHandle, comment: string): Promise<AttachedFile[]>;
   /** Starts a run of an AI app (`aiTargets().apps`) on these comments, with Beacon's tools only: a job in the Tasks list. */

@@ -201,7 +201,7 @@ export function coreRequests(core: RequestCore, project: () => string | undefine
     undoAgents: () => edit((h) => core.undoAgents(h)),
     cancelExport: ({ id }) => done(() => core.cancelJob(id)),
     cancelJob: ({ id }) => done(() => core.cancelJob(id)),
-    aiTargets: () => answer(() => core.aiTargets(open())),
+    aiTargets: () => answer(() => core.aiTargets(project())),
     attachFile: (file) => answer(() => core.attachFile(open(), file)),
     aiRun: ({ app, comments }) => answer(async () => (await core.aiRun(open(), app, comments)).id),
     aiResume: ({ job }) => done(() => core.aiResume(job)),

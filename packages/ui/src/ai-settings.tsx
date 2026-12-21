@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { CloudAccount } from "@beacon/features";
-import type { PreferenceInfo, SecretInfo } from "@beacon/core";
+import type { AiTargets, PreferenceInfo, SecretInfo } from "@beacon/core";
 import { Button, NumberBox, Select, SettingsRow as Row, TextArea, TextInput, Toggle, Heading } from "./controls";
 import { styleFromFile, type CustomStyle } from "@beacon/features/ui";
 import { SecretRow, type TranscriptsHost } from "./transcripts-settings";
 import { whenOpened } from "./start-screen";
+import type { Host } from "./app";
+import { CLOUD, COPY, runOf, WHO } from "./send-to-ai";
 
 /** Beacon Cloud's web app, the account's page when it gives none. */
 export const CLOUD_APP = "https://app.beaconedit.com";
@@ -171,14 +173,49 @@ export interface WaitingChoice {
   back: () => void;
 }
 
+/** Who does Ask AI's prompts and the comments sent to AI: Beacon Cloud, the AI apps installed, or no one (copied). */
+function AskWith({ host, set }: { host: Pick<Host, "aiTargets">; set: (run: string) => void }) {
+  const [targets, setTargets] = useState<AiTargets>();
+  useEffect(() => {
+    let live = true;
+    host.aiTargets().then((t) => live && setTargets(t), () => {});
+    return () => void (live = false);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, when it opens
+  }, []);
+  if (!targets) return null;
+  const who = runOf(targets);
+  return (
+    <Row label="Ask AI With" hint={WHO[who]?.about}>
+      <div className="w-56">
+        <Select
+          value={who}
+          onChange={(e) => {
+            setTargets({ ...targets, chosen: { run: e.target.value } });
+            set(e.target.value);
+          }}
+          data-ask-with
+        >
+          {[CLOUD, ...["claude", "codex"].filter((id) => targets.apps.some((a) => a.id === id)), COPY].map((id) => (
+            <option key={id} value={id}>
+              {id === COPY ? "Copy for an open session" : WHO[id]!.name}
+            </option>
+          ))}
+        </Select>
+      </div>
+    </Row>
+  );
+}
+
 /**
  * Settings › AI: every API key Beacon keeps, and what B-roll is made with (the model, its resolution, a limit per
  * generation).
  */
-export function AiSettings({ prefs, secrets, host, changed, keySet, waiting, start = "cloud" }: {
+export function AiSettings({ prefs, secrets, host, changed, keySet, waiting, askWith, start = "cloud" }: {
   prefs: PreferenceInfo[];
   secrets: SecretInfo[];
-  host: TranscriptsHost & CloudHost;
+  host: TranscriptsHost & CloudHost & Pick<Host, "aiTargets">;
+  /** Sets who does Ask AI's prompts (`sendToAi`). */
+  askWith: (run: string) => void;
   /** The tab it opens on: Beacon Cloud, or Your Keys when it was opened to add a key. */
   start?: "cloud" | "keys";
   changed: (prefs: PreferenceInfo[]) => void;
@@ -220,6 +257,7 @@ export function AiSettings({ prefs, secrets, host, changed, keySet, waiting, sta
   const limit = Number(prefs.find((p) => p.id === "brollLimit")?.value ?? 0);
   return (
     <div className="flex flex-col gap-3" data-ai-settings>
+      <AskWith host={host} set={askWith} />
       <div className="w-72">
         <Toggle
           value={tab}
