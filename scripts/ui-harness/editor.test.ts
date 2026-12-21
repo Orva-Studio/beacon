@@ -1185,24 +1185,32 @@ test.skipIf(skip)("Settings › AI opens on Beacon Cloud: Sign In goes through t
     await page.evaluate("document.querySelector('[data-cloud-sign-in]').click()");
     await page.until("document.querySelector('[data-cloud-email]')?.textContent === 'ada@example.com'", 10000);
     expect(await page.evaluate<string>("document.querySelector('[data-cloud-credits]').textContent")).toContain("412 left");
-    // Signed in, the top bar's ring fills with the credits used (88 of 500), and opens them in its own menu, not the AI panel.
+    // Signed in, the top bar's ring fills with the credits used (88 of 500); it opens the AI panel on Credits, as its tab.
     await page.evaluate("window.dispatchEvent(new Event('focus'))");
     await page.until("document.querySelector('[data-credits-ring]')?.dataset.creditsRing === '18'", 5000);
     await page.evaluate("document.querySelector('[data-credits-ring]').click()");
-    await page.until("!!document.querySelector('[data-credits-menu]')", 5000);
-    expect(await has("[data-ask-ai-panel]")).toBe(false);
-    const credits = await page.evaluate<string>("document.querySelector('[data-credits-menu]').textContent");
-    expect(credits).toContain("88 used · 412 left");
-    expect(credits).toContain("Motion graphic28");
-    expect(await has("[data-credits-sign-out]")).toBe(true);
-    // Upgrade, full width under it, opens the web app's upgrade page.
-    const widths = await page.evaluate<[number, number]>("[document.querySelector('[data-ask-ai-account]'), document.querySelector('[data-credits-menu]')].map((e) => e.getBoundingClientRect().width)");
-    expect(widths[0]).toBeGreaterThan(widths[1] - 30);
+    await page.until("!!document.querySelector('[data-ask-ai-credits]')", 5000);
+    expect(await page.evaluate<string>("window.harness.replica.get().askAi")).toBe("credits");
+    expect(await page.evaluate<string | null>("document.querySelector('[data-credits-ring]').getAttribute('aria-pressed')")).toBe("true");
+    expect(await page.evaluate<string | null>("document.querySelector('[data-ask-ai-button]').getAttribute('aria-pressed')")).toBe("false");
+    // What's left leads; what they went on is a list, most first, with no bars (one pool, nothing capped).
+    expect(await page.evaluate<string>("document.querySelector('[data-credits-left]').textContent")).toBe("412 credits left");
+    const credits = await page.evaluate<string>("document.querySelector('[data-ask-ai-credits]').textContent");
+    expect(credits).toContain("88 of 500 used");
+    expect(await page.evaluate<string[]>("[...document.querySelectorAll('[data-credits-spent] li')].map((e) => e.textContent)")).toEqual(["Edit60", "Motion graphic28"]);
+    // Upgrade, full width, opens the web app's upgrade page.
+    const widths = await page.evaluate<[number, number]>("[document.querySelector('[data-ask-ai-account]'), document.querySelector('[data-ask-ai-credits]')].map((e) => e.getBoundingClientRect().width)");
+    expect(widths[0]).toBe(widths[1]);
     await page.evaluate("document.querySelector('[data-ask-ai-account]').click()");
     await arrived(() => opened.length === 2);
     expect(opened[1]).toBe("https://app.beaconedit.com/?page=upgrade");
+    // The sparkle moves the open panel to Ask; the ring again to Credits; the ring once more closes it.
+    await page.evaluate("document.querySelector('[data-ask-ai-button]').click()");
+    await page.until("!document.querySelector('[data-ask-ai-credits]') && !!document.querySelector('[data-ask-ai-prompt]')");
     await page.evaluate("document.querySelector('[data-credits-ring]').click()");
-    await page.until("!document.querySelector('[data-credits-menu]')");
+    await page.until("!!document.querySelector('[data-ask-ai-credits]')");
+    await page.evaluate("document.querySelector('[data-credits-ring]').click()");
+    await page.until("!document.querySelector('[data-ask-ai-panel]')");
     expect(await page.evaluate<string[]>("[...document.querySelectorAll('[data-cloud-edit]')].map((e) => e.textContent)")).toEqual([expect.stringContaining("Launch video"), expect.stringContaining("Short")]);
     await page.evaluate("document.querySelector('[data-cloud-edit=\"job-c\"]').click()");
     await arrived(() => opened.length === 3);
@@ -1221,6 +1229,18 @@ test.skipIf(skip)("Settings › AI opens on Beacon Cloud: Sign In goes through t
     await toTab("cloud");
     expect(await page.evaluate<string | null>("document.querySelector('[data-cloud-email]')?.textContent ?? null")).toBe("ada@example.com");
     await page.until("!document.querySelector('[data-cloud-updating]')");
+    // Sign Out on the Credits tab: signed out, the ring goes and the panel is back on Ask.
+    await page.evaluate("document.querySelector('[data-credits-ring]').click()");
+    await page.until("!!document.querySelector('[data-credits-sign-out]')");
+    await page.evaluate("document.querySelector('[data-credits-sign-out]').click()");
+    await page.until("!document.querySelector('[data-credits-ring]') && !!document.querySelector('[data-ask-ai-prompt]')", 5000);
+    await page.evaluate("window.harness.replica.askAi(undefined)");
+    // Signed in again, then out from Settings › AI (opened again, it reads the account again).
+    await toTab("keys");
+    await toTab("cloud");
+    await page.until("!!document.querySelector('[data-cloud-sign-in]')", 5000);
+    await page.evaluate("document.querySelector('[data-cloud-sign-in]').click()");
+    await page.until("document.querySelector('[data-cloud-email]')?.textContent === 'ada@example.com'", 10000);
     await page.evaluate("document.querySelector('[data-cloud-sign-out]').click()");
     await page.until("!!document.querySelector('[data-cloud-sign-in]')");
   } finally {
