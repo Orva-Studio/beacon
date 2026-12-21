@@ -4422,6 +4422,27 @@ Next:
   on the done comment).
 - Ties in with Watching comments (`feat/watch-comments`): a watching session marks each comment done the same way.
 - Open: a done comment shown faded on the timeline, or only in History.
+- **Credits as the panel's third tab, not a menu (the user, 2026-12-21):** the ring does what the sparkle does: it
+  opens the same right-column panel, on Credits, and becomes that tab, joined to the panel as the sparkle is; the
+  sparkle opens Ask. Nothing floats over the panel. Credits keeps what the menu has: plan, used and left, reset date, by
+  action, a full-width green Upgrade (the web app's upgrade page; Manage Plan on Pro) and Sign Out under it.
+- **What Ask AI can do (answered 2026-12-21):** it hands the prompt, as a comment, to the user's AI app, which edits
+  with the whole Beacon MCP: effects, captions, B-roll, music, settings, anything a tool does. Beacon Cloud as "Do it
+  with" (above) is narrower: the fix round's `FixAnswer` (cuts, motion, look, captions, voice, zooms, transitions,
+  music, sounds); widening it means a tool loop on Cloud's model, not one answer.
+
+### Auto-normalize loudness always on for new projects (the user, 2026-12-21; small)
+The user never unticks it. New projects get it on with no box in New Project; it stays in Settings › Project (and a
+clip's audio properties) for the rare project that wants it off (music only, audio already mastered).
+
+### Usage reports: which features people use (the user, 2026-12-21; candidate)
+To know what to cut. Counts only, once a day, to Better Stack through the error reports' own sender and redactor:
+each command, action, panel item and MCP tool by id with how many times, split into clicks and agent calls (a feature
+only agents use isn't unused), plus version and channel. No names, paths, prompts or text. Release builds only; off in
+Settings › General with error reports' switch beside it, and said on the first-run notice. Counted in the app where
+commands already run (`ProjectStore`, actions, the MCP server), kept in the config folder until sent. Decide cuts
+after a few months of beta users, not from the first weeks.
+
 
 ### Cheaper video and image models: Yir and BeatAPI, routed by price (the user, 2026-12-21; candidate, one to two days)
 Replicate costs several times what two gateways charge for the same models: Yir (yir.ai, images and video, already
