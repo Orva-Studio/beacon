@@ -4427,6 +4427,10 @@ Next:
   (as Claude Code does over MCP) in place of one answer, with a credit limit per prompt; the one-answer recipe stays for
   what it covers, being quicker and cheaper. Then the paid extras on Cloud's keys, each with its credits shown first:
   music, voice cleaning, B-roll, camera angles.
+- **Rough cut the Media Bin (the user, 2026-12-21; built):** for people with no Claude or ChatGPT: Ask Beacon Cloud
+  with nothing on the timeline lays out the Media Bin's footage in the order it was recorded (file times; audio left
+  out), transcribes it on the Mac, then does the prompt over all of it. Next: footage with no speech placed by what is
+  said; a credit estimate before a long shoot.
 - **Local memory in Beacon Cloud (the user, 2026-12-21; another time):** the habits in Settings › Memory used by Cloud too,
   both Ask AI in the app and edits made online. Today none is sent; it's the user's own writing, so say so where it's
   turned on.

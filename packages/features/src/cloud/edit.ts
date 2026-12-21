@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { projectDuration, ticksToSeconds, type AiWorkerDef, type AiWorkerEnv, type Comment, type Project } from "@beacon/model";
+import { statSync } from "node:fs";
+import { projectDuration, secondsToTicks, ticksToSeconds, type AiWorkerDef, type AiWorkerEnv, type Comment, type Project } from "@beacon/model";
 import { askCloud, CLOUD } from "./ask";
 import { SESSION } from "./auth";
 import { cutsOf, EPS, MOVE, NEAR, nearest, overlaps, pictures, speaker, stretch, transitionsOn, zoomsOn, type Pictures, type Span } from "./pictures";
@@ -291,17 +292,68 @@ function make(run: Run, env: AiWorkerEnv, answer: Answer, comments: Comment[], w
   return graphics;
 }
 
+/** Footage in the Media Bin, oldest first: a shoot's takes in the order they were recorded (the file's time), else imported. */
+function footage(doc: Project): string[] {
+  const when = (path: string) => {
+    try {
+      return statSync(path).mtimeMs;
+    } catch {
+      return Infinity;
+    }
+  };
+  // Not audio: a song or sound effect, laid end to end with the takes, would be cut as if it were talk.
+  return Object.values(doc.assets)
+    .filter((a) => a.kind === "recording" || a.kind === "video")
+    .map((a, i) => ({ id: a.id, i, at: when(a.path) }))
+    .toSorted((x, y) => x.at - y.at || x.i - y.i)
+    .map((a) => a.id);
+}
+
+/**
+ * With nothing on the timeline, a prompt is about the Media Bin's footage (a rough cut of a shoot): it is put on the
+ * timeline end to end, in the order it was recorded, and transcribed if it isn't yet. Returns how many were laid out.
+ */
+async function layOut(env: AiWorkerEnv): Promise<number> {
+  const doc = env.project();
+  if (doc.tracks.some((t) => t.clips.some((c) => c.assetId !== undefined))) return 0;
+  const ids = footage(doc);
+  if (!ids.length) throw new Error("there's nothing on the timeline or in the Media Bin to edit: import your footage first");
+  env.progress(0.02, `Putting ${ids.length === 1 ? "your footage" : `${ids.length} files`} on the timeline`);
+  env.edit(`Ask AI: the Media Bin on the timeline`, (run) => {
+    for (const asset of ids) {
+      const end = Math.max(0, ...env.project().tracks.flatMap((t) => t.clips.map((c) => ticksToSeconds(c.start + c.duration))));
+      run("asset.place", { asset, time: end });
+    }
+  });
+  return ids.length;
+}
+
+/** Until every medium heard on the timeline has its transcript: those not started are started. */
+async function transcribed(env: AiWorkerEnv) {
+  const waiting = () => (env.query("transcript.silences") as { waiting: string[] }).waiting;
+  const all = waiting();
+  for (let left = all; left.length; left = waiting()) {
+    env.progress(0.04 + (0.08 * (all.length - left.length)) / all.length, `Transcribing ${all.length === 1 ? "your footage" : `${all.length - left.length + 1} of ${all.length}`}`);
+    await env.analyze("transcript", left[0]!);
+    // Made but still waiting: it has none of its own to give (a stream left out), so asking again wouldn't change it.
+    if (waiting()[0] === left[0]) throw new Error("the footage's transcript couldn't be read: try Generate Transcript in its preview");
+  }
+}
+
 export const cloudWorker: AiWorkerDef = {
   id: CLOUD,
   name: "Beacon Cloud",
   ready: async ({ secret }) => !!(await secret(SESSION)),
   async run(comments, env) {
-    env.progress(0.05, "Reading what is said");
+    const laidOut = await layOut(env);
+    await transcribed(env);
+    env.progress(0.12, "Reading what is said");
     const spoken = () => env.query("transcript.get", { format: "words" }) as Word[];
     const words = spoken();
-    if (!words.length && (env.query("transcript.silences") as { waiting: string[] }).waiting.length) throw new Error("the video's transcript isn't ready yet: try again when it is");
     const looks = (env.query("filmLook.looks") as Look[]).filter((l) => !l.yours);
-    const asked = prompt(env.project(), comments, words.length ? (env.query("transcript.get", { pause: 0.6 }) as string) : "(nothing is said)", looks, comments.some((c) => c.files));
+    // Asked with nothing on the timeline: about all of it now.
+    const whole = (c: Comment) => (laidOut && c.end === undefined && c.start === 0 ? { ...c, end: secondsToTicks(ticksToSeconds(projectDuration(env.project()))) } : c);
+    const asked = prompt(env.project(), comments.map(whole), words.length ? (env.query("transcript.get", { pause: 0.6 }) as string) : "(nothing is said)", looks, comments.some((c) => c.files));
     const parts = [];
     for (const c of comments.filter((x) => x.files)) for (const f of await env.files(c.id)) {
       if ("image" in f) parts.push({ type: "text", text: `Attached to ${c.id}: ${f.name}` }, { type: "image_url", image_url: { url: `data:${f.mime};base64,${Buffer.from(f.image).toString("base64")}` } });

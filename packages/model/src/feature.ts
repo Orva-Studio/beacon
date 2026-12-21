@@ -616,6 +616,8 @@ export interface AiWorkerEnv extends Pick<TaskEnv, "progress" | "secret" | "save
    * The user's selection and open tabs are left alone: an action's own editor steps aren't run.
    */
   edit: <T>(label: string, make: (run: (command: string, args?: unknown) => unknown) => T) => T;
+  /** Makes an analysis of a medium (`transcript`), or waits for the one under way; throws why it can't, for the user. */
+  analyze: (key: string, asset: string) => Promise<void>;
   /** What the user attached to a comment. */
   files: (comment: string) => Promise<AttachedFile[]>;
   /** Runs an action that works in the background, and waits for it. */

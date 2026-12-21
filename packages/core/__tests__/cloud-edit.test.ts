@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { runTool, tool } from "@beacon/media";
@@ -151,3 +151,60 @@ test.skipIf(!existsSync(VIDEO) || !existsSync(AUDIO))("Beacon Cloud does the com
     void server.stop(true);
   }
 }, 90_000);
+
+test.skipIf(!existsSync(VIDEO) || !existsSync(AUDIO))("Ask Beacon Cloud with nothing on the timeline: the Media Bin's footage is laid out in the order it was recorded (its music left out), transcribed, then edited; laying it out is its own undo step", async () => {
+  let asked = "";
+  const server = Bun.serve({
+    port: 0,
+    async fetch(req) {
+      asked = ((await req.json()) as { messages: { content: string }[] }).messages[0]!.content;
+      const id = /(comment-\w+) on the whole video/.exec(asked)?.[1] ?? "none";
+      return Response.json({ message: { content: JSON.stringify({ keep: [[0, 1], [3, 3]], fixes: { [id]: { done: true, note: "Rough cut" } } }) }, credits: 4 });
+    },
+  });
+  process.env.BEACON_CLOUD_AUTH = `http://localhost:${server.port}`;
+  const session = JSON.stringify({ client: "c", access: "at-1", expires: Date.now() + 3600_000 });
+  const core = new LocalCore({ cacheDir: join(dir, "cache-bin"), configDir: join(dir, "config-bin"), ai: { clis: {} }, secrets: { get: async (id) => (id === "beacon-cloud-sign-in" ? session : undefined), set: async () => {} } });
+  try {
+    const h = await core.create({ path: join(dir, "bin.beproj") });
+    const empty = await core.aiRun(h, "beacon-cloud", [(await core.run(h, "comment.add", { start: 0, text: "rough cut" })).results[0] as string]);
+    await expect(empty.done).rejects.toThrow("import your footage first");
+    // Recorded second, then first; and a song.
+    const [second, first, song] = [join(dir, "b-second.mp4"), join(dir, "a-first.mp4"), join(dir, "song.m4a")];
+    for (const f of [second, first]) await runTool([tool("ffmpeg"), "-v", "error", "-i", VIDEO, "-i", AUDIO, "-map", "0:v", "-map", "1:a", "-t", "4", "-c", "copy", f]);
+    await runTool([tool("ffmpeg"), "-v", "error", "-i", AUDIO, "-t", "3", "-c", "copy", song]);
+    utimesSync(first, new Date(2026, 0, 1), new Date(2026, 0, 1));
+    utimesSync(second, new Date(2026, 0, 2), new Date(2026, 0, 2));
+    const got = await core.import(h, [second, song, first], { place: false });
+    for (const j of got.jobs) await core.cancelJob(j).catch(() => {});
+    const [, , a] = got.assets as [string, string, string];
+    const def = core.registry.jobAnalyzers.get("transcript")!;
+    mkdirSync(join(core.cacheDir, "derived"), { recursive: true });
+    // `a` has its transcript already; `b`'s is made now, by a stand-in transcriber.
+    const said = (w: string[]) => ({ streams: { 0: { model: "t", language: "en", words: w.map((text, i) => ({ text, start: i + 0.1, end: i + 0.8, p: 1 })), speech: [[0, 4]] } } });
+    const cache = (asset: string) => new DerivedData(core.registry, core.cacheDir, () => ({}) as never, (id) => (id === "transcriber" ? "apple" : "")).cacheFile(core.doc(h).assets[asset]!, def);
+    const real = def.analyze;
+    def.analyze = async (asset) => said(asset.id === a ? ["one", "two", "three", "four"] : ["five", "six", "seven", "eight"]) as never;
+    const c = (await core.run(h, "comment.add", { start: 0, text: "rough cut" })).results[0] as string;
+    // No Whisper model here: it says where to get one, with the footage laid out.
+    await expect((await core.aiRun(h, "beacon-cloud", [c])).done).rejects.toThrow("Transcripts need the Whisper large-v3-turbo speech model: download it in Settings › Transcripts, or choose Apple's transcriber there");
+    await core.undoAgents(h);
+    expect(core.doc(h).tracks.flatMap((t) => t.clips)).toEqual([]);
+    await core.setPreference("transcriber", "apple");
+    const steps = (await core.history(h)).undo.length;
+    writeFileSync(cache(a), JSON.stringify(said(["one", "two", "three", "four"])));
+    const job = await core.aiRun(h, "beacon-cloud", [c]);
+    expect(await job.done).toMatchObject({ done: 1, left: [] });
+    def.analyze = real;
+    expect(asked).toContain(`${c} on the whole video: rough cut`);
+    expect(asked).toMatch(/one two three four[^]*five six seven eight/);
+    const words = ((await core.query(h, "transcript.get", { format: "words" })) as { text: string }[]).map((w) => w.text);
+    expect(words).toEqual(["one", "two", "four"]);
+    expect(core.doc(h).tracks.flatMap((t) => t.clips).some((k) => k.assetId === got.assets[1])).toBe(false);
+    expect((await core.history(h)).steps.undo.slice(steps).map((s) => s.label)).toEqual(["Ask AI: the Media Bin on the timeline", "Ask AI: rough cut"]);
+    await core.close(h);
+  } finally {
+    delete process.env.BEACON_CLOUD_AUTH;
+    void server.stop(true);
+  }
+}, 60_000);

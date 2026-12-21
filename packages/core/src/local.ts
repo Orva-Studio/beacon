@@ -674,6 +674,17 @@ export class LocalCore implements BeaconCore {
           }),
         ).value,
       files: (comment) => this.commentFiles(p.path, comment),
+      analyze: async (key, asset) => {
+        let job;
+        try {
+          job = await this.analyze(open().path, key, asset);
+        } catch (e) {
+          // Said for agents; the user downloads it in Settings.
+          const need = /needs the (.+?) \(\d+ MB\), which isn't downloaded/.exec((e as Error).message);
+          throw need ? new Error(`${key === "transcript" ? "Transcripts need" : `${key} needs`} the ${need[1]}: download it in Settings › Transcripts, or choose Apple's transcriber there`) : e;
+        }
+        await job.done;
+      },
       finish: async (action, args) => {
         const { job } = this.#runNow(open(), action, args).results.at(-1) as { job: string };
         // Cancelling the worker cancels what it waits for.
