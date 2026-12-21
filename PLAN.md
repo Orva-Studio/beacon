@@ -4423,6 +4423,23 @@ Next:
 - Ties in with Watching comments (`feat/watch-comments`): a watching session marks each comment done the same way.
 - Open: a done comment shown faded on the timeline, or only in History.
 
+### Cheaper video and image models: Yir and BeatAPI, routed by price (the user, 2026-12-21; candidate, one to two days)
+Replicate costs several times what two gateways charge for the same models: Yir (yir.ai, images and video, already
+routes each job to its cheapest provider with failover; MiniMax H3 768p $0.0075/s against MiniMax's $0.08/s) and
+BeatAPI (beatapi.io, video and image models plus text models, music, speech and sound effects on one key). Both publish
+prices a program can read: Yir a Markdown page per model (`yir.ai/models/<slug>.md`) and a quote in its SDK, BeatAPI
+each capability's price with no key (Inspect) and `POST /v1/price-comparisons`.
+- **Prices checked centrally**: a scheduled job on the Beacon Cloud Worker reads both every few hours and publishes one
+  models file, each model with its price at each provider; the app reads it as it reads `data/broll-models.json` now.
+- **A router**: B-roll (and angles, image work) goes to the cheapest provider for the model, the other on failure;
+  Replicate kept as the last fallback or dropped.
+- **Beacon Cloud uses both**, through the router. **Your own key** (Settings › AI) offers one: BeatAPI, as its key also
+  covers motion graphics' text model and music.
+- **Credits stay fixed**: each action's credit cost from a ceiling price, so the numbers customers see don't move with
+  daily prices; lowered on purpose when costs fall for good (B-roll and angles likely cheaper, worth saying).
+- First a short trial on real B-roll prompts (quality, speed, failures) before switching: both resell through smaller
+  providers, so reliability, content rules and what happens to prompts and images are less clear than with Replicate.
+
 ### Agents' feedback on Beacon's tools (the user, 2026-12-02; candidate, about a day)
 
 Firecrawl's MCP (`~/fc/firecrawl-mcp-server`, `src/alexandria-feedback.ts`) asks the agent, not the user, how a
