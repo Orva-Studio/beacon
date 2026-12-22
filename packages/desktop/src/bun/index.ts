@@ -608,7 +608,8 @@ function openWindow(): Win {
     title: "Beacon",
     url: "views://mainview/index.html",
     rpc,
-    frame: { x: (at?.x ?? 50) + 30, y: (at?.y ?? 30) + 30, width: at?.width ?? 1600, height: at?.height ?? 1000 },
+    // BEACON_OFFSCREEN=1 (the app tests): past every display's edge, still drawn and captured, never in the user's way.
+    frame: { x: process.env.BEACON_OFFSCREEN === "1" ? -30_000 : (at?.x ?? 50) + 30, y: (at?.y ?? 30) + 30, width: at?.width ?? 1600, height: at?.height ?? 1000 },
     titleBarStyle: "hiddenInset",
     // Agents and tests can start the app without taking focus from the user.
     activate: process.env.BEACON_BACKGROUND !== "1",
