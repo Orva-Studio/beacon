@@ -201,6 +201,8 @@ function SettingsWindow({ app: { tab: opening, devices, resources, preferences, 
               askWith={(run) => (update({ sendToAi: { run } }), replica.aiChosen(run))}
               // Opened straight to AI (a missing key's Open Settings…, an agent): Your Keys; browsed to: Beacon Cloud.
               start={opening === "ai" ? "keys" : "cloud"}
+              chrome={resources?.find((r) => r.id === "chrome-renderer")}
+              close={close}
             />
           )}
           {tab === "memory" && <MemorySettings host={host} />}

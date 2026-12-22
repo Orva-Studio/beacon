@@ -1126,6 +1126,16 @@
     },
     {
       "keys": {
+        "key": "j",
+        "modifiers": [
+          "shift",
+          "command"
+        ]
+      },
+      "command": "app.sendToAi"
+    },
+    {
+      "keys": {
         "key": "\u21a9",
         "modifiers": []
       },

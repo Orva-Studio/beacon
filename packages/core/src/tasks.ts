@@ -126,6 +126,7 @@ export class Tasks {
         bounceAudio: (clips, range, path) => this.#bounceAudio(p, clips, range, scratch(path, mediaDir)),
         asset: async (path, kind) => ({ kind, path, fingerprint: fileFingerprint(path), derived: await probeAsset(path) }),
         fetchResource: (id) => this.resources.fetch(id),
+        resource: this.resources.file,
         frame: async (time, path, width = 0) => {
           scratch(path, mediaDir);
           const doc = p.store.doc;

@@ -224,7 +224,14 @@ export interface ResourceDef {
   sha256: string;
   bytes: number;
   folder: string;
+  /** Its name in `folder`: the downloaded file, or with `unzip` the folder it is unpacked into. */
   file: string;
+  /** A zip (checked by its hash) unpacked into `file` with its symlinks and permissions (an app), the zip not kept. */
+  unzip?: boolean;
+  /** Offered once when the app opens (not again once declined), unless it is here or `needless`. */
+  atLaunch?: boolean;
+  /** Why this computer doesn't need it ("Google Chrome is installed"), or undefined when it does. */
+  needless?: () => string | undefined;
 }
 
 /**
@@ -543,6 +550,8 @@ export interface TaskEnv {
   frame: (time: number, path: string, width?: number) => Promise<void>;
   /** Downloads a feature's resource (checked by its hash) unless it is here; where it is. */
   fetchResource: (id: string) => Promise<string>;
+  /** Where a feature's downloaded resource is; undefined until it is downloaded (never downloads it). */
+  resource: (id: string) => string | undefined;
 }
 
 export interface ActionContext {

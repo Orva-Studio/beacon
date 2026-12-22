@@ -312,7 +312,16 @@ export interface ComposeRequest {
   reference?: string;
   /** The user's skill whose look and rules it follows. */
   skill?: { name: string; text: string };
+  /** Drawn by Chrome (CSS 3D kept); else by WebKit, whose snapshots flatten CSS 3D, so 3D is three.js's. */
+  chrome?: boolean;
 }
+
+/** How to make 3D, by who draws the page. */
+const depth = (chrome?: boolean) =>
+  chrome
+    ? "3D: CSS 3D (perspective, preserve-3d, rotateX/rotateY, translateZ) is drawn as designed, and so is three.js."
+    : "3D: this page is drawn by WebKit snapshots, which flatten CSS 3D (perspective, preserve-3d, rotateX/rotateY, translateZ draw as one flat face). Make anything 3D (depth, tilted cards, glass, boxes, a camera moving through space) with three.js, never CSS 3D transforms.";
+
 
 const PICK_SCHEMA = { type: "object", additionalProperties: false, required: ["names"], properties: { names: { type: "array", items: { type: "string" } } } };
 
@@ -342,6 +351,7 @@ function standing(r: ComposeRequest, reference: boolean): string {
   return [
     `You design one on-screen motion graphic for a talking-head or screen-recording video: an HTML composition drawn over the video in a box ${Math.round(r.width)}×${Math.round(r.height)} px, for ${r.length.toFixed(2)} s. Its default design is the "${r.look.name}" Look (${r.look.description}); the brief overrides it.`,
     CONTRACT,
+    depth(r.chrome),
     CRAFT,
     `Kinds that often fit graphics over a talk: ${KINDS.map((k) => `${k} (${KIND_GUIDE[k]})`).join("; ")}; follow the brief when it asks for something else.`,
     ...(reference

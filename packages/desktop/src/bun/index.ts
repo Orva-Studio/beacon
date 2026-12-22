@@ -213,13 +213,21 @@ const offered = new Set<string>();
 async function offerResource(w: Win, r: import("@beacon/core").ResourceInfo) {
   if (r.present || r.job || offered.has(r.id)) return;
   offered.add(r.id);
-  if ((await core.settings()).declinedResources?.includes(r.id)) return w.status(`No transcript: the ${r.title} isn't downloaded (Settings › Transcripts)`);
+  if ((await core.settings()).declinedResources?.includes(r.id)) return r.atLaunch ? undefined : w.status(`No transcript: the ${r.title} isn't downloaded (Settings › Transcripts)`);
   w.message("resourceSheet", r);
+}
+/** What is offered when the app opens (Chrome's renderer for motion graphics, on a Mac without Chrome): once, in the first window. */
+let launchOffered = false;
+function offerAtLaunch(w: Win) {
+  if (launchOffered) return;
+  launchOffered = true;
+  // After the window has drawn, so the question isn't the first thing in its way.
+  setTimeout(() => void core.resources().then((all) => all.find((r) => r.atLaunch && !r.needless && !r.present && !r.job) ?? undefined).then((r) => r && offerResource(w, r)), 1500);
 }
 /** A download's progress, for the resource dialog and the status line. */
 function resourceJob(job: import("@beacon/core").JobInfo) {
   broadcast("resourceJob", { id: job.id, state: job.state, progress: job.progress, ...(job.error ? { error: job.error } : {}) });
-  if (job.state === "done") status(`${job.label.replace(/^Download /, "")} downloaded: transcripts are being made`);
+  if (job.state === "done") status(`${job.label.replace(/^Download /, "")} downloaded${/speech model/.test(job.label) ? ": transcripts are being made" : ""}`);
   else if (job.state === "failed" && job.error !== "cancelled") status(`${job.label}: ${job.error}`);
 }
 
@@ -515,6 +523,7 @@ function openWindow(): Win {
             usageReportsNotice: usageAvailable && !(await core.settings()).usageReportsNoticed,
             ...(process.env.BEACON_CRASH_TEST === "window" ? { crashTest: true } : {}),
           };
+          offerAtLaunch(w);
           return payload;
         },
         openDialog: () => reply(projects.openDialog),

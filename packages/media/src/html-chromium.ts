@@ -1,4 +1,5 @@
 import { existsSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { jobSignal } from "./tool";
@@ -22,6 +23,23 @@ const SEEK = `async (t) => {
 }`;
 
 const NAMES = ["chrome-headless-shell", "chromium-headless-shell", "chromium", "chromium-browser", "google-chrome"];
+
+/**
+ * The Chrome a Mac has for drawing motion graphics: BEACON_CHROMIUM, else the user's Google Chrome (run headless, its
+ * own profile, unseen), else `downloaded` (Chrome for Testing's headless shell, a resource); undefined with none.
+ */
+export function chromeOnMac(downloaded?: string): string | undefined {
+  if (process.env.BEACON_HTML === "webkit") return undefined;
+  const set = process.env.BEACON_CHROMIUM;
+  if (set) return existsSync(set) ? set : undefined;
+  return googleChrome() ?? (downloaded && existsSync(downloaded) ? downloaded : undefined);
+}
+
+/** The user's Google Chrome, in /Applications or ~/Applications. */
+export function googleChrome(): string | undefined {
+  const app = "Google Chrome.app/Contents/MacOS/Google Chrome";
+  return [join("/Applications", app), join(homedir(), "Applications", app)].find((at) => existsSync(at));
+}
 
 /** Chromium for drawing pages off a Mac: BEACON_CHROMIUM, else the first of the usual names on PATH. */
 export function chromium(): string {
@@ -90,11 +108,11 @@ async function closeBrowser(endpoint: string): Promise<void> {
  * `progress(n)` after each. The page may load only itself and what sits in its own folder, so it can't read other
  * files or be navigated away; it can fetch from the web for its fonts and images, as it can in WebKit.
  */
-export async function chromiumFrames(r: FramesRequest, progress?: (frame: number) => void): Promise<void> {
+export async function chromiumFrames(r: FramesRequest, progress?: (frame: number) => void, browser?: string): Promise<void> {
   const signal = jobSignal();
   const proc = Bun.spawn(
     [
-      chromium(),
+      browser ?? chromium(),
       "--headless",
       // In the cloud's container (gVisor) the sandbox can't start; the page is still held to its own folder below.
       "--no-sandbox",
@@ -111,6 +129,8 @@ export async function chromiumFrames(r: FramesRequest, progress?: (frame: number
   );
   const stop = () => proc.kill();
   signal?.addEventListener("abort", stop);
+  // Beacon quitting mid-drawing (or a test run ending) takes this Chrome with it, not left running headless.
+  process.on("exit", stop);
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let endpoint: string | undefined;
   try {
@@ -168,6 +188,7 @@ export async function chromiumFrames(r: FramesRequest, progress?: (frame: number
     ws.close();
   } finally {
     signal?.removeEventListener("abort", stop);
+    process.off("exit", stop);
     // Closed through its DevTools, so its helper processes go with it: on Linux they would otherwise keep its stderr
     // open, and this process alive, after it is killed.
     if (endpoint !== undefined) await closeBrowser(endpoint);

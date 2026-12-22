@@ -28,7 +28,7 @@ import { clock } from "./time";
 import { reviewOf, SilenceReviewPanel, useSilences } from "./remove-silences";
 import { AuphonicPanel, auphonicReviewOf, TaskToasts } from "./auphonic";
 import { AgentActivity } from "./agent-activity";
-import { SendToAi, SendToAiPicker } from "./send-to-ai";
+import { SendToAi, SendToAiPicker, sendToAi } from "./send-to-ai";
 import type { CloudAccount } from "@beacon/features";
 import { AskAiButton, AskAiPanel, useCloudAccount } from "./ask-ai";
 import { clipComment, newComment } from "./comment-editor";
@@ -180,6 +180,12 @@ export function App({ host }: { host: Host }) {
   }, []);
 
   useEffect(() => {
+    // Send to AI (⌘⇧J) as its button does; the rest as their keys and menu items run them.
+    const act = (b: Parameters<typeof runAction>[1]) => {
+      const project = replica.get().project;
+      if (b.command === "app.sendToAi") return project ? void sendToAi(host, project) : undefined;
+      runAction(host, b);
+    };
     const onKey = (e: KeyboardEvent) => {
       // The leader key never goes in a number: in a value box it starts a sequence, the box left as a click away leaves it.
       const numberLeader = eventChordId(e) === chordId(leaderOf(replica.get().shortcuts)) && e.target instanceof HTMLInputElement && e.target.matches("[data-number-box]");
@@ -197,7 +203,7 @@ export function App({ host }: { host: Host }) {
           if (next.binding) {
             // A learned one counts through its item; Beacon's and the user's by action, so the unused can be asked about.
             if (next.binding.action && !next.binding.action.startsWith("learned:")) host.memoryChange({ leader: { used: next.binding.action } });
-            runAction(host, next.binding);
+            act(next.binding);
           }
           return;
         }
@@ -240,7 +246,7 @@ export function App({ host }: { host: Host }) {
         const first = replica.get().session?.selection[0];
         return first ? clipComment(first) : replica.status("Select a clip to comment on");
       }
-      runAction(host, b);
+      act(b);
     };
     // ⌘X/⌘C/⌘V arrive as clipboard events, from the keys or the Edit menu's roles alike; text fields keep theirs.
     const onClipboard = (e: ClipboardEvent) => {

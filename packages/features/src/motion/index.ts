@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { closeSync, constants, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import { z } from "zod";
-import { ensureFonts, jobSignal, renderHtml } from "@beacon/media";
+import { CHROME, downloadedChrome } from "./chrome";
+import { ON_MAC, chromeOnMac, ensureFonts, jobSignal, renderHtml } from "@beacon/media";
 import {
   clipEnd,
   defineAction,
@@ -251,6 +252,15 @@ function drawing(clip: Clip, ctx: Pick<ActionContext, "project" | "registry">, k
 }
 
 /** A composition drawn into the project's media/Motion graphics folder, its page kept beside it, as `asset.add` takes it. */
+/** The Chrome that draws motion graphics on this Mac (the user's, else the one downloaded), as `renderHtml` takes it. */
+function chromeOf(env: Pick<TaskEnv, "resource">): { chrome?: string } {
+  const chrome = chromeOnMac(downloadedChrome(env.resource(CHROME.id)));
+  return chrome ? { chrome } : {};
+}
+
+/** Whether Chrome draws this graphic: off a Mac always (Chromium), on one when it has Chrome. */
+const drawnByChrome = (env: Pick<TaskEnv, "resource">) => !ON_MAC || !!chromeOf(env).chrome;
+
 async function draw(env: TaskEnv, html: string, d: ReturnType<typeof drawing>, name: string, progress: (f: number) => void): Promise<Omit<Asset, "id">> {
   const dir = join(env.mediaDir, "Motion graphics");
   mkdirSync(dir, { recursive: true });
@@ -270,7 +280,7 @@ async function draw(env: TaskEnv, html: string, d: ReturnType<typeof drawing>, n
   await ensureFonts([...cssFamilies(html), d.look.heading.font, d.look.body.font, d.fallbackFont]);
   const doc = page(html, d);
   writeFileSync(out.replace(/\.mov$/, ".html"), doc);
-  await renderHtml({ html: doc, width: d.width, height: d.height, fps: FPS, seconds: d.length, out, progress });
+  await renderHtml({ html: doc, width: d.width, height: d.height, fps: FPS, seconds: d.length, out, progress, ...chromeOf(env) });
   const asset = await env.asset(out, "video");
   return { ...asset, name: `Motion graphic: ${name.slice(0, 60)}` };
 }
@@ -657,7 +667,7 @@ const preview = defineAction({
             // Under its name only once whole: a recording cut short would pass for one.
             const part = out.replace(/\.mp4$/, ".part.mp4");
             try {
-              await renderHtml({ html: pageOf(html, d), width: d.width, height: d.height, fps: FPS, seconds: d.length, out: part, preview: VIDEO_SIZE[shape] });
+              await renderHtml({ html: pageOf(html, d), width: d.width, height: d.height, fps: FPS, seconds: d.length, out: part, preview: VIDEO_SIZE[shape], ...chromeOf(env) });
               renameSync(part, out);
             } finally {
               rmSync(part, { force: true });
@@ -688,7 +698,7 @@ const preview = defineAction({
               if (found.cloud ? "updated" in skill && String(skill.updated) !== found.version : skill.text !== found.version)
                 throw new Error(`${found.name} changed while its preview waited: make it again`);
               env.progress(0.05, `${WHO[planner] ?? planner} is making ${found.name}`);
-              const html = await compose({ prompt: SAMPLE, said: SAMPLE_SAID, width: d.width, height: d.height, length: d.length, look: d.look, skill }, planner, key(env, planner), { cost: 0 });
+              const html = await compose({ prompt: SAMPLE, said: SAMPLE_SAID, width: d.width, height: d.height, length: d.length, look: d.look, skill, chrome: drawnByChrome(env) }, planner, key(env, planner), { cost: 0 });
               // As draw() does: the page embeds only fonts already here.
               await ensureFonts([...cssFamilies(html), d.look.heading.font, d.look.body.font, d.fallbackFont]);
               writePreview(named, shape, html);
@@ -739,7 +749,7 @@ const make = defineAction({
           const web = { progress: (stage: string) => env.progress(0.15, stage) };
           // Apple's model takes no style: not fetched from Beacon Cloud, so an offline Make still works.
           const skill = planner === "apple" ? undefined : await followed(m, kept, env);
-          const html = await compose({ prompt, said, width: d.width, height: d.height, length: d.length, look: d.look, ...(reference ? { reference } : {}), ...(skill ? { skill } : {}) }, planner, key(env, planner), meter, web);
+          const html = await compose({ prompt, said, width: d.width, height: d.height, length: d.length, look: d.look, chrome: drawnByChrome(env), ...(reference ? { reference } : {}), ...(skill ? { skill } : {}) }, planner, key(env, planner), meter, web);
           env.progress(0.3, "Drawing it");
           const asset = await draw(env, html, d, prompt, (f) => env.progress(0.3 + f * 0.65, "Drawing it"));
           env.progress(1, "Made");
@@ -790,7 +800,7 @@ const reviseAction = defineAction({
           const web = { progress: (stage: string) => env.progress(0.15, stage) };
           // Apple's model takes no style: not fetched from Beacon Cloud, so an offline Make still works.
           const skill = planner === "apple" ? undefined : await followed(m, kept, env);
-          const html = await revise({ prompt: brief, said, width: d.width, height: d.height, length: d.length, look: d.look, ...(skill ? { skill } : {}) }, take.html, note, planner, key(env, planner), meter, web);
+          const html = await revise({ prompt: brief, said, width: d.width, height: d.height, length: d.length, look: d.look, chrome: drawnByChrome(env), ...(skill ? { skill } : {}) }, take.html, note, planner, key(env, planner), meter, web);
           env.progress(0.3, "Drawing it");
           const name = `Revised: ${note}`;
           const asset = await draw(env, html, d, name, (f) => env.progress(0.3 + f * 0.65, "Drawing it"));
@@ -984,6 +994,7 @@ export const motion = defineFeature({
   commands,
   sessionCommands,
   actions: [add, refer, write, make, reviseAction, code, render, preview],
+  resources: [CHROME],
   secrets: [
     { id: ANTHROPIC, title: "Anthropic API key" },
     { id: OPENROUTER, title: "OpenRouter API key" },

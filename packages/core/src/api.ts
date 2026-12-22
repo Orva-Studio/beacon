@@ -138,6 +138,10 @@ export interface ResourceInfo {
   present: boolean;
   /** Its download, while one runs. */
   job?: string;
+  /** Offered once when the app opens. */
+  atLaunch?: boolean;
+  /** Why this computer doesn't need it. */
+  needless?: string;
 }
 
 /** An app-wide choice (the transcriber), as Settings and agents see it. */

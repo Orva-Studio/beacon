@@ -11,6 +11,11 @@
       "description": "Open or close the AI panel: a prompt for the whole video, what the AI did, and Beacon Cloud's credits"
     },
     {
+      "id": "app.sendToAi",
+      "name": "Send to AI",
+      "description": "Hand the comments not yet done to the AI chosen in Settings › AI (Claude, ChatGPT, Beacon Cloud or Copy), as the Send to AI button does"
+    },
+    {
       "id": "app.settings",
       "name": "Settings…",
       "description": "Beacon's settings: General, Recording, Transcripts and Shortcuts"

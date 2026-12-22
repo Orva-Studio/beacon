@@ -4431,6 +4431,28 @@ Next:
   Balanced, Best), set in Settings › AI › Beacon Cloud or on the web's Account page, used by Ask AI and by edits made
   online. The models behind each are Beacon Cloud's (web/quality.ts): Fast GPT-6.1 Terra, Balanced Gemini 4 Neon, Best
   GPT-6.3 Astra, to be compared on the same rough cuts and changed there with no app release.
+- **Animation across pieces (the user, 2026-12-22; to build):** Add Animation Across Clip on pieces of one recording
+  next to each other stitches them first (one undo step) and adds one animation across the stitched clip, from the
+  first piece's framing straight to what is set at its end: the pieces' own framing differences are dropped (no join
+  blocks). And overlapping animation blocks never jump: a later block carries on smoothly from where an earlier one left
+  off (before, it jumped to its own progress where the shorter one ended).
+- **Comment presets (the user, 2026-12-22; to build):** the clip's right-click menu has Comment Presets ▸ below
+  Comment on Clip (on the selected clips, as it does): a preset adds its comment at once; one ending in "…" opens the
+  comment box with its text to finish. Edit Presets… at the bottom opens a Comment Presets list in Settings › General
+  (add, rename, reorder, delete), kept for every project. Starting list, from the user's most repeated comments: Extend
+  this clip by a second; Extend this clip by two seconds; Add a motion graphic here based on what I say; Use a different
+  motion graphic style; Zoom in on each one as I mention it; Highlight it as I say it, the text turning black; Change
+  this song; Add a sound effect here.
+- **Remove Silences and Remove Retakes beside Ask AI (the user, 2026-12-22; left for now):** with Ask AI doing
+  everything, their own buttons may not be needed. Decided: the tools stay under the hood (Ask AI and agents cut with
+  them). Open: whether the buttons go, Ask AI running them free and locally when asked, and the Edit menu keeping them.
+- **Motion graphics drawn by Chrome (the user, 2026-12-22; built):** WebKit's snapshots flatten CSS 3D (perspective,
+  rotateY, translateZ: one face left), which Chromium draws; WebGL (three.js) draws in both. So: the user's installed
+  Google Chrome draws motion graphics, headless and unseen, without asking; with none, Beacon asks once whether to
+  download Chrome for Testing's headless shell (pinned, hash-checked, 106 MB, ~210 MB unpacked; also in Settings ›
+  AI); with neither, WebKit draws and Make and Revise are told to build 3D with three.js, never CSS 3D. Graphics
+  already made stay as drawn until Draw Again or Revise. Beacon Cloud keeps drawing with Chromium. The Motion tab
+  loses Edit Code… and its folder button (agents keep motion_code); prices leave Settings' model choices.
 - **Rough cut the Media Bin (the user, 2026-12-21; built):** for people with no Claude or ChatGPT: Ask Beacon Cloud
   with nothing on the timeline lays out the Media Bin's footage in the order it was recorded (file times; audio left
   out), transcribes it on the Mac, then does the prompt over all of it. Next: footage with no speech placed by what is

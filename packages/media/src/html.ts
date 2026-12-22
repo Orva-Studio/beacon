@@ -17,10 +17,12 @@ export interface HtmlRender {
   preview?: { width: number; height: number };
   /** 0–1 as frames are drawn. */
   progress?: (fraction: number) => void;
+  /** On a Mac, a Chrome to draw it with (`chromeOnMac`): it draws CSS 3D, which WebKit's snapshots flatten. */
+  chrome?: string;
 }
 
-/** Who draws the page: WebKit (beacon-html) on a Mac, headless Chromium off one; BEACON_HTML=chromium on a Mac to compare. */
-const drawer = () => (ON_MAC && process.env.BEACON_HTML !== "chromium" ? "webkit" : "chromium");
+/** Who draws the page: Chrome on a Mac when there is one, else WebKit (beacon-html); headless Chromium off a Mac. */
+const drawer = (chrome?: string) => (ON_MAC && !chrome && process.env.BEACON_HTML !== "chromium" ? "webkit" : "chromium");
 
 /**
  * An HTML page drawn frame by frame (WebKit on a Mac, Chromium off one) and made into a clip with alpha by Beacon's
@@ -37,7 +39,7 @@ export async function renderHtml(r: HtmlRender): Promise<void> {
     const count = Math.max(1, Math.round(r.seconds * r.fps));
     const job = { page, out: frames, width: Math.round(r.width), height: Math.round(r.height), fps: r.fps, frames: count };
     try {
-      if (drawer() === "chromium") await chromiumFrames(job, (n) => r.progress?.(n / count));
+      if (drawer(r.chrome) === "chromium") await chromiumFrames(job, (n) => r.progress?.(n / count), r.chrome);
       else {
         const request = join(dir, "request.json");
         writeFileSync(request, JSON.stringify(job));

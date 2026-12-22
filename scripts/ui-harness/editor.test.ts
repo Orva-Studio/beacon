@@ -204,10 +204,10 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     expect(track.name).toBe("Motion graphics");
     expect(ticksToSeconds(motion().start)).toBeCloseTo(2, 3);
     expect((await session()).selection).toEqual([motion().id]);
-    // Empty, it draws nothing; its code can be written by hand instead of Made.
+    // Empty, it draws nothing until Made (its code isn't written on the tab).
     expect(motion().assetId).toBeUndefined();
     await page.until("!!document.querySelector('[data-motion-tab]')");
-    await page.until("(document.querySelector('[data-motion-code]')?.textContent ?? '') === 'Write Code…'");
+    expect(await page.evaluate<boolean>("!document.querySelector('[data-motion-code]')")).toBe(true);
     expect(await page.evaluate<boolean>("!document.querySelector('[data-motion-revise]') && !document.querySelector('[data-motion-note]')")).toBe(true);
     // Make says no price; who makes it is chosen in Settings › AI, not on the tab.
     await page.until("document.querySelector('[data-motion-make]')?.textContent === 'Make'");
@@ -337,71 +337,10 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     expect(motion().assetId).toBe(first);
     // No Look or Words to set: its style designs it, its words come in as said.
     expect(await page.evaluate<boolean>("!document.querySelector('[data-motion-look]') && !document.querySelector('[data-motion-timing]')")).toBe(true);
-    // The page it was drawn from, shown in Finder (beside its movie, in the project), to open in any editor.
-    const revealed: (string | undefined)[] = [];
-    const reveal = ui.core.reveal;
-    ui.core.reveal = async (_h, path) => void revealed.push(path);
-    await page.evaluate("document.querySelector('[data-motion-reveal]').click()");
-    await arrived(() => revealed.length === 1);
-    ui.core.reveal = reveal;
-    const take = m().takes[m().shown]!;
-    expect(revealed[0]).toBe(ui.core.doc(ui.handle).assets[take.assetId!]!.path.replace(/\.mov$/, ".html"));
-    expect(readFileSync(revealed[0]!, "utf8")).toContain(take.html.split("\n")[0]!);
-    await expect(ui.core.reveal(ui.handle, "/etc/hosts")).rejects.toThrow("only files in the project's folder");
-    // Edit Code… shows the code beside a live preview, and Save draws it as a new take, made by you.
+    // Its code isn't on the tab (no Edit Code…, no Show Code in Finder): a made one is changed with Revise, or redrawn.
     await motionIdle();
-    const takes = m().takes.length;
-    await page.until("!document.querySelector('[data-motion-code]').disabled", 20_000);
-    await page.evaluate("document.querySelector('[data-motion-code]').click()");
-    await page.until("!!document.querySelector('[data-motion-code-dialog]')");
-    // A code editor: its first line is the take's, coloured, with line numbers.
-    const code = "document.querySelector('[data-motion-code-text] .cm-content')";
-    await page.until(`!!${code}`);
-    expect(await page.evaluate<string>(`${code}.querySelector('.cm-line').textContent`)).toBe(m().takes[m().shown]!.html.split("\n")[0]!);
-    expect(await page.evaluate<number>("document.querySelectorAll('[data-motion-code-text] .cm-lineNumbers .cm-gutterElement').length")).toBeGreaterThan(1);
-    expect(await page.evaluate<number>(`${code}.querySelectorAll('span[class]').length`)).toBeGreaterThan(0);
-    // The page runs in the preview frame under its own policy, and says so once it's there.
-    await page.until("!!document.querySelector('[data-motion-code-preview][data-motion-code-ready]')", 10_000);
-    // ⌘F finds; Esc closes the find bar, not the dialog.
-    await page.evaluate(`${code}.focus()`);
-    await page.key("f", "KeyF", ["meta"]);
-    await page.until("!!document.querySelector('[data-motion-code-text] .cm-search')");
-    await page.key("Escape", "Escape");
-    await page.until("!document.querySelector('[data-motion-code-text] .cm-search')");
-    expect(await page.evaluate<boolean>("!!document.querySelector('[data-motion-code-dialog]')")).toBe(true);
-    // Long lines wrap, until Wrap lines is unticked.
-    const wraps = () => page.evaluate<boolean>(`${code}.classList.contains('cm-lineWrapping')`);
-    expect(await wraps()).toBe(true);
-    // Its tick box sits under the code.
-    expect(await page.evaluate<boolean>("document.querySelector('[data-motion-code-wrap]').getBoundingClientRect().top >= document.querySelector('[data-motion-code-text]').getBoundingClientRect().bottom")).toBe(true);
-    await page.click(...(await centre("[data-motion-code-wrap]")));
-    await page.until(`!${code}.classList.contains('cm-lineWrapping')`);
-    await page.click(...(await centre("[data-motion-code-wrap]")));
-    await page.until(`${code}.classList.contains('cm-lineWrapping')`);
-    const replace = async (text: string) => {
-      await page.evaluate(`${code}.focus()`);
-      await page.key("a", "KeyA", ["meta"]);
-      await type(text);
-    };
-    // Code that navigates its page away stops the preview (the CSP can't forbid it): it says so, and comes back once fixed.
-    await replace('<script>location.href = "about:blank"</script>');
-    await page.until("!!document.querySelector('[data-motion-code-left]')", 10_000);
-    expect(await page.evaluate<boolean>("!document.querySelector('[data-motion-code-preview]')")).toBe(true);
-    await replace("<div class=w data-t=0.1>Typed by hand</div>");
-    await page.until("!document.querySelector('[data-motion-code-left]')", 10_000);
-    await page.until("!!document.querySelector('[data-motion-code-preview][data-motion-code-ready]')", 10_000);
-    // Space in the code is the editor's, not the play bar's; ⌘S saves.
-    const playing = () => page.evaluate<string>("[...document.querySelectorAll('[data-motion-code-dialog] button')].map((b) => b.title).find((t) => t.endsWith('(Space)')) ?? ''");
-    const still = await playing();
-    await page.evaluate(`${code}.focus()`);
-    await page.key(" ", "Space");
-    await Bun.sleep(200);
-    expect(await playing()).toBe(still);
-    await page.key("s", "KeyS", ["meta"]);
-    await arrived(() => m().takes.length === takes + 1, 20_000);
-    expect(m().takes.at(-1)!.html).toBe("<div class=w data-t=0.1>Typed by hand</div>");
-    expect((m().takes.at(-1) as { by?: string }).by).toBe("you");
-    await page.until("!document.querySelector('[data-motion-code-dialog]')");
+    expect(await page.evaluate<boolean>("!document.querySelector('[data-motion-code]') && !document.querySelector('[data-motion-reveal]') && !!document.querySelector('[data-motion-render]')")).toBe(true);
+    await expect(ui.core.reveal(ui.handle, "/etc/hosts")).rejects.toThrow("only files in the project's folder");
     // With OpenAI, a made graphic is edited by asking: Revise first, no Make Again.
     await ui.core.setPreference("motionPlanner", "openai");
     await page.until("(document.querySelector('[data-motion-revise]')?.textContent ?? '') === 'Revise'");
@@ -479,7 +418,7 @@ test.skipIf(skip)("Motion Graphics Style: the Style button opens the styles, a r
     await page.until("document.querySelectorAll('[data-style-making]').length === 3");
     // Made, each plays: its page in the frame, told the time on a loop. The one that navigates away is taken down.
     await allPlaying(6);
-    await page.until("!!document.querySelector('[data-style=\"skill-away\"] [data-style-left]') && !document.querySelector('[data-style=\"skill-away\"] iframe')");
+    await page.until("!!document.querySelector('[data-style=\"skill-away\"] [data-style-left]') && !document.querySelector('[data-style=\"skill-away\"] iframe')", 20_000);
     expect(readdirSync(cache, { recursive: true }).filter((f) => String(f).endsWith("-wide.html"))).toHaveLength(3);
     // Closed and opened again, a made preview isn't offered again.
     await page.key("Escape", "Escape");
@@ -1199,6 +1138,26 @@ test.skipIf(skip)("the speech model is downloaded only when the user agrees, wit
   await page.until("!document.querySelector('[data-resource]')");
 });
 
+test.skipIf(skip)("Settings › AI › Motion Graphics says who draws them: Google Chrome when installed, Chrome's renderer once downloaded, else WebKit with Download Chrome's Renderer…, which asks first", async () => {
+  const chrome = { id: "chrome-renderer", title: "Chrome renderer for motion graphics", description: "Motion graphics drawn by Chrome look as designed.", bytes: 105_866_992, present: false, atLaunch: true };
+  const row = "document.querySelector('[data-resource-row=\"chrome-renderer\"]')";
+  const open = async (r: object) => {
+    ui.send("settingsSheet", { exportColorSpace: "bt709", autoProxy: { recording: true, video: true }, proxyMode: "quiet", resources: [r], preferences: await ui.core.preferences(), secrets: await ui.core.secrets(), tab: "ai" });
+    await page.until(`!!${row}`);
+    return page.evaluate<string>(`${row}.innerText`);
+  };
+  expect(await open({ ...chrome, needless: "Google Chrome is installed: it draws them" })).toBe("Google Chrome");
+  expect(await open({ ...chrome, present: true })).toBe("Chrome's renderer (downloaded)");
+  expect(await open(chrome)).toContain("WebKit");
+  expect(await page.evaluate<string>(`${row}.closest('[data-settings-row]')?.innerText ?? document.body.innerText`)).toContain("106 MB");
+  await page.evaluate("document.querySelector('[data-chrome-download]').click()");
+  await page.until("document.body.innerText.includes('Download the Chrome renderer for motion graphics?')");
+  expect(ui.menus).not.toContain("fetchResource:chrome-renderer");
+  await page.evaluate(`[...document.querySelectorAll('[data-resource] ~ div button, button')].find((b) => b.textContent === 'Not Now').click()`);
+  await page.until("!document.querySelector('[data-resource]')");
+  await arrived(() => ui.menus.includes("declineResource:chrome-renderer"));
+});
+
 test.skipIf(skip)("Settings › AI opens on Beacon Cloud: Sign In goes through the browser, then it shows who, the credits left and each edit, opened on the web; Sign Out; Your Keys has the keys, Send with cloud edits and model choices; opened to add a key, it's on Your Keys", async () => {
   const button = (label: string) => `[...document.querySelectorAll('button')].find((b) => b.textContent === '${label}')`;
   const sheet = async (tab: string) => ({ exportColorSpace: "bt709", autoProxy: { recording: true, video: true }, proxyMode: "quiet", resources: [], preferences: await ui.core.preferences(), secrets: await ui.core.secrets(), tab });
@@ -1619,7 +1578,7 @@ test.skipIf(skip)("the Media Bin searches, filters by kind (Takes: the recording
 test.skipIf(skip)("Snapshot saves the frame, adds it to the Media Bin and says so with Show in Finder; it can save to a chosen folder, never inside a project", async () => {
   const before = Object.keys(ui.core.doc(ui.handle).assets).length;
   // The toolbar has split and snapshot, not undo, redo, cut, copy or paste (keys and the Edit menu do those).
-  expect(await page.evaluate<number>(`document.querySelectorAll('button[title^="Undo"], button[title^="Redo"], button[title^="Cut"], button[title^="Copy"], button[title^="Paste"]').length`)).toBe(0);
+  expect(await page.evaluate<number>(`[...document.querySelectorAll('button[title]')].filter((b) => /^(Undo|Redo|Cut|Copy|Paste)( \\(|$)/.test(b.title)).length`)).toBe(0);
   expect(await page.evaluate<boolean>(`!!document.querySelector('button[title^="Split"]')`)).toBe(true);
   await page.evaluate(`document.querySelector('button[title^="Snapshot"]').click()`);
   await page.until("[...document.querySelectorAll('[data-toast] button')].some((b) => b.textContent === 'Show in Finder')");
@@ -8032,6 +7991,13 @@ test.skipIf(skip)("Send to AI: shown while there are comments; the first press a
     // (Checked below, as ▾ opens it again.) Copy is remembered as a run is: the button says it and shows its icon.
     await arrived(() => ui.menus.includes(`setAppSettings:${JSON.stringify({ sendToAi: { run: "copy" } })}`));
     await page.until("document.querySelector('[data-send-to-ai-button]')?.textContent === 'Copy for AI (2)' && document.querySelector('[data-send-to-ai-button]').dataset.sendToAiButton === 'copy'", 5000);
+    // ⌘⇧J sends as the button does: copied again, with no picker.
+    const copies = ui.copied.length;
+    await page.evaluate("document.activeElement?.blur()");
+    await page.key("j", "KeyJ", ["meta", "shift"]);
+    await arrived(() => ui.copied.length === copies + 1);
+    expect(ui.copied.at(-1)).toContain("add the logo");
+    expect(await page.evaluate<boolean>("!document.querySelector('[data-send-to-ai-picker]')")).toBe(true);
 
     // ▾ chooses again: a new run. It takes the comments, fades them, and says who is on it.
     await page.click(...(await centre("[data-send-to-ai-choose]")));

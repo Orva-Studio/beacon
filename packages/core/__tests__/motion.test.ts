@@ -55,7 +55,8 @@ afterAll(() => {
 });
 
 const settled = async (core: LocalCore) => {
-  for (let i = 0; i < 300 && (await core.jobs()).some((j) => j.state === "running"); i++) await Bun.sleep(20);
+  // Up to 30 s: a full test run's other suites, run at the same time, slow drawing down.
+  for (let i = 0; i < 1500 && (await core.jobs()).some((j) => j.state === "running"); i++) await Bun.sleep(20);
 };
 
 test("motion graphics designed by OpenAI as HTML, with examples from the catalog (named, else picked), and drawn by WebKit with transparency into the clip, at its box's size, with the libraries it uses; drawn again in another Look with no AI; a refused key says where to fix it", async () => {
@@ -459,6 +460,25 @@ test("a skill of the user's: read from its SKILL.md, kept for every project, pic
   const system = JSON.stringify(asked.at(-1)!.input);
   expect(system).toContain('Follow the style \\"paper-cutout\\", below, as a skin over Beacon\'s engine');
   expect(system).toContain("cream torn-paper cards, orange accents #fa5d19");
+  // Drawn by WebKit (no Chrome), 3D is three.js's; drawn by this Mac's Chrome, CSS 3D is kept.
+  expect(system).toContain("with three.js, never CSS 3D transforms");
+  if (process.platform === "darwin" && existsSync("/Applications/Google Chrome.app")) {
+    // The first Make whole before the drawer changes (under load it can outlast `settled`).
+    for (let i = 0; i < 300 && ((await core.session(h)).features.motion as MotionState).making.includes(first); i++) await Bun.sleep(100);
+    delete process.env.BEACON_HTML;
+    try {
+      await core.run(h, "motion.make", { clip: first });
+      // Chrome's first launch can take longer than `settled` waits.
+      for (let i = 0; i < 300 && m(first).takes.length < 2 && !((await core.session(h)).features.motion as MotionState).errors[first]; i++) await Bun.sleep(100);
+    } finally {
+      process.env.BEACON_HTML = "webkit";
+    }
+    const withChrome = JSON.stringify(asked.at(-1)!.input);
+    expect(withChrome).toContain("CSS 3D (perspective, preserve-3d, rotateX/rotateY, translateZ) is drawn as designed");
+    expect(withChrome).not.toContain("never CSS 3D");
+    expect(((await core.session(h)).features.motion as MotionState).errors[first]).toBeUndefined();
+    expect(m(first).takes.length).toBe(2);
+  }
   // Kept for every project: another opened later lists it, and a new clip takes the one last picked.
   await core.setPreference("motionSkill", JSON.stringify("skill-1"));
   await core.close(h);

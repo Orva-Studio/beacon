@@ -382,7 +382,8 @@ export class Analyses {
 
   #resourceInfo(def: ResourceDef): ResourceInfo {
     const job = this.jobs.running(`resource:${def.id}`);
-    return { id: def.id, title: def.title, description: def.description, bytes: def.bytes, present: this.#resourceReady(def.id), ...(job ? { job: job.info.id } : {}) };
+    const needless = def.needless?.();
+    return { id: def.id, title: def.title, description: def.description, bytes: def.bytes, present: this.#resourceReady(def.id), ...(job ? { job: job.info.id } : {}), ...(def.atLaunch ? { atLaunch: true } : {}), ...(needless ? { needless } : {}) };
   }
 
   #needsOf(def: JobAnalyzerDef): string | undefined {

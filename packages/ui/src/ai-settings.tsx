@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { CloudAccount, CloudQuality } from "@beacon/features";
-import type { AiTargets, PreferenceInfo, SecretInfo } from "@beacon/core";
+import type { AiTargets, PreferenceInfo, ResourceInfo, SecretInfo } from "@beacon/core";
 import { Button, NumberBox, Select, SettingsRow as Row, TextArea, TextInput, Toggle, Heading } from "./controls";
 import { styleFromFile, type CustomStyle } from "@beacon/features/ui";
 import { SecretRow, type TranscriptsHost } from "./transcripts-settings";
 import { whenOpened } from "./start-screen";
+import { replica } from "./store";
 import type { Host } from "./app";
 import { CLOUD, COPY, runOf, WHO } from "./send-to-ai";
 
@@ -239,8 +240,12 @@ function AskWith({ host, set }: { host: Pick<Host, "aiTargets">; set: (run: stri
  * Settings › AI: every API key Beacon keeps, and what B-roll is made with (the model, its resolution, a limit per
  * generation).
  */
-export function AiSettings({ prefs, secrets, host, changed, keySet, waiting, askWith, start = "cloud" }: {
+export function AiSettings({ prefs, secrets, host, changed, keySet, waiting, askWith, start = "cloud", chrome, close }: {
   prefs: PreferenceInfo[];
+  /** Chrome's renderer for motion graphics (a resource): downloaded, not needed (Chrome is installed), or offered. */
+  chrome?: ResourceInfo;
+  /** Closes Settings, for the download's dialog. */
+  close?: () => void;
   secrets: SecretInfo[];
   host: TranscriptsHost & CloudHost & Pick<Host, "aiTargets">;
   /** Sets who does Ask AI's prompts (`sendToAi`). */
@@ -318,6 +323,27 @@ export function AiSettings({ prefs, secrets, host, changed, keySet, waiting, ask
       {pick("cloudKeys", "Send with cloud edits")}
       <Heading className="mt-2">Motion Graphics</Heading>
       {pick("motionPlanner", "Made by")}
+      {chrome && (
+        <Row
+          label="Drawn by"
+          hint={chrome.needless || chrome.present ? "3D drawn as designed." : `WebKit flattens CSS 3D, so 3D is made with three.js. Chrome's renderer is a one-time ${Math.round(chrome.bytes / 1e6)} MB download.`}
+        >
+          <div className="flex items-center gap-3" data-resource-row={chrome.id}>
+            {chrome.needless ? (
+              <span className="text-text-muted">Google Chrome</span>
+            ) : chrome.present ? (
+              <span className="text-text-muted">Chrome's renderer (downloaded)</span>
+            ) : (
+              <>
+                <span className="text-text-muted">WebKit</span>
+                <Button onClick={() => (close?.(), replica.resource(chrome))} data-chrome-download>
+                  Download Chrome's Renderer…
+                </Button>
+              </>
+            )}
+          </div>
+        </Row>
+      )}
       <StylesList
         kind="motion"
         label="Your Skills"

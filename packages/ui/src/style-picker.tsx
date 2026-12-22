@@ -2,8 +2,10 @@ import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Modal, Toggle } from "./controls";
 import { useQuery } from "./query";
 import { useView } from "./store";
-import { SEEKER } from "./motion-code";
 import type { Host } from "./app";
+
+/** The preview is a sandboxed frame: script runs, but it can't reach Beacon (another origin), so the time is posted to it. */
+const SEEKER = `<script>addEventListener("message", (e) => { if (typeof e.data?.t === "number" && window.__seek) window.__seek(e.data.t); }); parent.postMessage("beacon-page", "*");</script>`;
 
 type Shape = "wide" | "tall";
 

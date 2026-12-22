@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Clip, Project, Session } from "@beacon/model";
 import type { CustomStyle, MotionProps, MotionState } from "@beacon/features";
-import { AiWorking, Button, Icon, Section, Toggle, Select, TextArea, Heading } from "./controls";
-import { MotionCode } from "./motion-code";
+import { AiWorking, Button, Section, Toggle, Select, TextArea, Heading } from "./controls";
 import { StylePicker } from "./style-picker";
 import { useOnline } from "./online";
 import { useQuery } from "./query";
-import { replica, useView } from "./store";
+import { useView } from "./store";
 import { useDraft } from "./draft";
 import type { Host } from "./app";
 
@@ -35,7 +34,6 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
   // Saved a second after typing stops, so an agent asked to make it reads what was typed; one undo step.
   const [manual, setManual, saveManual] = useDraft(clip.id, m.manual, (text) => host.run("clip.set", { clip: clip.id, props: { motion: { manual: text } } }, "Motion Graphics Prompt", `motion-prompt-${clip.id}`));
   const [note, setNote] = useState("");
-  const [editing, setEditing] = useState(false);
   const [picking, setPicking] = useState(false);
   // A change asked for is done once its take arrives.
   useEffect(() => setNote(""), [m.takes.length, clip.id]);
@@ -52,8 +50,6 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
   const said = useQuery<string>(host, "broll.words", { clip: clip.id }, again);
   const prompted = !!(auto ? m.prompt : manual).trim() || !!said;
   const reference = m.reference ? project.assets[m.reference] : undefined;
-  /** The page the shown take was drawn from, written beside its movie. */
-  const page = ((id) => (id ? project.assets[id]?.path.replace(/\.mov$/, ".html") : undefined))(m.takes[m.shown]?.assetId);
   const skills = useQuery<CustomStyle[]>(host, "motion.skills", {}, useView((v) => v.preferences.find((p) => p.id === "motionSkills")?.value)) ?? [];
   // Signed in to Beacon Cloud, the skills kept there too (signed out or offline: none).
   // Read again once Settings closes, when the Mac is back online, and on coming back to Beacon: signing in ends in the
@@ -218,28 +214,11 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
       </Button>
     </div>
   );
-  const tools = (
-    <div className="flex gap-2">
-      <Button look="quiet" className="flex-1" disabled={busy} title={made ? "Edit its code, free, as a new take" : "Write its code yourself, free"} onClick={() => setEditing(true)} data-motion-code>
-        {made ? "Edit Code…" : "Write Code…"}
-      </Button>
-      {made && (
-        <Button look="quiet" disabled={busy} title="Redraw at its new size and length (no AI)" onClick={() => host.run("motion.render", { clips: [clip.id] })} data-motion-render>
-          Draw Again
-        </Button>
-      )}
-      {page && (
-        <Button
-          look="quiet"
-          title="Show its code in Finder"
-          aria-label="Show Code in Finder"
-          onClick={() => void host.reveal(page).then((why) => why && replica.status(`Can't show the code: ${why}`))}
-          data-motion-reveal
-        >
-          <Icon name="folder-open" size={14} />
-        </Button>
-      )}
-    </div>
+  // Its code isn't shown here (agents write it with motion.code): Revise changes a made one.
+  const tools = made && (
+    <Button look="quiet" disabled={busy} title="Redraw at its new size and length (no AI)" onClick={() => host.run("motion.render", { clips: [clip.id] })} data-motion-render>
+      Draw Again
+    </Button>
   );
   return (
     <Section>
@@ -293,7 +272,6 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
           </span>
         )}
         {tools}
-        {editing && <MotionCode host={host} clip={clip.id} html={m.takes[m.shown]?.html ?? ""} onClose={() => setEditing(false)} />}
         {picking && (
           <StylePicker
             host={host}
