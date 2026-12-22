@@ -4431,7 +4431,7 @@ Next:
   Balanced, Best), set in Settings › AI › Beacon Cloud or on the web's Account page, used by Ask AI and by edits made
   online. The models behind each are Beacon Cloud's (web/quality.ts): Fast GPT-6.1 Terra, Balanced Gemini 4 Neon, Best
   GPT-6.3 Astra, to be compared on the same rough cuts and changed there with no app release.
-- **Animation across pieces (the user, 2026-12-22; to build):** Add Animation Across Clip on pieces of one recording
+- **Animation across pieces (the user, 2026-12-22; built):** Add Animation Across Clip on pieces of one recording
   next to each other stitches them first (one undo step) and adds one animation across the stitched clip, from the
   first piece's framing straight to what is set at its end: the pieces' own framing differences are dropped (no join
   blocks). And overlapping animation blocks never jump: a later block carries on smoothly from where an earlier one left

@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   animatedValue,
   clipEnd,
+  EasingSchema,
   secondsToTicks,
   defineAction,
   defineCommand,
@@ -102,9 +103,9 @@ export const stitching = defineFeature({
     defineCommand({
       id: "clip.stitch",
       description:
-        "Stitch pieces of one recording that sit next to each other on a track into one clip (⌥⌘I): the first piece's transform, crop and visual effects, and every piece's transform and crop animations, move to the stitched clip, so they run across the joins, and a piece whose own transform or crop differs from what shows before it gets there by a half-second block ending at its join; cursor effects and cursor animations stay on each piece. Returns its id",
-      args: z.strictObject({ clips: z.array(z.string().min(1)).min(2) }),
-      apply(doc, { clips }, ctx) {
+        "Stitch pieces of one recording that sit next to each other on a track into one clip (⌥⌘I): the first piece's transform, crop and visual effects, and every piece's transform and crop animations, move to the stitched clip, so they run across the joins, and a piece whose own transform or crop differs from what shows before it gets there by a half-second block ending at its join; cursor effects and cursor animations stay on each piece. Returns its id. With `across` (an easing), as Add Animation Across Clip does on pieces: no join blocks (the first piece's look runs on, the others' own transforms and crops dropped) and one block across the whole stitched clip, holding its look at its start until its end is set; then returns { clip, animation }",
+      args: z.strictObject({ clips: z.array(z.string().min(1)).min(2), across: EasingSchema.optional() }),
+      apply(doc, { clips, across }, ctx) {
         const { track, clips: pieces } = stitchClips(doc, clips, ctx);
         const first = pieces[0]!;
         const size = visualSize(doc, ctx.registry, first) ?? [doc.settings.width, doc.settings.height];
@@ -142,7 +143,7 @@ export const stitching = defineFeature({
           });
         const firstLook = new Map(keys(first));
         for (const [i, piece] of pieces.entries()) {
-          if (!i) continue;
+          if (!i || across) continue;
           const join = segments[i]!.start;
           const blocks = [...animations.values()];
           const to: Record<string, number> = {};
@@ -167,7 +168,13 @@ export const stitching = defineFeature({
           animations: [...animations.values()].sort((a, b) => a.end - b.end),
         };
         track.clips = [...track.clips.filter((c) => !clips.includes(c.id)), stitched].sort((a, b) => a.start - b.start);
-        return id;
+        if (!across) return id;
+        // One block over the whole clip, to the look it has at its start: it moves once its end is set (the user, 2026-12-22).
+        const blocks = stitched.animations;
+        const to = Object.fromEntries(keys(first).map(([key, base]) => [key, animatedValue(base, key, blocks, 0)]));
+        const animation: Animation = { id: ctx.newId("anim"), end: stitched.duration, duration: stitched.duration, easing: across, to };
+        stitched.animations = [...blocks, animation].sort((a, b) => a.end - b.end);
+        return { clip: id, animation: animation.id };
       },
     }),
     defineCommand({

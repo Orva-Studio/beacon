@@ -43,19 +43,23 @@ function lerp(a: unknown, b: unknown, k: number): unknown {
 /**
  * A property holds its base value until a block starts,
  * moves to the block's `to` value over its duration, and holds there until
- * the next block that targets it. Block times are media time.
+ * the next block that targets it. Block times are media time. Blocks play in the order they end: one that overlaps
+ * the block before starts where that one ends, so a property never jumps.
  */
 export function animatedValue(base: unknown, target: string, animations: Animation[], mediaTime: Ticks): unknown {
   let value = base;
+  let previous = -Infinity;
   const blocks = animations.filter((a) => target in a.to).sort((a, b) => a.end - b.end);
   for (const block of blocks) {
     const to = block.to[target];
     if (mediaTime >= block.end) {
       value = to;
+      previous = block.end;
       continue;
     }
-    const start = block.end - block.duration;
-    if (mediaTime > start) value = lerp(value, to, ease(block.easing, (mediaTime - start) / block.duration));
+    // A block overlapping the one before starts where that one ends, from its value there: never a jump.
+    const start = Math.max(block.end - block.duration, previous);
+    if (mediaTime > start) value = lerp(value, to, ease(block.easing, (mediaTime - start) / (block.end - start)));
     break;
   }
   return value;
@@ -63,10 +67,9 @@ export function animatedValue(base: unknown, target: string, animations: Animati
 
 /** The blocks targeting `target` as ramps in media seconds, in the order `animatedValue` applies them. */
 export function animationRamps(animations: Animation[], target: string): AudioSegment["gain"]["ramps"] {
-  return animations
-    .filter((a) => target in a.to)
-    .sort((a, b) => a.end - b.end)
-    .map((a) => ({ start: ticksToSeconds(a.end - a.duration), end: ticksToSeconds(a.end), to: a.to[target] as number, easing: a.easing }));
+  const blocks = animations.filter((a) => target in a.to).sort((a, b) => a.end - b.end);
+  // As `animatedValue` plays them: one overlapping the block before starts where that one ends.
+  return blocks.map((a, i) => ({ start: ticksToSeconds(Math.max(a.end - a.duration, blocks[i - 1]?.end ?? -Infinity)), end: ticksToSeconds(a.end), to: a.to[target] as number, easing: a.easing }));
 }
 
 /** Media time per timeline time. */

@@ -565,6 +565,15 @@ export const actions = [
   }),
 ];
 
+/** The clips as pieces of one recording next to each other, in order, on one track (what Stitch joins); else undefined. */
+function piecesOfOne(ctx: ActionContext, clips: Clip[]): Clip[] | undefined {
+  if (clips.length < 2 || clips.some((c) => !c.assetId || c.assetId !== clips[0]!.assetId || c.type === "stitched" || c.speed)) return undefined;
+  const track = ctx.scope.tracks.find((t) => t.clips.includes(clips[0]!));
+  if (!track || track.locked || clips.some((c) => !track.clips.includes(c))) return undefined;
+  const sorted = [...clips].sort((a, b) => a.start - b.start);
+  return sorted.every((c, i) => !i || clipEnd(sorted[i - 1]!) === c.start) ? sorted : undefined;
+}
+
 /** Animatable visual fields an added animation block carries, so editing at its end changes them. */
 const ANIMATED: Record<string, Record<string, number>> = {
   transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0, rotationX: 0, rotationY: 0, opacity: 1 },
@@ -590,6 +599,23 @@ export const animationActions = [
       const clips = dropTargets(ctx, clip).filter((c) => ctx.registry.hasTrait(c.type, "visual"));
       if (!clips.length) throw new Error(clip ? "animations apply to visual media" : "select visual media first");
       if (whole) {
+        // Pieces of one recording side by side on a track: stitched first, so one animation runs across the cuts
+        // between them, smooth, rather than a block each that jumps at every cut (the user, 2026-12-22).
+        const pieces = !clip && !ctx.scope.group && piecesOfOne(ctx, clips);
+        if (pieces) {
+          return {
+            label: "Add Animation Across Clip",
+            steps: [{ command: "clip.stitch", args: { clips: pieces.map((c) => c.id), across: newEasing(ctx) } }],
+            after: (results) => {
+              const made = results[0] as { clip: string; animation: string };
+              return [
+                { command: "playhead.set", args: { time: ticksToSeconds(clipEnd(pieces.at(-1)!)) - ticksToSeconds(ticksPerFrame(ctx.project.settings.fps)) } },
+                { command: "animation.select", args: { clip: made.clip, animation: made.animation } },
+              ];
+            },
+            note: `Stitched the ${pieces.length} pieces, so the animation runs across the cuts between them`,
+          };
+        }
         const steps: ActionStep[] = clips.map((c) => {
           const [start, end] = [ticksToSeconds(c.start), ticksToSeconds(clipEnd(c))];
           return { command: "animation.add", args: { clip: c.id, end, duration: end - start, easing: newEasing(ctx), to: targets(ctx, c, preset, start) } };
