@@ -1249,6 +1249,7 @@ test.skipIf(skip)("Settings › AI opens on Beacon Cloud: Sign In goes through t
     await page.until("!!document.querySelector('[data-ask-ai-credits]')");
     await page.evaluate("document.querySelector('[data-credits-ring]').click()");
     await page.until("!document.querySelector('[data-ask-ai-panel]')");
+    expect(await page.evaluate<boolean>("document.body.textContent.includes('Edited Online')")).toBe(true);
     expect(await page.evaluate<string[]>("[...document.querySelectorAll('[data-cloud-edit]')].map((e) => e.textContent)")).toEqual([expect.stringContaining("Launch video"), expect.stringContaining("Short")]);
     await page.evaluate("document.querySelector('[data-cloud-edit=\"job-c\"]').click()");
     await arrived(() => opened.length === 3);
@@ -7997,6 +7998,7 @@ test.skipIf(skip)("Transitions: a panel of tiles previewed on hover, in Simple a
 test.skipIf(skip)("Send to AI: shown while there are comments; the first press asks where they go (a background run of Claude or ChatGPT where installed, or copied for an open session), and the choice is used after; a run fades its comments, says who is on it, ends with how many were done, and opens again in Terminal", async () => {
   const runs = () => (existsSync(join(dir, "ai-runs.txt")) ? readFileSync(join(dir, "ai-runs.txt"), "utf8").trim().split("\n").length : 0);
   const comments = () => ui.core.doc(ui.handle).comments;
+  const chosen = (await ui.core.settings()).sendToAi;
   try {
     expect(await has("[data-send-to-ai-button]")).toBe(false);
     await run("comment.add", { start: 1, text: "zoom in on the menu" });
@@ -8016,12 +8018,15 @@ test.skipIf(skip)("Send to AI: shown while there are comments; the first press a
     await arrived(() => ui.copied.at(-1)?.includes("project_open") ?? false);
     expect(ui.copied.at(-1)).toContain(join(dir, "e2e.beproj"));
     expect(ui.copied.at(-1)).toContain(`[${comments()[1]!.id}] add the logo`);
-    // For that once: the usual is Settings' to change.
-    expect(ui.menus).not.toContain(`setAppSettings:${JSON.stringify({ sendToAi: { run: "copy" } })}`);
+    // Claude's row says, briefly, what it runs.
+    // (Checked below, as ▾ opens it again.) Copy is remembered as a run is: the button says it and shows its icon.
+    await arrived(() => ui.menus.includes(`setAppSettings:${JSON.stringify({ sendToAi: { run: "copy" } })}`));
+    await page.until("document.querySelector('[data-send-to-ai-button]')?.textContent === 'Copy for AI (2)' && document.querySelector('[data-send-to-ai-button]').dataset.sendToAiButton === 'copy'", 5000);
 
     // ▾ chooses again: a new run. It takes the comments, fades them, and says who is on it.
     await page.click(...(await centre("[data-send-to-ai-choose]")));
     await page.until("!!document.querySelector('[data-send-to-ai-app=claude]')", 5000);
+    expect(await page.evaluate<string>("document.querySelector('[data-send-to-ai-app=claude] code')?.textContent")).toMatch(/ -p "\[your comments\]"$/);
     await page.click(...(await centre("[data-send-to-ai-app=claude]")));
     await page.until("document.querySelector('[data-send-to-ai-working]')?.textContent === 'Claude Code is on it'", 5000);
     await arrived(() => runs() === 1);
@@ -8040,6 +8045,8 @@ test.skipIf(skip)("Send to AI: shown while there are comments; the first press a
 
     // The choice is remembered: the next press starts a run at once. Toasts stacked by earlier flows could cover the button.
     await page.until("document.querySelector('[data-send-to-ai-button]')?.textContent === 'Send to AI (1)'", 5000);
+    // It shows who it sends to: Claude's mark.
+    await page.until("document.querySelector('[data-send-to-ai-button]')?.dataset.sendToAiButton === 'claude' && !!document.querySelector('[data-send-to-ai-button] svg')", 5000);
     await page.evaluate("for (const t of window.harness.replica.get().tasks) if (t.state !== 'running') window.harness.replica.dismissTask(t.id); for (const a of Object.keys(window.harness.replica.get().agentActivity)) window.harness.replica.dismissActivity(a)");
     const at = await centre("[data-send-to-ai-button]");
     await page.until(`document.elementFromPoint(${at[0]}, ${at[1]})?.closest('[data-send-to-ai-button]') !== null`, 5000);
@@ -8052,6 +8059,8 @@ test.skipIf(skip)("Send to AI: shown while there are comments; the first press a
   } finally {
     for (const c of comments()) await run("comment.remove", { comment: c.id });
     await page.evaluate("for (const t of window.harness.replica.get().tasks) if (t.state !== 'running') window.harness.replica.dismissTask(t.id)");
+    await ui.core.setSettings({ sendToAi: chosen ?? { run: "claude" } });
+    await page.evaluate(`window.harness.replica.aiChosen(${JSON.stringify((chosen as { run?: string } | undefined)?.run ?? "claude")})`);
   }
 }, 30_000);
 
@@ -8059,6 +8068,18 @@ test.skipIf(skip)("Ask AI: the AI button opens a panel; a suggestion fills the p
   const comments = () => ui.core.doc(ui.handle).comments;
   const runsBefore = existsSync(join(dir, "ai-runs.txt")) ? readFileSync(join(dir, "ai-runs.txt"), "utf8").trim().split("\n").length : 0;
   try {
+    // ⌘J opens and closes it, as its button does.
+    await page.key("j", "KeyJ", ["meta"]);
+    await page.until("!!document.querySelector('[data-ask-ai-panel]')", 5000);
+    // Ready to type in.
+    await page.until("document.activeElement?.matches('[data-ask-ai-prompt]') === true", 5000);
+    // ⎋ from the box closes it.
+    await page.key("Escape", "Escape");
+    await page.until("!document.querySelector('[data-ask-ai-panel]')", 5000);
+    await page.key("j", "KeyJ", ["meta"]);
+    await page.until("!!document.querySelector('[data-ask-ai-panel]')", 5000);
+    await page.key("j", "KeyJ", ["meta"]);
+    await page.until("!document.querySelector('[data-ask-ai-panel]')", 5000);
     await page.click(...(await centre("[data-ask-ai-button]")));
     await page.until("!!document.querySelector('[data-ask-ai-panel]')", 5000);
     // Its tabs are icons, named in their tooltips, as the properties' are; no Credits while signed out.
@@ -8148,6 +8169,9 @@ test.skipIf(skip)("Ask AI with Beacon Cloud: set in Settings › AI, the button 
     // The panel stays, and History says who did it.
     await page.evaluate("document.querySelector('[data-ask-ai-tab=history]').click()");
     await page.until("document.querySelector('[data-ask-ai-history]')?.textContent.includes('Beacon Cloud')", 5000);
+    // With what it took.
+    expect(ui.core.doc(ui.handle).doneComments!.at(-1)!.credits).toBe(2);
+    expect(await page.evaluate<string>("document.querySelector('[data-ask-ai-credits]')?.textContent")).toBe(" · 2 credits");
 
     // One it can't do stays on the timeline, and the toast says why.
     ai.answer = (prompt) => ({ fixes: { [/(comment-\w+) on the whole video: calm music/.exec(prompt)![1]!]: { done: false, note: "Music is in the AI panel" } } });
@@ -8157,6 +8181,14 @@ test.skipIf(skip)("Ask AI with Beacon Cloud: set in Settings › AI, the button 
     await page.evaluate("document.querySelector('[data-ask-ai-send]').click()");
     await page.until("[...document.querySelectorAll('[data-task-done]')].some((t) => t.textContent === '0 done, 1 left: Music is in the AI panel')", 5000);
     await page.screenshot(join(dir, "ask-ai-cloud-left.png"));
+    expect(comments().map((c) => c.text)).toEqual(["calm music"]);
+    // Asked again, with a quick second click: the same comment is sent, not a second one beside it.
+    await type("calm music");
+    await page.evaluate("document.querySelector('[data-ask-ai-send]').click(); document.querySelector('[data-ask-ai-send]').click()");
+    await arrived(() => ai.asked.length === 3);
+    await Bun.sleep(300);
+    expect(ai.asked.length).toBe(3);
+    expect(JSON.stringify(ai.asked[2]).match(/on the whole video: calm music/g)?.length).toBe(1);
     expect(comments().map((c) => c.text)).toEqual(["calm music"]);
   } finally {
     await page.evaluate("window.harness.replica.askAi(undefined); for (const t of window.harness.replica.get().tasks) if (t.state !== 'running') window.harness.replica.dismissTask(t.id)");

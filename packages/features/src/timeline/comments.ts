@@ -43,11 +43,11 @@ export const commentCommands = [
     id: "comment.done",
     description:
       "Mark a comment done once you have done what it asks: it leaves the user's list of comments (what is left to do) for their history, which keeps where it was, who did it and `note`, a line on what you changed",
-    args: z.strictObject({ comment: Id, note: z.string().trim().max(500).optional() }),
-    apply(doc, { comment, note }, ctx) {
+    args: z.strictObject({ comment: Id, note: z.string().trim().max(500).optional(), credits: z.int().nonnegative().optional().describe("Beacon Cloud's own: the credits it took; others leave it out") }),
+    apply(doc, { comment, note, credits }, ctx) {
       const c = find(doc, comment);
       doc.comments = doc.comments.filter((x) => x.id !== comment);
-      doc.doneComments = [...(doc.doneComments ?? []), { ...c, ...(ctx.author ? { by: ctx.author } : {}), at: new Date().toISOString(), ...(note ? { note } : {}) }];
+      doc.doneComments = [...(doc.doneComments ?? []), { ...c, ...(ctx.author ? { by: ctx.author } : {}), at: new Date().toISOString(), ...(note ? { note } : {}), ...(credits ? { credits } : {}) }];
     },
   }),
   defineCommand({

@@ -90,7 +90,20 @@ export function SendToAi({ project, host }: { project: Project; host: SendHost }
   const claimed = useView(claimedComments);
   const working = useView((v) => Object.entries(v.aiRuns).find(([job]) => v.tasks.some((t) => t.id === job && t.state === "running"))?.[1].app);
   const free = project.comments.filter((c) => !claimed.split(" ").includes(c.id)).length;
+  // Who it sends to, shown on it: read again as Settings closes and a run ends.
+  const [targets, setTargets] = useState<AiTargets>();
+  const settings = useView((v) => !!v.settings);
+  const justChosen = useView((v) => v.aiChosen);
+  useEffect(() => {
+    let live = true;
+    if (free) host.aiTargets().then((t) => live && setTargets(t), () => {});
+    return () => void (live = false);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- as comments come and Settings closes, not on every host
+  }, [!!free, settings, working, justChosen]);
   if (!free && !working) return null;
+  // Nothing chosen yet: no mark, and a click opens the picker to choose.
+  const who = targets && (justChosen && !settings ? justChosen : chosenRun(targets));
+  const mark = who === COPY ? <Icon name="copy" size={14} /> : who && <AiWorking who={targets?.apps.find((a) => a.id === who)?.name ?? WHO[who]?.name ?? who} working={false} size={14} />;
   const send = () => sendToAi(host, project);
   return (
     <div className="mr-2 flex items-center gap-0.5" data-send-to-ai>
@@ -102,8 +115,11 @@ export function SendToAi({ project, host }: { project: Project; host: SendHost }
       )}
       {free > 0 && (
         <SplitButton>
-          <Button look="solidMain" title="Hand your comments to an AI app to do" onClick={() => void send()} data-send-to-ai-button>
-            Send to AI ({free})
+          <Button look="solidMain" title={who ? `${APPS[who]?.title ?? "Copy for an open session"}. Change it with ▾ or in Settings › AI.` : "Hand your comments to an AI to do"} onClick={() => void send()} data-send-to-ai-button={who ?? ""}>
+            <span className="flex items-center gap-1.5">
+              {mark}
+              {who === COPY ? "Copy for AI" : "Send to AI"} ({free})
+            </span>
           </Button>
           <Button look="solidMore" title="Choose where comments go" aria-label="Choose where comments go" onClick={() => replica.aiPicker(true)} data-send-to-ai-choose>
             <Icon name="caret-down" size={14} />
@@ -138,8 +154,9 @@ export function SendToAiPicker({ project, host }: { project: Project | undefined
   const choose = (run: string) => {
     close();
     host.setAppSettings({ sendToAi: { run } });
+    replica.aiChosen(run);
   };
-  const row = (key: string, mark: ReactNode, title: string, detail: string, onClick: () => void, data: Record<string, string>) => (
+  const row = (key: string, mark: ReactNode, title: string, detail: ReactNode, onClick: () => void, data: Record<string, string>) => (
     <button key={key} type="button" className="flex w-full flex-col items-start rounded-md px-3 py-2 text-left hover:bg-control" onClick={onClick} {...data}>
       <span className="flex items-center gap-2 text-body text-text-strong">
         {mark}
@@ -162,14 +179,14 @@ export function SendToAiPicker({ project, host }: { project: Project | undefined
                   signInToCloud(host);
                 }, { "data-send-to-ai-app": CLOUD })}
               {targets.apps.map((a) =>
-                row(a.id, <AiWorking who={a.name} working={false} />, APPS[a.id]?.title ?? a.name, APPS[a.id]?.detail ?? "", () => {
+                row(a.id, <AiWorking who={a.name} working={false} />, APPS[a.id]?.title ?? a.name, a.command ? <>Runs <code className="font-mono text-text">{a.command}</code> in the background, on your plan and its usual model</> : (APPS[a.id]?.detail ?? ""), () => {
                   choose(a.id);
                   void toRun(host, a, unclaimed(project));
                 }, { "data-send-to-ai-app": a.id }),
               )}
               {row(COPY, <Icon name="copy" size={16} />, "Copy for an open session", "Paste it into any AI you have open with Beacon connected", () => {
-                // For this once: Settings › AI makes it the usual.
-                close();
+                // The usual after, as a run chosen here is: the button shows it.
+                choose(COPY);
                 toCopy(host, project);
               }, { "data-send-to-ai-copy": "" })}
             </div>

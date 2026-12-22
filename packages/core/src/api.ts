@@ -199,7 +199,7 @@ export interface AgentSessionInfo {
 
 export interface AiTargets {
   /** The AIs Beacon can start a run of: Beacon Cloud when signed in, then the AI apps installed; `resumable`: a run can be opened again in Terminal. */
-  apps: { id: string; name: string; resumable: boolean }[];
+  apps: { id: string; name: string; resumable: boolean; command?: string }[];
   /** The one the user set in Settings › AI, or ran comments with last (`sendToAi`). */
   chosen?: AppSettings["sendToAi"];
 }

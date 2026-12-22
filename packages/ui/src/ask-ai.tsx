@@ -1,11 +1,11 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AiTargets } from "@beacon/core";
 import type { CloudAccount } from "@beacon/features";
 import { agentName, MOST_COMMENT_FILES, projectDuration, ticksToSeconds, type CommentFile, type DoneComment, type Project } from "@beacon/model";
 import type { Host } from "./app";
 import { Button, Icon, Tab as TabButton, TextArea, type IconName } from "./controls";
 import { replica, useView } from "./store";
-import { CLOUD, COPY, runOf, sendToAi, signInToCloud, WHO, type SendHost } from "./send-to-ai";
+import { claimedComments, CLOUD, COPY, runOf, sendToAi, signInToCloud, WHO, type SendHost } from "./send-to-ai";
 import { acceptFiles, base64 } from "./drop";
 import { SIDE_PANEL } from "./side-panel";
 
@@ -131,7 +131,7 @@ export function AskAiButton({ account }: { account: CloudAccount | undefined }) 
           <CreditRing used={used} />
         </PanelTab>
       )}
-      <PanelTab on={!!open && !credits} gap={gap} title="Ask AI to edit, and see what it did" onClick={() => replica.askAi(open && !credits ? undefined : "ask")} data-ask-ai-button>
+      <PanelTab on={!!open && !credits} gap={gap} title="Ask AI to edit, and see what it did (⌘J)" onClick={() => replica.askAi(open && !credits ? undefined : "ask")} data-ask-ai-button>
         <Icon name="sparkle" filled={!!open && !credits} />
       </PanelTab>
     </div>
@@ -146,6 +146,7 @@ type Tab = "ask" | "history" | "credits";
 export function AskAiPanel({ project, host, account }: { project: Project; host: AskHost; account: CloudAccount | undefined }) {
   const tab = useView((v) => v.askAi);
   const [text, setText] = useState("");
+  const asking = useRef(false);
   const [targets, setTargets] = useState<AiTargets>();
   const [files, setFiles] = useState<CommentFile[]>([]);
   const [fileError, setFileError] = useState<string>();
@@ -187,14 +188,25 @@ export function AskAiPanel({ project, host, account }: { project: Project; host:
   };
   const ask = async () => {
     const prompt = text.trim();
-    if (!prompt || !who) return;
+    // A second click (or Enter) before the first is sent would add the prompt twice.
+    if (!prompt || !who || asking.current) return;
+    asking.current = true;
+    try {
+      await asked(prompt, who);
+    } finally {
+      asking.current = false;
+    }
+  };
+  const asked = async (prompt: string, who: string) => {
     if (signIn) return signInToCloud(host);
     const end = ticksToSeconds(projectDuration(project));
-    host.run("comment.add", { start: 0, ...(end > 0 ? { end } : {}), text: prompt, ...(files.length ? { files } : {}) }, "Ask AI");
+    // Asked again (after a Copy, or one that failed): the same comment, not a second one done twice.
+    const again = !files.length && project.comments.find((c) => c.text === prompt && !c.files && !claimedComments(replica.get()).split(" ").includes(c.id));
+    if (!again) host.run("comment.add", { start: 0, ...(end > 0 ? { end } : {}), text: prompt, ...(files.length ? { files } : {}) }, "Ask AI");
     setText("");
     setFiles([]);
     setFileError(undefined);
-    const now = await withComment(prompt, project.comments.map((c) => c.id));
+    const now = again ? project : await withComment(prompt, project.comments.map((c) => c.id));
     if (now) await sendToAi(host, now, who);
   };
   const tabs: { id: Tab; title: string; icon: IconName }[] = [
@@ -238,12 +250,21 @@ export function AskAiPanel({ project, host, account }: { project: Project; host:
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void ask();
+              // Typing in it, ⎋ still closes the panel, as it does elsewhere (the prompt stays for next time).
+              if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                replica.askAi(undefined);
+              }
             }}
             onPaste={(e) => {
               if (!e.clipboardData.files.length) return;
               e.preventDefault();
               void attachThese(e.clipboardData.files);
             }}
+            // Opened (⌘J, its button, the Ask tab): ready to type in.
+            // oxlint-disable-next-line jsx-a11y/no-autofocus -- the panel is opened to write a prompt; nothing else in it wants the keys first
+            autoFocus
             data-ask-ai-prompt
           />
           <div className="flex flex-wrap items-center gap-1">
@@ -360,7 +381,8 @@ function History({ done, host }: { done: DoneComment[]; host: AskHost }) {
               {c.files && <span className="text-label text-text-muted">With {c.files.map((f) => f.name).join(", ")}</span>}
               {c.note && <span className="text-label text-text">{c.note}</span>}
               <span className="text-label text-text-muted">
-                {c.end !== undefined ? `${clock(a)}–${clock(ticksToSeconds(c.end))}` : clock(a)} · {c.by ? agentName(c.by) : "You"} · {ago(c.at)}
+                {c.end !== undefined ? `${clock(a)}–${clock(ticksToSeconds(c.end))}` : clock(a)} · {c.by ? agentName(c.by) : "You"}
+                {c.credits ? <span data-ask-ai-credits> · {c.credits} {c.credits === 1 ? "credit" : "credits"}</span> : null} · {ago(c.at)}
               </span>
             </button>
           </li>

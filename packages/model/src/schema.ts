@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** Core document shape. Bump with a migration in `migrations.ts`. */
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 
 const TicksSchema = z.int().min(0).max(Number.MAX_SAFE_INTEGER);
 const SignedTicksSchema = z.int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER);
@@ -124,6 +124,8 @@ const DoneCommentSchema = z.strictObject({
   by: z.string().optional(),
   at: z.iso.datetime(),
   note: z.string().optional(),
+  /** Beacon Cloud's credits for doing it (for a request of several comments, on the first done). */
+  credits: z.int().nonnegative().optional(),
 });
 
 /** The colours a section can be given; without one, its name picks it. */

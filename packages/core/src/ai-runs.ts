@@ -187,7 +187,7 @@ export class AiRuns {
   async targets(): Promise<AiTargets> {
     this.#refresh();
     const workers = await Promise.all([...this.parts.registry.aiWorkers.values()].map(async (w) => ((await w.ready(this.workers)) ? [{ id: w.id, name: w.name, resumable: false }] : [])));
-    return { apps: [...workers.flat(), ...this.#apps.flatMap((a) => (this.#cli(a) ? [{ id: a.id, name: a.name, resumable: !!a.resume && a.args.some((x) => x.includes("{session}")) }] : []))] };
+    return { apps: [...workers.flat(), ...this.#apps.flatMap((a) => (this.#cli(a) ? [{ id: a.id, name: a.name, resumable: !!a.resume && a.args.some((x) => x.includes("{session}")), command: `${a.bin} ${a.args[0]} "[your comments]"` }] : []))] };
   }
 
   /** Starts an app on the comments given, as a task in the project's Tasks list; the comments it removes are its progress. */

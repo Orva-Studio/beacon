@@ -6,6 +6,11 @@
       "description": "Add an annotation, an effect or an AI tool by its name: to the selected clips, or at the playhead"
     },
     {
+      "id": "app.askAi",
+      "name": "Ask AI",
+      "description": "Open or close the AI panel: a prompt for the whole video, what the AI did, and Beacon Cloud's credits"
+    },
+    {
       "id": "app.settings",
       "name": "Settings…",
       "description": "Beacon's settings: General, Recording, Transcripts and Shortcuts"

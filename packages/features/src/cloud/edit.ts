@@ -202,7 +202,7 @@ export function cutsFor(ranges: [number, number][], count: number): [number, num
  * what is left. A part that fails leaves its comment undone, with why; the rest stands. Returns the motion graphics'
  * placeholders, still to be made.
  */
-function make(run: Run, env: AiWorkerEnv, answer: Answer, comments: Comment[], words: number): { clip: string; comment: string }[] {
+function make(run: Run, env: AiWorkerEnv, answer: Answer, comments: Comment[], words: number, paid: () => { credits?: number }): { clip: string; comment: string }[] {
   const { fixes } = answer;
   const made = new Set<string>();
   const failed = new Map<string, string>();
@@ -250,7 +250,7 @@ function make(run: Run, env: AiWorkerEnv, answer: Answer, comments: Comment[], w
     const said = fixes[c.id] ?? { done: false, note: "it gave no answer for this one" };
     const fix = why === undefined ? said : made.has(c.id) ? { done: said.done, note: `${said.note} (not all of it: ${why})` } : { done: false, note: why };
     fixes[c.id] = fix;
-    if (fix.done && env.project().comments.some((x) => x.id === c.id)) run("comment.done", { comment: c.id, note: fix.note.slice(0, 500) });
+    if (fix.done && env.project().comments.some((x) => x.id === c.id)) run("comment.done", { comment: c.id, note: fix.note.slice(0, 500), ...paid() });
   };
 
   // Not kept to a comment: a cut that can't be made stops the whole answer, whose notes would say it was.
@@ -360,7 +360,15 @@ export const cloudWorker: AiWorkerDef = {
       else parts.push({ type: "text", text: `Attached to ${c.id}: ${f.name}${f.text.length > MOST_TEXT ? ` (its first ${MOST_TEXT} characters)` : ""}\n\n${f.text.slice(0, MOST_TEXT)}` });
     }
     env.progress(0.15, "Working out the edit");
-    const reply = (await askCloud(env, "ask", { messages: [{ role: "user", content: parts.length ? [{ type: "text", text: asked }, ...parts] : asked }], response_format: { type: "json_object" } })).message.content ?? "";
+    const got = await askCloud(env, "ask", { messages: [{ role: "user", content: parts.length ? [{ type: "text", text: asked }, ...parts] : asked }], response_format: { type: "json_object" } });
+    const reply = got.message.content ?? "";
+    // What it took, said once in History: on the first comment done.
+    let unpaid = got.credits;
+    const paid = () => {
+      const credits = unpaid;
+      unpaid = 0;
+      return credits ? { credits } : {};
+    };
     let answer: Answer;
     try {
       answer = Answer.parse(JSON.parse(reply.slice(reply.indexOf("{"), reply.lastIndexOf("}") + 1)));
@@ -373,7 +381,7 @@ export const cloudWorker: AiWorkerDef = {
 
     env.progress(0.6, "Making the edit");
     const label = comments.length === 1 ? `Ask AI: ${comments[0]!.text.slice(0, 40).trim()}${comments[0]!.text.length > 40 ? "…" : ""}` : `Ask AI: ${comments.length} comments`;
-    const graphics = env.edit(label, (run) => make(run, env, answer, comments, words.length));
+    const graphics = env.edit(label, (run) => make(run, env, answer, comments, words.length, paid));
 
     // Each is on the timeline as a placeholder already; one that can't be made takes it away again.
     let ready = 0;
@@ -397,7 +405,7 @@ export const cloudWorker: AiWorkerDef = {
           const why = failed.get(id);
           const fix = why === undefined ? (answer.fixes[id] ?? { done: true, note: "added a motion graphic" }) : { done: false, note: why };
           answer.fixes[id] = fix;
-          if (fix.done && env.project().comments.some((c) => c.id === id)) run("comment.done", { comment: id, note: fix.note.slice(0, 500) });
+          if (fix.done && env.project().comments.some((c) => c.id === id)) run("comment.done", { comment: id, note: fix.note.slice(0, 500), ...paid() });
         }
       });
     }

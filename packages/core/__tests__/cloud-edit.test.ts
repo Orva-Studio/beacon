@@ -200,6 +200,8 @@ test.skipIf(!existsSync(VIDEO) || !existsSync(AUDIO))("Ask Beacon Cloud with not
     expect(asked).toMatch(/one two three four[^]*five six seven eight/);
     const words = ((await core.query(h, "transcript.get", { format: "words" })) as { text: string }[]).map((w) => w.text);
     expect(words).toEqual(["one", "two", "four"]);
+    // The credits it took, in History.
+    expect(core.doc(h).doneComments!.at(-1)).toMatchObject({ id: c, credits: 4 });
     expect(core.doc(h).tracks.flatMap((t) => t.clips).some((k) => k.assetId === got.assets[1])).toBe(false);
     expect((await core.history(h)).steps.undo.slice(steps).map((s) => s.label)).toEqual(["Ask AI: the Media Bin on the timeline", "Ask AI: rough cut"]);
     await core.close(h);

@@ -100,6 +100,8 @@ export interface ViewState {
   aiRuns: Record<string, { id: string; app: string; comments: string[]; resumable: boolean }>;
   /** Send to AI's picker, while open. */
   aiPicker?: boolean;
+  /** Who does Ask AI and Send to AI, as just chosen (it is saved as it is read back): the button shows it at once. */
+  aiChosen?: string;
   /** The AI panel by the timeline, while open, on its tab. */
   askAi?: "ask" | "history" | "credits";
   /** The keys of a sequence pressed so far (the leader key, :), its next keys shown until one is pressed. */
@@ -339,6 +341,9 @@ export const replica = {
   },
   aiRun(job: string, run: { id: string; app: string; comments: string[]; resumable: boolean }) {
     set({ aiRuns: { ...state.aiRuns, [job]: run } });
+  },
+  aiChosen(run: string) {
+    set({ aiChosen: run });
   },
   aiPicker(open: boolean) {
     set({ aiPicker: open });

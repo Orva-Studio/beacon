@@ -41,6 +41,8 @@ export const CORE_MIGRATIONS: Migration[] = [
   { version: 8, migrate: (doc) => doc },
   // Comments may have files attached: optional, so nothing changes in a document.
   { version: 9, migrate: (doc) => doc },
+  // A done comment may say the credits it took.
+  { version: 10, migrate: (doc) => doc },
 ];
 
 type Raw = Record<string, any>;

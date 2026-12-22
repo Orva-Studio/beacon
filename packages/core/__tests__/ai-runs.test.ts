@@ -46,8 +46,9 @@ test("Send to AI starts an app on the comments with Beacon's tools only, follows
   // Only apps found are offered.
   expect(await core.aiTargets(h)).toEqual({
     apps: [
-      { id: "claude", name: "Claude Code", resumable: true },
-      { id: "codex", name: "Codex", resumable: false },
+      // The picker's brief line of what it runs.
+      { id: "claude", name: "Claude Code", resumable: true, command: 'claude -p "[your comments]"' },
+      { id: "codex", name: "Codex", resumable: false, command: 'codex exec "[your comments]"' },
     ],
   });
 

@@ -114,7 +114,7 @@ function CloudTab({ host }: { host: CloudHost }) {
             {account.plan && <span className="text-caption text-text-faint">{account.plan} plan{account.used !== undefined ? ` · ${account.used} used this month` : ""}</span>}
           </div>
           <div className="flex items-baseline gap-2">
-            <Heading>Your Edits</Heading>
+            <Heading>Edited Online</Heading>
             {updating && <span className="text-caption text-text-faint" data-cloud-updating>Updating…</span>}
           </div>
           {account.edits.length ? (
@@ -257,7 +257,6 @@ export function AiSettings({ prefs, secrets, host, changed, keySet, waiting, ask
   const limit = Number(prefs.find((p) => p.id === "brollLimit")?.value ?? 0);
   return (
     <div className="flex flex-col gap-3" data-ai-settings>
-      <AskWith host={host} set={askWith} />
       <div className="w-72">
         <Toggle
           value={tab}
@@ -269,6 +268,8 @@ export function AiSettings({ prefs, secrets, host, changed, keySet, waiting, ask
           data-ai-tab
         />
       </div>
+      {/* Who does Ask AI's prompts: Beacon Cloud or your own AI, so under both tabs. */}
+      <AskWith host={host} set={askWith} />
       {tab === "cloud" ? <CloudTab host={host} /> : keysTab()}
     </div>
   );

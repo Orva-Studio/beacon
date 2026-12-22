@@ -198,7 +198,7 @@ function SettingsWindow({ app: { tab: opening, devices, resources, preferences, 
               changed={setPrefs}
               keySet={(id, set) => setKeys((all) => all?.map((k) => (k.id === id ? { ...k, set } : k)))}
               waiting={waiting}
-              askWith={(run) => update({ sendToAi: { run } })}
+              askWith={(run) => (update({ sendToAi: { run } }), replica.aiChosen(run))}
               // Opened straight to AI (a missing key's Open Settings…, an agent): Your Keys; browsed to: Beacon Cloud.
               start={opening === "ai" ? "keys" : "cloud"}
             />

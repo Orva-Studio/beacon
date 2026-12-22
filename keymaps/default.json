@@ -1117,6 +1117,15 @@
     },
     {
       "keys": {
+        "key": "j",
+        "modifiers": [
+          "command"
+        ]
+      },
+      "command": "app.askAi"
+    },
+    {
+      "keys": {
         "key": "\u21a9",
         "modifiers": []
       },
