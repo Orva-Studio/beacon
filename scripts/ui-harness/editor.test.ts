@@ -1618,6 +1618,9 @@ test.skipIf(skip)("the Media Bin searches, filters by kind (Takes: the recording
 
 test.skipIf(skip)("Snapshot saves the frame, adds it to the Media Bin and says so with Show in Finder; it can save to a chosen folder, never inside a project", async () => {
   const before = Object.keys(ui.core.doc(ui.handle).assets).length;
+  // The toolbar has split and snapshot, not undo, redo, cut, copy or paste (keys and the Edit menu do those).
+  expect(await page.evaluate<number>(`document.querySelectorAll('button[title^="Undo"], button[title^="Redo"], button[title^="Cut"], button[title^="Copy"], button[title^="Paste"]').length`)).toBe(0);
+  expect(await page.evaluate<boolean>(`!!document.querySelector('button[title^="Split"]')`)).toBe(true);
   await page.evaluate(`document.querySelector('button[title^="Snapshot"]').click()`);
   await page.until("[...document.querySelectorAll('[data-toast] button')].some((b) => b.textContent === 'Show in Finder')");
   expect(await page.evaluate<string>("document.querySelector('[data-toast]').textContent")).toMatch(/^Saved Snapshot .*\.png/);

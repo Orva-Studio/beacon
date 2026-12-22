@@ -540,19 +540,13 @@ function CanvasArea({ host, project, session, clipTypes }: { host: Host; project
 }
 
 const TOOL_ICONS: Record<string, IconName> = {
-  undo: "arrow-counter-clockwise",
-  redo: "arrow-clockwise",
-  cut: "scissors",
-  copy: "copy",
-  paste: "clipboard-text",
   split: "split-horizontal",
   snapshot: "camera",
 };
 
-/** The toolbar above the timeline: undo, redo, cut, copy, paste, split, snapshot, then Send to AI and the timeline zoom. */
+/** The toolbar above the timeline: split and snapshot (undo, redo, cut, copy and paste are keys and the Edit menu), then Send to AI and the timeline zoom. */
 function Toolbar({ project, session, host }: { project: Project; session: Session; host: Host }) {
   const tip = useShortcutTip();
-  const some = session.selection.length > 0 || !!session.range;
   const tool = (name: string, title: string, onClick: () => void, enabled = true) => (
     <Button look="icon" title={title} disabled={!enabled} onClick={onClick}>
       <Icon name={TOOL_ICONS[name]!} />
@@ -569,12 +563,6 @@ function Toolbar({ project, session, host }: { project: Project; session: Sessio
           <span className="rounded-sm bg-control px-2 py-0.5 font-semibold text-text-strong">Group</span>
         </div>
       )}
-      {tool("undo", `Undo${tip("project.undo")}`, () => host.undo())}
-      {tool("redo", `Redo${tip("project.redo")}`, () => host.redo())}
-      <div className="mx-1.5 h-4 w-px bg-divider" />
-      {tool("cut", `Cut${tip("edit.cut")}`, () => host.run("edit.cut"), some)}
-      {tool("copy", `Copy${tip("edit.copy")}`, () => host.run("edit.copy"), some)}
-      {tool("paste", `Paste${tip("edit.paste")}`, () => host.run("edit.paste"), !!session.clipboard)}
       {tool("split", `Split${tip("edit.split")}`, () => host.run("edit.split"))}
       {tool("snapshot", "Snapshot the frame to the Media Bin", () => host.captureFrame())}
       <div className="flex-1" />
