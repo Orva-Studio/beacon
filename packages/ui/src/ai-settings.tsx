@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { CloudAccount } from "@beacon/features";
+import type { CloudAccount, CloudQuality } from "@beacon/features";
 import type { AiTargets, PreferenceInfo, SecretInfo } from "@beacon/core";
 import { Button, NumberBox, Select, SettingsRow as Row, TextArea, TextInput, Toggle, Heading } from "./controls";
 import { styleFromFile, type CustomStyle } from "@beacon/features/ui";
@@ -28,6 +28,13 @@ const STATES: Record<CloudAccount["edits"][number]["state"], string> = { uploadi
  * Beacon Cloud, first in AI: signed out, what it is and Sign In (Google, in the browser); signed in, who, the plan
  * and credits left, and the edits there, each opening its page on app.beaconedit.com.
  */
+/** Beacon Cloud's quality levels, as the web app names them; the models behind them are Beacon Cloud's to choose. */
+const QUALITY: Record<CloudQuality, { name: string; about: string }> = {
+  fast: { name: "Fast", about: "Quicker and uses the fewest credits." },
+  balanced: { name: "Balanced", about: "Good edits at the usual credits." },
+  best: { name: "Best", about: "The most careful edits; uses more credits." },
+};
+
 function CloudTab({ host }: { host: CloudHost }) {
   const [account, setAccount] = useState(lastAccount);
   const [skills, setSkills] = useState<{ id: string; name: string }[]>();
@@ -113,6 +120,28 @@ function CloudTab({ host }: { host: CloudHost }) {
             <span className="text-text-strong">{account.unlimited ? "Unlimited" : account.left !== undefined ? `${account.left} left` : "…"}</span>
             {account.plan && <span className="text-caption text-text-faint">{account.plan} plan{account.used !== undefined ? ` · ${account.used} used this month` : ""}</span>}
           </div>
+          {account.quality && (
+            <Row label="Quality" hint={`${QUALITY[account.quality].about} For Ask AI here and your edits online: set on your account, the same there.`}>
+              <div className="w-56">
+                <Select
+                  value={account.quality}
+                  onChange={(e) => {
+                    const quality = e.target.value as CloudQuality;
+                    const was = account.quality;
+                    setAccount({ ...account, quality });
+                    host.appQuery("cloud.setQuality", { quality }).catch((x: Error) => setAccount((a) => a && { ...a, quality: was, error: x.message }));
+                  }}
+                  data-cloud-quality
+                >
+                  {Object.entries(QUALITY).map(([id, q]) => (
+                    <option key={id} value={id}>
+                      {q.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </Row>
+          )}
           <div className="flex items-baseline gap-2">
             <Heading>Edited Online</Heading>
             {updating && <span className="text-caption text-text-faint" data-cloud-updating>Updating…</span>}

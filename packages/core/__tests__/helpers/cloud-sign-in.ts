@@ -9,6 +9,8 @@ export function signInStandIn() {
   let refuseRefresh = false;
   /** Ask AI's requests, and what its model answers (`message.content`). */
   const ai = { asked: [] as { for: string }[], answer: (_prompt: string): unknown => ({}) };
+  /** The account's quality level, as Settings › AI sets it. */
+  const quality = { now: "balanced" };
   const pending = new Map<string, { redirect: string; challenge: string }>();
   const server = Bun.serve({
     port: 0,
@@ -32,7 +34,8 @@ export function signInStandIn() {
       if (!url.pathname.startsWith("/mcp/app/")) return new Response("not found", { status: 404 });
       if (!live.has((req.headers.get("authorization") ?? "").replace("Bearer ", ""))) return new Response("no", { status: 401 });
       if (url.pathname === "/mcp/app/me") return Response.json({ email: "ada@example.com" });
-      if (url.pathname === "/mcp/app/account") return Response.json({ plan: "Creator", left: 412, used: 88, allowance: 600, resets: 1798761600, byAction: { edit: 60, motion: 28 }, unlimited: false });
+      if (url.pathname === "/mcp/app/account" && req.method === "PATCH") quality.now = ((await req.json()) as { quality: string }).quality;
+      if (url.pathname === "/mcp/app/account") return Response.json({ plan: "Creator", left: 412, used: 88, allowance: 600, resets: 1798761600, byAction: { edit: 60, motion: 28 }, unlimited: false, quality: quality.now });
       if (url.pathname === "/mcp/app/ai") {
         const body = (await req.json()) as { for: string; messages: { content: string }[] };
         ai.asked.push(body);
@@ -69,5 +72,5 @@ export function signInStandIn() {
     const r = await fetch(back);
     expect(await r.text()).toContain("Signed in to Beacon Cloud");
   };
-  return { server, seen, ai, browse, live, refuse: () => (refuseRefresh = true) };
+  return { server, seen, ai, quality, browse, live, refuse: () => (refuseRefresh = true) };
 }

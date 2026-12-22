@@ -4427,6 +4427,10 @@ Next:
   (as Claude Code does over MCP) in place of one answer, with a credit limit per prompt; the one-answer recipe stays for
   what it covers, being quicker and cheaper. Then the paid extras on Cloud's keys, each with its credits shown first:
   music, voice cleaning, B-roll, camera angles.
+- **Beacon Cloud Quality (the user, 2026-12-22; built):** a Quality level on the Beacon Cloud account (Fast,
+  Balanced, Best), set in Settings › AI › Beacon Cloud or on the web's Account page, used by Ask AI and by edits made
+  online. The models behind each are Beacon Cloud's (web/quality.ts): Fast GPT-6.1 Terra, Balanced Gemini 4 Neon, Best
+  GPT-6.3 Astra, to be compared on the same rough cuts and changed there with no app release.
 - **Rough cut the Media Bin (the user, 2026-12-21; built):** for people with no Claude or ChatGPT: Ask Beacon Cloud
   with nothing on the timeline lays out the Media Bin's footage in the order it was recorded (file times; audio left
   out), transcribes it on the Mac, then does the prompt over all of it. Next: footage with no speech placed by what is

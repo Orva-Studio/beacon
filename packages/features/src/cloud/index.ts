@@ -26,6 +26,9 @@ export interface CloudJob {
 }
 
 /** The account as Settings › AI's Beacon Cloud tab shows it. */
+export const CLOUD_QUALITIES = ["fast", "balanced", "best"] as const;
+export type CloudQuality = (typeof CLOUD_QUALITIES)[number];
+
 export interface CloudAccount {
   signedIn: boolean;
   /** Through an access token typed in Your Keys, not a sign-in. */
@@ -41,6 +44,8 @@ export interface CloudAccount {
   /** This month's credits by action ("edit", "motion"…). */
   byAction?: Record<string, number>;
   unlimited?: boolean;
+  /** How good a model its AI uses (Ask AI here, edits there): set on the account, the same on the web. */
+  quality?: CloudQuality;
   accountUrl: string;
   /** The latest version of each edit, newest first; `created` in seconds since the epoch. */
   edits: { id: string; title: string; state: CloudJob["state"]; step?: string | null; created: number; url: string }[];
@@ -196,7 +201,7 @@ async function account(ctx: QueryContext): Promise<CloudAccount> {
   const who = { signedIn: true, ...(c.signedIn ? {} : { token: true }), ...(c.email ? { email: c.email } : {}), accountUrl };
   try {
     const [account, jobs] = await Promise.all([
-      call<{ plan?: string; left?: number | null; used?: number; allowance?: number | null; resets?: number; byAction?: Record<string, number>; unlimited?: boolean }>(c, "/account"),
+      call<{ plan?: string; left?: number | null; used?: number; allowance?: number | null; resets?: number; byAction?: Record<string, number>; unlimited?: boolean; quality?: string }>(c, "/account"),
       call<CloudJob[]>(c, "/jobs"),
     ]);
     const n = (v: unknown) => (typeof v === "number" ? v : undefined);
@@ -210,6 +215,7 @@ async function account(ctx: QueryContext): Promise<CloudAccount> {
       ...(resets !== undefined ? { resets } : {}),
       ...(account.byAction ? { byAction: account.byAction } : {}),
       ...(account.unlimited ? { unlimited: true } : {}),
+      ...(CLOUD_QUALITIES.includes(account.quality as CloudQuality) ? { quality: account.quality as CloudQuality } : {}),
       edits: latestEdits(jobs),
     };
   } catch (e) {
@@ -295,6 +301,18 @@ export const cloud = defineFeature({
     }),
     signInQuery,
     signOutQuery,
+    defineQuery({
+      id: "cloud.setQuality",
+      description: "Set how good a model the user's Beacon Cloud AI uses (Settings › AI › Beacon Cloud's Quality; also on the web): fast, balanced or best. Only when the user asks",
+      args: z.strictObject({ quality: z.enum(CLOUD_QUALITIES) }),
+      app: true,
+      run: async ({ quality }, ctx) => {
+        const c = await credential(ctx);
+        if (!c) throw new Error("sign in to Beacon Cloud first");
+        await call(c, "/account", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ quality }) });
+        return { quality };
+      },
+    }),
     defineQuery({
       id: "cloud.jobs",
       description: "The user's Beacon Cloud jobs, newest first: state (uploading, queued, running, done, failed), the step running, each finished step's seconds, and when done the download link (`result.url`, valid 14 days)",

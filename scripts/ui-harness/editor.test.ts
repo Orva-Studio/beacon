@@ -215,8 +215,10 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     // Apple's model (the stand-in here) makes the rest of this flow.
     await ui.core.setPreference("motionPlanner", "apple");
     await page.until("window.harness.replica.get().preferences.find((p) => p.id === 'motionPlanner')?.value === 'apple'");
-    // The tile writes Auto's prompt as it adds the clip (or says nothing is said there): Manual once that's done.
-    await page.until("!document.querySelector('[data-motion-tab]').textContent.includes('Writing')", 10_000);
+    // The tile only adds the clip: no prompt is written (no AI) until Write or Make is pressed.
+    await Bun.sleep(300);
+    expect(((await session()).features.motion as { writing?: string[] } | undefined)?.writing ?? []).not.toContain(motion().id);
+    expect((motion().props as { motion?: { prompt?: string } }).motion?.prompt ?? "").toBe("");
     await page.evaluate(`[...document.querySelectorAll('[data-motion-source] button')].find((b) => b.textContent === 'Manual').click()`);
     await page.until("document.querySelector('[data-motion-prompt]')?.tagName === 'TEXTAREA'");
     // The Style button opens the styles, each a row; Use picks one, No Style takes it off, Esc closes.
@@ -1200,7 +1202,7 @@ test.skipIf(skip)("the speech model is downloaded only when the user agrees, wit
 test.skipIf(skip)("Settings › AI opens on Beacon Cloud: Sign In goes through the browser, then it shows who, the credits left and each edit, opened on the web; Sign Out; Your Keys has the keys, Send with cloud edits and model choices; opened to add a key, it's on Your Keys", async () => {
   const button = (label: string) => `[...document.querySelectorAll('button')].find((b) => b.textContent === '${label}')`;
   const sheet = async (tab: string) => ({ exportColorSpace: "bt709", autoProxy: { recording: true, video: true }, proxyMode: "quiet", resources: [], preferences: await ui.core.preferences(), secrets: await ui.core.secrets(), tab });
-  const { server, browse } = signInStandIn();
+  const { server, browse, quality } = signInStandIn();
   process.env.BEACON_CLOUD_AUTH = `http://localhost:${server.port}`;
   setOpenPage((url) => void browse(url));
   const opened: string[] = [];
@@ -1222,6 +1224,11 @@ test.skipIf(skip)("Settings › AI opens on Beacon Cloud: Sign In goes through t
     await page.evaluate("document.querySelector('[data-cloud-sign-in]').click()");
     await page.until("document.querySelector('[data-cloud-email]')?.textContent === 'ada@example.com'", 10000);
     expect(await page.evaluate<string>("document.querySelector('[data-cloud-credits]').textContent")).toContain("412 left");
+    // Quality is the account's, set here or on the web: Best asked for, and kept as the account says it.
+    expect(await page.evaluate<string>("document.querySelector('[data-cloud-quality]').value")).toBe("balanced");
+    await page.evaluate("(() => { const s = document.querySelector('[data-cloud-quality]'); s.value = 'best'; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
+    await arrived(() => quality.now === "best");
+    expect(await page.evaluate<string>("document.querySelector('[data-cloud-quality]').value")).toBe("best");
     // Signed in, the top bar's ring fills with the credits used (88 of 500); it opens the AI panel on Credits, as its tab.
     await page.evaluate("window.dispatchEvent(new Event('focus'))");
     await page.until("document.querySelector('[data-credits-ring]')?.dataset.creditsRing === '18'", 5000);
@@ -8171,7 +8178,7 @@ test.skipIf(skip)("Ask AI with Beacon Cloud: set in Settings › AI, the button 
     await page.until("document.querySelector('[data-ask-ai-history]')?.textContent.includes('Beacon Cloud')", 5000);
     // With what it took.
     expect(ui.core.doc(ui.handle).doneComments!.at(-1)!.credits).toBe(2);
-    expect(await page.evaluate<string>("document.querySelector('[data-ask-ai-credits]')?.textContent")).toBe(" · 2 credits");
+    expect(await page.evaluate<string>("document.querySelector('[data-ask-ai-done-credits]')?.textContent")).toBe(" · 2 credits");
 
     // One it can't do stays on the timeline, and the toast says why.
     ai.answer = (prompt) => ({ fixes: { [/(comment-\w+) on the whole video: calm music/.exec(prompt)![1]!]: { done: false, note: "Music is in the AI panel" } } });

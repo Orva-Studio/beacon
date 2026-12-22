@@ -658,22 +658,34 @@ appBridge(core, broadcast, {
     w?.exports.exportJob(job);
   },
 });
+/** The windows a take's recording sent to the Dock, and the one it is recorded in: brought back after it. */
+const sentToDock = new Set<Win>();
 const recorder = createRecording({
   core,
   message: (type, data) => (recording ?? focused)?.message(type, data),
   status: (text) => (recording ?? focused)?.status(text),
   project: () => (recording ?? focused)?.current?.path,
   // Every window goes to the Dock while a take records, so none is in it unless brought back (to record Beacon
-  // itself: hidden, the user had no way to).
+  // itself: hidden, the user had no way to). After, back come the window it was recorded in and those it put there:
+  // one the user had in the Dock already stays there.
   window: {
     hide: () => {
-      for (const w of windows) w.win.minimize();
+      sentToDock.clear();
+      const into = recording ?? focused;
+      if (into) sentToDock.add(into);
+      for (const w of windows) {
+        if (w.win.isMinimized()) continue;
+        sentToDock.add(w);
+        w.win.minimize();
+      }
     },
     show: () => {
-      for (const w of windows) {
+      for (const w of sentToDock) {
+        if (!windows.has(w)) continue;
         w.win.unminimize();
         w.win.show();
       }
+      sentToDock.clear();
     },
     activate: () => (recording ?? focused)?.win.activate(),
   },

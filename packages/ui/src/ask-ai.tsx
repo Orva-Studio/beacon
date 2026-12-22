@@ -382,7 +382,7 @@ function History({ done, host }: { done: DoneComment[]; host: AskHost }) {
               {c.note && <span className="text-label text-text">{c.note}</span>}
               <span className="text-label text-text-muted">
                 {c.end !== undefined ? `${clock(a)}–${clock(ticksToSeconds(c.end))}` : clock(a)} · {c.by ? agentName(c.by) : "You"}
-                {c.credits ? <span data-ask-ai-credits> · {c.credits} {c.credits === 1 ? "credit" : "credits"}</span> : null} · {ago(c.at)}
+                {c.credits ? <span data-ask-ai-done-credits> · {c.credits} {c.credits === 1 ? "credit" : "credits"}</span> : null} · {ago(c.at)}
               </span>
             </button>
           </li>

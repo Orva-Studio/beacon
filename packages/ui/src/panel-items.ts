@@ -105,11 +105,9 @@ export const AI_TOOLS: { id: string; label: string; title: string; art: string; 
     title: "A title, name, number or list from what's said here",
     art: "text",
     transcript: false,
-    // Prompt from Auto: written as soon as it is added (a clip added where nothing is said says so).
-    start: (host) => {
-      review(host, "motion.add");
-      host.run("motion.write", {});
-    },
+    // Only the placeholder: no AI until Make (or Write) is pressed, so a look at the styles costs nothing (the user,
+    // 2026-12-22). Make goes from what is said under it when Auto's prompt isn't written.
+    start: (host) => review(host, "motion.add"),
   },
   {
     id: "music",
