@@ -11,6 +11,8 @@ export function signInStandIn() {
   const ai = { asked: [] as { for: string }[], answer: (_prompt: string): unknown => ({}) };
   /** The account's quality level, as Settings › AI sets it. */
   const quality = { now: "balanced" };
+  /** What `/make` was asked for, how each check on it is answered (then done), and the file it gives. */
+  const make = { asked: [] as object[], states: [] as (string | number)[], file: "" };
   const pending = new Map<string, { redirect: string; challenge: string }>();
   const server = Bun.serve({
     port: 0,
@@ -40,6 +42,15 @@ export function signInStandIn() {
         const body = (await req.json()) as { for: string; messages: { content: string }[] };
         ai.asked.push(body);
         return Response.json({ message: { content: JSON.stringify(ai.answer(body.messages[0]!.content)) }, credits: 2 });
+      }
+      if (url.pathname === "/mcp/app/make") {
+        make.asked.push((await req.json()) as object);
+        return Response.json({ id: `make-${crypto.randomUUID()}`, credits: 2 });
+      }
+      if (/^\/mcp\/app\/make\/make-[\w-]+\/file$/.test(url.pathname)) return new Response(Bun.file(make.file));
+      if (url.pathname.startsWith("/mcp/app/make/")) {
+        const state = make.states.shift() ?? "done";
+        return typeof state === "number" ? new Response("", { status: state }) : Response.json({ state });
       }
       const skill = { id: "skl-1", name: "Paper cutout", description: "Torn paper", updated: 1 };
       if (url.pathname === "/mcp/app/skills") return Response.json([skill]);
@@ -72,5 +83,5 @@ export function signInStandIn() {
     const r = await fetch(back);
     expect(await r.text()).toContain("Signed in to Beacon Cloud");
   };
-  return { server, seen, ai, quality, browse, live, refuse: () => (refuseRefresh = true) };
+  return { server, seen, ai, quality, make, browse, live, refuse: () => (refuseRefresh = true) };
 }

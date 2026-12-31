@@ -6,6 +6,7 @@ import { assetName, defineAction, defineFeature, defineQuery, walkClips, type Qu
 
 import { call, CLOUD_WEB, credential, needCredential, SESSION, signIn, TOKEN } from "./auth";
 import { cloudWorker } from "./edit";
+import { cloudMake } from "./make";
 import { cloudSkillFile, cloudSkills, openCloudSkill } from "./skills";
 
 /** The user's keys a cloud job can use, sent with it when they say so (`cloudKeys`): music on their own Epidemic Sound account. */
@@ -291,7 +292,7 @@ export const cloud = defineFeature({
       default: "on",
     },
   ],
-  actions: [submit, download],
+  actions: [submit, download, cloudMake],
   aiWorkers: [cloudWorker],
   queries: [
     defineQuery({

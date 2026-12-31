@@ -2,6 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, sep } from "node:path";
+import { tool } from "@beacon/media";
 import { LocalCore } from "../src";
 import { call, credential, setOpenPage } from "../../features/src/cloud/auth";
 import { signInStandIn } from "./helpers/cloud-sign-in";
@@ -248,6 +249,59 @@ test("Sign In to Beacon Cloud, with no project open: the browser's answer comes 
     await expect(core.appQuery("cloud.jobs")).rejects.toThrow(/isn't a query about the app/);
   } finally {
     delete process.env.BEACON_CLOUD_AUTH;
+    server.stop(true);
+  }
+}, 30_000);
+
+test("Beacon Cloud makes an image, a clip and a sound for the timeline: each asked for in the canvas's shape, waited for past a dropped answer, saved in the project and placed at its time as one undo step; one that fails leaves nothing", async () => {
+  const { server, browse, make } = signInStandIn();
+  process.env.BEACON_CLOUD_AUTH = `http://localhost:${server.port}`;
+  process.env.BEACON_CLOUD_POLL_MS = "5";
+  setOpenPage((url) => void browse(url));
+  const secrets = new Map<string, string>();
+  const core = new LocalCore({ cacheDir: join(dir, "cache-make"), configDir: join(dir, "config-make"), secrets: { get: async (id) => secrets.get(id), set: async (id, v) => void (v === null ? secrets.delete(id) : secrets.set(id, v)) } });
+  /** A file made from raw pixels or samples: Beacon's FFmpeg has no test sources. */
+  const media = (name: string, raw: number, ...args: string[]) => {
+    const path = join(dir, name);
+    const r = Bun.spawnSync([tool("ffmpeg"), "-y", "-v", "error", ...args, path], { stdin: Buffer.alloc(raw, 90) });
+    if (!r.success) throw new Error(r.stderr.toString());
+    return path;
+  };
+  try {
+    const h = await core.create({ path: join(dir, "make.beproj") });
+    await core.run(h, "project.settings.set", { width: 1080, height: 1920 });
+    const ask = async (args: object) => waitJob(core, ((await core.run(h, "cloud.make", args)).results.at(-1) as { job: string }).job);
+    await expect(ask({ kind: "image", prompt: "a red fox" })).rejects.toThrow(/sign in/i);
+    await core.appQuery("cloud.signIn");
+    for (let i = 0; i < 200 && !secrets.has("beacon-cloud-sign-in"); i++) await Bun.sleep(25);
+
+    make.file = media("fox.png", 720 * 1280 * 3, "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "720x1280", "-i", "-", "-frames:v", "1");
+    make.states.push("making", 503, "making");
+    await ask({ kind: "image", prompt: "a red fox: in snow", time: 2, seconds: 3 });
+    expect(make.asked).toEqual([{ kind: "image", prompt: "a red fox: in snow", shape: "9:16" }]);
+    make.file = media("waves.mp4", 320 * 180 * 1.5 * 30 * 4, "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", "320x180", "-r", "30", "-i", "-", "-c:v", "h264_videotoolbox");
+    await ask({ kind: "broll", prompt: "waves", time: 3, seconds: 4, shape: "16:9" });
+    make.file = media("door.wav", 48000 * 2 * 1.5, "-f", "s16le", "-ar", "48000", "-ac", "1", "-i", "-");
+    await ask({ kind: "sound", prompt: "a door", time: 2, seconds: 1.5 });
+    expect(make.asked.slice(1)).toEqual([{ kind: "broll", prompt: "waves", shape: "16:9", seconds: 4 }, { kind: "sound", prompt: "a door", seconds: 1.5 }]);
+
+    const rows = () => core.doc(h).tracks.filter((t) => t.clips.length).map((t) => [t.name, ...t.clips.map((c) => [c.start / 705_600_000, Math.round((c.duration / 705_600_000) * 10) / 10])]);
+    // The clip is over the image's time, so on a row of its own above it.
+    expect(rows()).toEqual([["B-roll", [2, 3]], ["B-roll", [3, 4]], ["SFX", [2, 1.5]]]);
+    const assets = () => Object.values(core.doc(h).assets);
+    expect(assets().map((a) => a.name)).toEqual(["a red fox in snow", "waves", "a door"]);
+    expect(assets().every((a) => a.path.includes(`${sep}Made${sep}`) && existsSync(a.path))).toBe(true);
+
+    make.states.push("failed");
+    await expect(ask({ kind: "sound", prompt: "a door" })).rejects.toThrow(/couldn't be made.*No credits were used/);
+    await expect(ask({ kind: "broll", prompt: "waves", seconds: 30 })).rejects.toThrow(/4 to 15 seconds/);
+    expect(assets()).toHaveLength(3);
+    await core.undo(h);
+    expect(rows()).toHaveLength(2);
+    await core.close(h);
+  } finally {
+    delete process.env.BEACON_CLOUD_AUTH;
+    delete process.env.BEACON_CLOUD_POLL_MS;
     server.stop(true);
   }
 }, 30_000);
