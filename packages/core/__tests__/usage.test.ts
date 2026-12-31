@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { asAuthor, LocalCore } from "../src";
@@ -21,8 +21,11 @@ test("usage is counted by command id, the user's and agents' apart and agents by
   await core.run(h, "playhead.set", { time: 0 }, { coalesce: "drag-2" });
   core.usage.flush();
   const today = new Date();
-  const name = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}.json`;
-  const saved = readFileSync(join(configDir, "usage-reports", name), "utf8");
+  const name = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const [file, ...others] = readdirSync(join(configDir, "usage-reports"));
+  expect(file).toStartWith(`${name}.`);
+  expect(others).toEqual([]);
+  const saved = readFileSync(join(configDir, "usage-reports", file!), "utf8");
   expect(JSON.parse(saved)).toMatchObject({
     clicks: { "comment.add": 1, "playhead.set": 2 },
     agents: { "section.add": 2, "comment.add": 1 },
@@ -57,4 +60,37 @@ test("usage: days before today are ready to send, oldest first, and gone once se
   expect(a.finished()).toEqual([]);
   now = new Date(2026, 11, 22, 9).getTime();
   expect(a.finished().map((d) => d.day)).toEqual(["2026-12-21"]);
+});
+
+test("usage: turned off in the app, an agent's own core open since before keeps nothing it had counted", async () => {
+  const configDir = join(dir, "two-cores");
+  const [app, agent] = [1, 2].map((n) => new LocalCore({ cacheDir: join(dir, `cache-${n}`), configDir })) as [LocalCore, LocalCore];
+  await app.setSettings({ usageReports: true });
+  const h = await agent.create({ path: join(dir, "agent.beproj") });
+  await agent.run(h, "comment.add", { start: 1, text: "x" });
+  await app.setSettings({ usageReports: false });
+  agent.usage.flush();
+  expect(existsSync(join(configDir, "usage-reports"))).toBe(false);
+  await agent.run(h, "comment.add", { start: 2, text: "y" });
+  agent.usage.flush();
+  expect(existsSync(join(configDir, "usage-reports"))).toBe(false);
+});
+
+test("usage: counters in separate processes writing at once lose nothing; counts written after a day was read are kept for the next time", async () => {
+  const folder = join(dir, "at-once");
+  const worker = join(dir, "worker.ts");
+  writeFileSync(worker, `import { UsageCounts } from ${JSON.stringify(join(import.meta.dir, "../src/usage.ts"))};
+const c = new UsageCounts(${JSON.stringify(folder)}, () => true, () => ${new Date(2026, 11, 20, 12).getTime()});
+for (let i = 0; i < 150; i++) { c.count("clip.split"); c.flush(); }`);
+  const codes = await Promise.all(Array.from({ length: 4 }, () => Bun.spawn([process.execPath, worker]).exited));
+  expect(codes).toEqual([0, 0, 0, 0]);
+  let now = new Date(2026, 11, 20, 23, 59).getTime();
+  const late = new UsageCounts(folder, () => true, () => now);
+  late.count("clip.move");
+  now = new Date(2026, 11, 21, 0, 1).getTime();
+  const app = new UsageCounts(folder, () => true, () => now);
+  expect(app.finished()).toEqual([{ day: "2026-12-20", clicks: { "clip.split": 600 }, agents: {}, apps: {} }]);
+  late.flush();
+  app.sent("2026-12-20");
+  expect(app.finished()).toEqual([{ day: "2026-12-20", clicks: { "clip.move": 1 }, agents: {}, apps: {} }]);
 });

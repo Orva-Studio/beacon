@@ -192,6 +192,10 @@ test.skipIf(!existsSync(RECORDING))("Clean Audio: the selected audio as heard go
   expect(await core.query(h, "auphonic.savePreset", { name: "Mine", settings })).toEqual({ uuid: "p-made", name: "Mine" });
   expect(madePresets).toMatchObject([{ preset_name: "Mine", algorithms: voiced[0]!.algorithms }]);
   await expect(Promise.resolve(core.query(h, "auphonic.savePreset", { name: "echo", settings }))).rejects.toThrow(/already a preset called "echo"/);
+  // A script can't take it back, so it is refused before anything is asked of Auphonic.
+  await expect(core.script(h, `beacon.query("auphonic.savePreset", ${JSON.stringify({ name: "Dry", settings })})`, { dryRun: true })).rejects.toThrow(/call it outside the script/);
+  await Bun.sleep(300);
+  expect(madePresets).toHaveLength(1);
 
   // A preset that cuts: refused, nothing placed, the file kept.
   await core.run(h, "selection.set", { clips: audio.map((c) => c.id), linked: false });

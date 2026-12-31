@@ -484,6 +484,8 @@ export interface QueryDef<A = any> {
    * context's project an empty one. May change only what its feature keeps itself (a sign-in, through saveSecret).
    */
   app?: boolean;
+  /** Changes something outside the project (an account), so nothing undoes it: refused in a script, whose dry run or failure keeps nothing. */
+  changes?: boolean;
 }
 
 /** A file written beside an export (captions as `.srt`), from what the exported range shows. */

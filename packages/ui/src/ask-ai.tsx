@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AiTargets } from "@beacon/core";
 import type { CloudAccount } from "@beacon/features";
-import { agentName, MOST_COMMENT_FILES, projectDuration, ticksToSeconds, type CommentFile, type DoneComment, type Project } from "@beacon/model";
+import { agentName, MOST_COMMENT_FILES, projectDuration, ticksToSeconds, type Comment, type CommentFile, type DoneComment, type Project } from "@beacon/model";
 import type { Host } from "./app";
 import { Button, Icon, Tab as TabButton, TextArea, type IconName } from "./controls";
 import { replica, useView } from "./store";
@@ -38,6 +38,9 @@ async function withComment(text: string, had: string[]): Promise<Project | undef
   }
   return replica.get().project;
 }
+
+/** Comments Ask AI made in this window: asked about the whole video, whatever its length since. */
+const askedHere = new Set<string>();
 
 /** Sent on the window when the account changed here (signed out): it's asked for again. */
 const ACCOUNT_CHANGED = "beacon-cloud-account";
@@ -201,12 +204,18 @@ export function AskAiPanel({ project, host, account }: { project: Project; host:
     if (signIn) return signInToCloud(host);
     const end = ticksToSeconds(projectDuration(project));
     // Asked again (after a Copy, or one that failed): the same comment, not a second one done twice.
-    const again = !files.length && project.comments.find((c) => c.text === prompt && !c.files && !claimedComments(replica.get()).split(" ").includes(c.id));
+    // The user's own on a moment or a stretch isn't it, though its words are the same.
+    const whole = (c: Comment) => c.start === 0 && (c.end === undefined ? end === 0 : Math.abs(ticksToSeconds(c.end) - end) < 0.1);
+    const again = files.length ? undefined : project.comments.find((c) => c.text === prompt && !c.files && c.start === 0 && (whole(c) || askedHere.has(c.id)) && !claimedComments(replica.get()).split(" ").includes(c.id));
+    if (again && !whole(again)) host.run("comment.set", { comment: again.id, start: 0, end: end > 0 ? end : null }, "Ask AI");
     if (!again) host.run("comment.add", { start: 0, ...(end > 0 ? { end } : {}), text: prompt, ...(files.length ? { files } : {}) }, "Ask AI");
     setText("");
     setFiles([]);
     setFileError(undefined);
-    const now = again ? project : await withComment(prompt, project.comments.map((c) => c.id));
+    const had = project.comments.map((c) => c.id);
+    const now = again ? project : await withComment(prompt, had);
+    const made = again ? undefined : now?.comments.find((c) => c.text === prompt && !had.includes(c.id));
+    if (made) askedHere.add(made.id);
     if (now) await sendToAi(host, now, who);
   };
   const tabs: { id: Tab; title: string; icon: IconName }[] = [

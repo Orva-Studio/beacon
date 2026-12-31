@@ -380,6 +380,7 @@ export const auphonic = defineFeature({
       id: "auphonic.savePreset",
       description: "Save Clean Audio's settings as a preset on the user's Auphonic account (the panel's Save as Preset…), returned as auphonic.presets lists it. Only when the user asks: it changes their account",
       args: z.strictObject({ name: z.string().trim().min(1).max(100), settings: CleanSettingsSchema }),
+      changes: true,
       run: async ({ name, settings }, ctx): Promise<AuphonicPreset> => {
         const key = await keyOf(ctx.secret);
         if (name.toLowerCase() === VOICE || (await presetsOf(key)).some((p) => p.name.toLowerCase() === name.toLowerCase())) throw new Error(`there is already a preset called "${name}"`);

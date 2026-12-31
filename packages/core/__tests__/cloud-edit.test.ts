@@ -131,6 +131,39 @@ test.skipIf(!existsSync(VIDEO) || !existsSync(AUDIO))("Beacon Cloud does the com
     await expect((await core.aiRun(h, "beacon-cloud", [cut])).done).rejects.toThrow("so nothing was changed");
     expect(ticksToSeconds(footage()[0]!.mediaStart ?? 0)).toBeCloseTo(1, 1);
     expect(doc().comments.map((c) => c.id)).toContain(cut);
+    // A comment changed, moved or deleted meanwhile: the answer is to what it said before, so nothing is changed.
+    for (const change of [{ text: "keep it all" }, { start: 0.2, end: 0.6 }, undefined]) {
+      const it = await comment("cut the start", 0.5, 1);
+      const tracks = doc().tracks;
+      answer = async () => {
+        await core.run(h, change ? "comment.set" : "comment.remove", { comment: it, ...change });
+        return says({ look: { comment: it, params: { warmth: 0.9 } }, fixes: { [it]: { done: true, note: "x" } } });
+      };
+      await expect((await core.aiRun(h, "beacon-cloud", [it])).done).rejects.toThrow("a comment was changed or deleted while Beacon Cloud worked out the edit, so nothing was changed");
+      expect(doc().tracks).toEqual(tracks);
+      expect(doc().doneComments?.some((c) => c.id === it) ?? false).toBe(false);
+      if (change) await core.run(h, "comment.remove", { comment: it });
+    }
+    // Asked for something inside a stretch that is cut: one it couldn't do stays, at the join, not lost and counted done.
+    const said = (await core.query(h, "transcript.get", { format: "words" })) as { start: number; end: number }[];
+    const inside = await comment("music here", said[3]!.start + 0.05, said[3]!.end - 0.05);
+    const moment = await comment("and a sound", said[3]!.start + 0.1);
+    const after = await comment("a logo", said[6]!.start, said[6]!.end);
+    const rough = await comment("cut that", 0);
+    answer = () => says({ keep: [[0, 1], [5, said.length - 1]], fixes: { [rough]: { done: true, note: "Cut" }, ...Object.fromEntries([inside, moment, after].map((id) => [id, { done: false, note: "In the AI panel" }])) } });
+    const kept = await core.aiRun(h, "beacon-cloud", [inside, moment, after, rough]);
+    expect(await kept.done).toMatchObject({ done: 1 });
+    const now = (await core.query(h, "transcript.get", { format: "words" })) as { start: number; end: number }[];
+    const at = (id: string) => doc().comments.find((c) => c.id === id)!;
+    for (const id of [inside, moment]) {
+      expect(at(id).end).toBeUndefined();
+      expect(ticksToSeconds(at(id).start)).toBeGreaterThan(now[1]!.end - 0.1);
+      expect(ticksToSeconds(at(id).start)).toBeLessThan(now[2]!.start + 0.05);
+    }
+    expect(ticksToSeconds(at(after).start)).toBeCloseTo(now[3]!.start, 1);
+    expect(ticksToSeconds(at(after).end!)).toBeCloseTo(now[3]!.end, 1);
+    await core.undoAgents(h);
+    for (const id of [inside, moment, after, rough]) await core.run(h, "comment.remove", { comment: id });
     // What is attached goes with the prompt: text as it is, a picture as one.
     const script = await core.attachFile(h, { name: "script.md", data: Buffer.from("# The hook").toString("base64") });
     const shot = await core.attachFile(h, { path: join(FIXTURES, "image.png") });

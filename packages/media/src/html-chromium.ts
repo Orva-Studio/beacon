@@ -131,7 +131,7 @@ async function open(r: FramesRequest, browser: string, profile: string, signal?:
       browser,
       "--headless",
       // In the cloud's container (gVisor) the sandbox can't start; the page is still held to its own folder below.
-      "--no-sandbox",
+      ...(process.platform === "darwin" ? [] : ["--no-sandbox"]),
       "--hide-scrollbars",
       "--force-device-scale-factor=1",
       // WebGL (three.js) needs a GPU or Chromium's software one, which it no longer falls back to unasked.

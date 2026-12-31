@@ -232,6 +232,7 @@ const signInQuery = defineQuery({
   description: "Sign in to Beacon Cloud in the user's browser (Settings › AI › Beacon Cloud's Sign In): only the user does this, never an agent. Returns at once; cloud.account says when it lands",
   args: z.strictObject({}),
   app: true,
+  changes: true,
   run: (_, ctx) => {
     signing ??= signIn(ctx)
       .then(
@@ -249,6 +250,7 @@ const signOutQuery = defineQuery({
   description: "Sign out of Beacon Cloud on this Mac (Settings › AI): only when the user asks",
   args: z.strictObject({}),
   app: true,
+  changes: true,
   run: async (_, ctx) => {
     await ctx.saveSecret?.(SESSION, null);
     return { signedIn: false };
@@ -306,6 +308,7 @@ export const cloud = defineFeature({
       description: "Set how good a model the user's Beacon Cloud AI uses (Settings › AI › Beacon Cloud's Quality; also on the web): fast, balanced or best. Only when the user asks",
       args: z.strictObject({ quality: z.enum(CLOUD_QUALITIES) }),
       app: true,
+      changes: true,
       run: async ({ quality }, ctx) => {
         const c = await credential(ctx);
         if (!c) throw new Error("sign in to Beacon Cloud first");

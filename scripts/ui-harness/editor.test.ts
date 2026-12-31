@@ -8207,6 +8207,14 @@ test.skipIf(skip)("Ask AI with Beacon Cloud: set in Settings › AI, the button 
     expect(ai.asked.length).toBe(3);
     expect(JSON.stringify(ai.asked[2]).match(/on the whole video: calm music/g)?.length).toBe(1);
     expect(comments().map((c) => c.text)).toEqual(["calm music"]);
+    // The same words on a stretch are the user's own comment: asked here, it is about the whole video, one of its own.
+    await run("comment.set", { comment: comments()[0]!.id, start: 0.5, end: 1 });
+    await page.until("window.harness.replica.get().project.comments[0].start > 0 && !window.harness.replica.get().tasks.some((t) => t.state === 'running')", 5000);
+    await type("calm music");
+    await page.evaluate("document.querySelector('[data-ask-ai-send]').click()");
+    await arrived(() => ai.asked.length === 4);
+    expect(JSON.stringify(ai.asked[3]).match(/on the whole video: calm music/g)?.length).toBe(1);
+    expect(comments().map((c) => c.start === 0)).toEqual([true, false]);
   } finally {
     await page.evaluate("window.harness.replica.askAi(undefined); for (const t of window.harness.replica.get().tasks) if (t.state !== 'running') window.harness.replica.dismissTask(t.id)");
     for (const c of comments()) await run("comment.remove", { comment: c.id });

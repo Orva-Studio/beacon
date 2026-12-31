@@ -198,6 +198,35 @@ export function cutsFor(ranges: [number, number][], count: number): [number, num
 }
 
 /**
+ * A cut that loses none of `comments` still open: one inside a stretch it takes out would go with it, asked and never
+ * answered. Each is over the whole video while the cut is made, then back where it was, at the join if that is gone.
+ */
+function cutKeeping(run: Run, env: AiWorkerEnv, comments: Comment[], command: string, args: unknown) {
+  const open = env.project().comments.filter((c) => comments.some((x) => x.id === c.id));
+  const end = ticksToSeconds(projectDuration(env.project()));
+  for (const c of open) run("comment.set", { comment: c.id, start: 0, end });
+  let cuts: { start: number; end: number }[] = [];
+  let failed: unknown;
+  try {
+    cuts = run(command, args) as typeof cuts;
+  } catch (e) {
+    failed = e;
+  }
+  const moved = (t: number) => t - cuts.reduce((sum, r) => sum + Math.max(0, Math.min(t, r.end) - r.start), 0);
+  for (const c of open) {
+    const start = moved(ticksToSeconds(c.start));
+    const to = c.end === undefined ? start : moved(ticksToSeconds(c.end));
+    // Under a frame or so is a moment.
+    run("comment.set", { comment: c.id, start, end: to - start > 0.05 ? to : null });
+  }
+  if (failed) throw failed;
+}
+
+/** What a comment asks: another once its words or files change. */
+const asks = (c: Comment) => JSON.stringify([c.text, c.files ?? []]);
+const place = (c: Comment) => `${c.start}-${c.end ?? ""}`;
+
+/**
  * The answer made on the project, inside one undo step: what goes at a time first, then the cuts, then what follows
  * what is left. A part that fails leaves its comment undone, with why; the rest stands. Returns the motion graphics'
  * placeholders, still to be made.
@@ -256,12 +285,12 @@ function make(run: Run, env: AiWorkerEnv, answer: Answer, comments: Comment[], w
   // Not kept to a comment: a cut that can't be made stops the whole answer, whose notes would say it was.
   const cuts = answer.keep && words ? cutsFor(answer.keep, words) : [];
   for (const c of comments) if (!later.has(c.id)) settle(c);
-  if (cuts.length) run("transcript.cut", { words: cuts });
+  if (cuts.length) cutKeeping(run, env, comments, "transcript.cut", { words: cuts });
   const { pauses, look, captions } = answer;
   if (pauses) {
     attempt(pauses.comment, () => {
       const found = env.query("transcript.silences", { min: pauses.min, keep: pauses.keep }) as { min: number; keep: number; quiet: number; saved: number };
-      if (found.saved > 0) run("transcript.removeSilences", { min: found.min, keep: found.keep, quiet: found.quiet });
+      if (found.saved > 0) cutKeeping(run, env, comments, "transcript.removeSilences", { min: found.min, keep: found.keep, quiet: found.quiet });
     });
   }
   if (look) {
@@ -378,6 +407,9 @@ export const cloudWorker: AiWorkerDef = {
     // Its cuts are word indices and its times are where things were: neither holds on a timeline edited since.
     const same = spoken();
     if (same.length !== words.length || same.some((w, i) => w.text !== words[i]!.text || Math.abs(w.start - words[i]!.start) > 0.01)) throw new Error("the timeline was cut or moved while Beacon Cloud worked out the edit, so nothing was changed: ask again");
+    // It answers the comments as they were sent.
+    const now = new Map(env.project().comments.map((c) => [c.id, c]));
+    if (comments.some((c) => !now.has(c.id) || asks(now.get(c.id)!) !== asks(c) || place(now.get(c.id)!) !== place(c))) throw new Error("a comment was changed or deleted while Beacon Cloud worked out the edit, so nothing was changed: ask again");
 
     env.progress(0.6, "Making the edit");
     const label = comments.length === 1 ? `Ask AI: ${comments[0]!.text.slice(0, 40).trim()}${comments[0]!.text.length > 40 ? "…" : ""}` : `Ask AI: ${comments.length} comments`;
@@ -402,7 +434,9 @@ export const cloudWorker: AiWorkerDef = {
     if (graphics.length) {
       env.edit("Comments done", (run) => {
         for (const id of new Set(graphics.map((g) => g.comment))) {
-          const why = failed.get(id);
+          // Changed while its graphic was made: what it asks now hasn't been done.
+          const changed = env.project().comments.some((c) => c.id === id && asks(c) !== asks(comments.find((x) => x.id === id)!));
+          const why = failed.get(id) ?? (changed ? "the comment was changed while its motion graphic was made: ask again" : undefined);
           const fix = why === undefined ? (answer.fixes[id] ?? { done: true, note: "added a motion graphic" }) : { done: false, note: why };
           answer.fixes[id] = fix;
           if (fix.done && env.project().comments.some((c) => c.id === id)) run("comment.done", { comment: id, note: fix.note.slice(0, 500), ...paid() });

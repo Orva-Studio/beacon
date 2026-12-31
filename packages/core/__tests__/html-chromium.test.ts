@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromeOnMac, chromium, chromiumFrames } from "@beacon/media/src/html-chromium";
@@ -269,3 +269,14 @@ test.skipIf(process.platform !== "darwin" || !existsSync(CHROME))(
   },
   60_000,
 );
+
+test.skipIf(process.platform !== "darwin" || !existsSync(CHROME))("on a Mac, Chrome draws with its sandbox on: the pages are an AI's or the user's", async () => {
+  const [args, browser, page, out] = ["sandbox-args.txt", "chrome-args", "sandbox.html", "sandbox-frames"].map((f) => join(dir, f)) as [string, string, string, string];
+  writeFileSync(browser, `#!/bin/sh\nprintf '%s\\n' "$@" >> '${args}'\nexec '${CHROME}' "$@"\n`, { mode: 0o755 });
+  writeFileSync(page, "<!doctype html><html><body>Hi</body></html>");
+  mkdirSync(out);
+  await chromiumFrames({ page, out, width: 64, height: 64, fps: 30, frames: 3 }, undefined, browser);
+  expect(existsSync(join(out, "f00002.png"))).toBe(true);
+  expect(readFileSync(args, "utf8")).toContain("--headless");
+  expect(readFileSync(args, "utf8")).not.toContain("--no-sandbox");
+}, 30_000);

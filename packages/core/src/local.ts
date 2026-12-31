@@ -184,7 +184,7 @@ export class LocalCore implements BeaconCore {
       for (const l of this.#appListeners) l(e);
     });
     this.#pref = this.#config.pref;
-    this.usage = new UsageCounts(join(this.#config.dir, "usage-reports"), () => this.#config.knownSettings().usageReports !== false);
+    this.usage = new UsageCounts(join(this.#config.dir, "usage-reports"), () => this.#config.knownSettings().usageReports !== false, Date.now, () => (this.#config.read("settings.json") as { usageReports?: boolean } | undefined)?.usageReports !== false);
     this.#owner = { ...(opts.name ? { name: opts.name } : {}), ...(opts.socket ? { socket: opts.socket } : {}), ...(opts.control ? { control: opts.control } : {}) };
     this.#reveal = opts.reveal ?? ((path) => void Bun.spawn(["/usr/bin/open", "-R", path]));
     this.#openUrl = opts.openUrl ?? ((url) => void Bun.spawn(["/usr/bin/open", url]));
@@ -634,6 +634,7 @@ export class LocalCore implements BeaconCore {
       },
       query: (name, args) => {
         const q = id(name, "query");
+        if (this.registry.queries.get(q)?.changes) throw new Error(`${q} changes the user's account, which a script can't take back: call it outside the script`);
         const v = q === UI_STATE.id ? { session: p.session.state, description: describeSession(p.session.state, p.store.doc) } : this.registry.runQuery(q, args ?? {}, this.#queryContext(p));
         if (v instanceof Promise) {
           // Started already: its failure must not go unhandled.
@@ -1440,9 +1441,10 @@ export class LocalCore implements BeaconCore {
   }
 
   async setSettings(patch: SettingsPatch): Promise<AppSettings> {
-    // Turned off: what was counted and not sent goes too.
+    const settings = this.#config.setSettings(patch);
+    // Turned off: what was counted and not sent goes too, once saved, so another core writing meanwhile sees it.
     if (patch.usageReports === false) this.usage.drop();
-    return this.#config.setSettings(patch);
+    return settings;
   }
 
   async shortcuts(): Promise<ShortcutInfo[]> {
