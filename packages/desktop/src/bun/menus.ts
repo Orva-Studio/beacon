@@ -3,6 +3,7 @@ import { basename, dirname, extname } from "node:path";
 import { ApplicationMenu, ContextMenu, Utils } from "electrobun/main";
 import { agentName, chordOf, keyOfCode, keysLabel, locateTrack, menuKey, MODIFIERS, SECTION_COLORS, walkClips, type HistorySteps, type Keys, type ShortcutInfo } from "@beacon/core";
 import { LABEL_COLORS, previewTime } from "@beacon/features";
+import { ticksToSeconds } from "@beacon/model";
 import { copiedIds, tileChoice, tileMenuItems, type TileMenu } from "@beacon/ui";
 import { errorText, type App } from "./app";
 
@@ -285,7 +286,8 @@ export function createMenus(app: MenusApp) {
     const target = [...walkClips(core.doc(h).tracks, core.registry)].find((l) => l.clip.id === clip)?.clip;
     const labelled = (target?.props.label as { color?: string | null } | undefined)?.color ?? null;
     const colors = [...LABEL_COLORS, null].map((color) => ({ ...own(color ? capitalised(color) : "Default", `label=${color ?? "none"}`), checked: labelled === color }));
-    const [open, ungroup, group, unstitch, stitch, angle] = await Promise.all([
+    const [presets, open, ungroup, group, unstitch, stitch, angle] = await Promise.all([
+      commentPresets(),
       applies(h, "group.open", { clip }),
       applies(h, "edit.ungroup"),
       applies(h, "edit.group"),
@@ -306,6 +308,8 @@ export function createMenus(app: MenusApp) {
       action("edit.copy"),
       own("Copy ID", "copyId"),
       action("edit.commentOnClip"),
+      // The user's own comments, a click away (the user, 2026-12-22).
+      { label: "Comment Presets", submenu: [...presets.map((text, i) => own(text, `preset=${i}`)), ...(presets.length ? [SEPARATOR] : []), own("Edit Presets…", "presets")] },
       ...(said ? [own("Show Transcript", "transcript")] : []),
       SEPARATOR,
       action("edit.delete"),
@@ -498,8 +502,39 @@ export function createMenus(app: MenusApp) {
     else if (op === "replace") void replaceMedia(h, asset).catch(fail);
   }
 
+  /** The comment presets (Settings › General), as the clip menu lists them. */
+  async function commentPresets(): Promise<string[]> {
+    const value = (await core.preferences()).find((p) => p.id === "commentPresets")?.value;
+    try {
+      const list: unknown = JSON.parse(value ?? "[]");
+      return Array.isArray(list) ? list.filter((t): t is string => typeof t === "string") : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * A comment preset on the clicked clip, or the selection it is in, as Comment on Clip's: over them, its text after
+   * their ids. Added at once; one ending in … opens the comment box with its text to finish instead.
+   */
+  async function presetComment(h: string, clip: string, i: number) {
+    const text = (await commentPresets())[i];
+    if (!text) return;
+    if (text.endsWith("…")) return message("commentAction", { comment: clip, op: "preset", text: text.slice(0, -1) });
+    const s = await core.session(h);
+    if (s.group) return status("Close the group (⌃⇧U) to add a comment");
+    const ids = copiedIds(s.selection, clip).split(", ");
+    const on = core.doc(h).tracks.flatMap((t) => t.clips).filter((c) => ids.includes(c.id));
+    if (!on.length) return;
+    const start = ticksToSeconds(Math.min(...on.map((c) => c.start)));
+    const end = ticksToSeconds(Math.max(...on.map((c) => c.start + c.duration)));
+    await core.run(h, "comment.add", { start, end, text: `[${on.map((c) => c.id).join(", ")}] ${text}` }, { label: "Add Comment" });
+  }
+
   /** The clip menu's own items, on the clicked clip. */
   function clipAction(h: string, op: string, clip: string) {
+    if (op.startsWith("preset=")) return void presetComment(h, clip, Number(op.slice(7))).catch(fail);
+    if (op === "presets") return app.appAction("app.settings:general");
     const run = (command: string, args: unknown = {}) => void core.run(h, command, args).catch(fail);
     if (op.startsWith("label=")) run("edit.label", { color: op === "label=none" ? null : op.slice(6) });
     if (op === "rename") message("renameClip", { clip });

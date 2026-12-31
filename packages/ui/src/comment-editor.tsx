@@ -16,7 +16,7 @@ export function newComment() {
  * Comment on Clip (the clip menu): a new comment over the clicked clip, or the selection it is in, from the first's
  * start to the last's end, its text starting with their ids so an agent knows which clips it means.
  */
-export function clipComment(clip: string) {
+export function clipComment(clip: string, preset = "") {
   const { session, project } = replica.get();
   if (!session || !project) return;
   if (session.group) return replica.status("Close the group (⌃⇧U) to add a comment");
@@ -25,7 +25,12 @@ export function clipComment(clip: string) {
   if (!on.length) return;
   const start = Math.min(...on.map((c) => c.start));
   const end = Math.max(...on.map((c) => c.start + c.duration));
-  replica.editComment({ start: ticksToSeconds(start), end: ticksToSeconds(end), text: `[${on.map((c) => c.id).join(", ")}] ` });
+  replica.editComment({ start: ticksToSeconds(start), end: ticksToSeconds(end), text: `[${on.map((c) => c.id).join(", ")}] ${preset}` });
+}
+
+/** A comment preset ending in … (the clip menu's Comment Presets): Comment on Clip's box with its text, to finish. */
+export function presetComment(clip: string, text: string) {
+  clipComment(clip, text);
 }
 
 /**

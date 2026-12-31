@@ -4436,13 +4436,12 @@ Next:
   first piece's framing straight to what is set at its end: the pieces' own framing differences are dropped (no join
   blocks). And overlapping animation blocks never jump: a later block carries on smoothly from where an earlier one left
   off (before, it jumped to its own progress where the shorter one ended).
-- **Comment presets (the user, 2026-12-22; to build):** the clip's right-click menu has Comment Presets ▸ below
+- **Comment presets (the user, 2026-12-22; built):** the clip's right-click menu has Comment Presets ▸ below
   Comment on Clip (on the selected clips, as it does): a preset adds its comment at once; one ending in "…" opens the
   comment box with its text to finish. Edit Presets… at the bottom opens a Comment Presets list in Settings › General
-  (add, rename, reorder, delete), kept for every project. Starting list, from the user's most repeated comments: Extend
-  this clip by a second; Extend this clip by two seconds; Add a motion graphic here based on what I say; Use a different
-  motion graphic style; Zoom in on each one as I mention it; Highlight it as I say it, the text turning black; Change
-  this song; Add a sound effect here.
+  (add, rename, reorder, delete), kept for every project. Starting list (cut to four by the user): Extend this clip by a
+  second; Extend this clip by two seconds; Add a motion graphic here based on what I say; Zoom in on each one as I
+  mention it.
 - **Remove Silences and Remove Retakes beside Ask AI (the user, 2026-12-22; left for now):** with Ask AI doing
   everything, their own buttons may not be needed. Decided: the tools stay under the hood (Ask AI and agents cut with
   them). Open: whether the buttons go, Ask AI running them free and locally when asked, and the Edit menu keeping them.

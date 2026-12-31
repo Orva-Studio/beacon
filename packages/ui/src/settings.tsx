@@ -1,3 +1,4 @@
+import { CommentPresets } from "./comment-presets";
 import { useEffect, useState } from "react";
 import { KeptLooksSchema, type KeptLook } from "@beacon/model";
 import { Button, Check, DeviceSelect, Modal, NumberBox, RenameField, Select, SettingsRow as Row } from "./controls";
@@ -166,6 +167,15 @@ function SettingsWindow({ app: { tab: opening, devices, resources, preferences, 
                   value={prefs.find((p) => p.id === "filmLookLooks")!.value}
                   save={async (value) => {
                     const r = await host.setPreference("filmLookLooks", value);
+                    if (r.ok && r.result) setPrefs(r.result);
+                  }}
+                />
+              )}
+              {prefs?.some((p) => p.id === "commentPresets") && (
+                <CommentPresets
+                  value={prefs.find((p) => p.id === "commentPresets")!.value}
+                  save={async (value) => {
+                    const r = await host.setPreference("commentPresets", value);
                     if (r.ok && r.result) setPrefs(r.result);
                   }}
                 />

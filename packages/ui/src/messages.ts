@@ -1,7 +1,7 @@
 import { recordPreviewEvent } from "./record-preview";
 import type { AppRPC } from "./rpc";
 import { ticksToSeconds } from "@beacon/model";
-import { clipComment, newComment } from "./comment-editor";
+import { clipComment, newComment, presetComment } from "./comment-editor";
 import { mediaToDelete } from "./media-bin";
 import { replica } from "./store";
 
@@ -20,9 +20,10 @@ export const messageHandlers: { [K in Exclude<keyof Messages, "patches" | "key">
     const s = replica.get().project?.sections.find((x) => x.id === section);
     if (s && op === "rename") replica.nameSection({ id: s.id, start: ticksToSeconds(s.start), end: ticksToSeconds(s.end) });
   },
-  commentAction: ({ comment, op }) => {
+  commentAction: ({ comment, op, text }) => {
     if (op === "new") return newComment();
     if (op === "clip") return comment ? clipComment(comment) : undefined;
+    if (op === "preset") return comment && text ? presetComment(comment, text) : undefined;
     const c = replica.get().project?.comments.find((x) => x.id === comment);
     if (c && op === "edit") replica.editComment({ id: c.id, start: ticksToSeconds(c.start) });
   },

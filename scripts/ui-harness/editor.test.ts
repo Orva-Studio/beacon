@@ -68,8 +68,8 @@ const motionIdle = async (ms = 20_000) => {
     await Bun.sleep(50);
   }
 };
-const arrived = async (ok: () => boolean, ms = 5000) => {
-  for (const end = Date.now() + ms; !ok() && Date.now() < end; ) await Bun.sleep(20);
+const arrived = async (ok: () => boolean | Promise<boolean>, ms = 5000) => {
+  for (const end = Date.now() + ms; !(await ok()) && Date.now() < end; ) await Bun.sleep(20);
 };
 let screen: Clip;
 let callout: Clip;
@@ -1136,6 +1136,47 @@ test.skipIf(skip)("the speech model is downloaded only when the user agrees, wit
   await page.until("document.querySelector('[data-resource-progress]')?.innerText.includes('90%')");
   ui.send("resourceJob", { id: "job-download", state: "done", progress: 1 });
   await page.until("!document.querySelector('[data-resource]')");
+});
+
+test.skipIf(skip)("Settings › General's Comment Presets: the four most repeated to start with, typed in place, moved, deleted and added, kept for every project; a preset ending in … opens Comment on Clip's box with its text to finish", async () => {
+  const pref = async () => JSON.parse((await ui.core.preferences()).find((p) => p.id === "commentPresets")!.value) as string[];
+  const start = await pref();
+  expect(start).toEqual(["Extend this clip by a second.", "Extend this clip by two seconds.", "Add a motion graphic here based on what I say.", "Zoom in on each one as I mention it."]);
+  try {
+    ui.send("settingsSheet", { exportColorSpace: "bt709", autoProxy: { recording: true, video: true }, proxyMode: "quiet", resources: [], preferences: await ui.core.preferences(), secrets: await ui.core.secrets(), tab: "general" });
+    await page.until("document.querySelectorAll('[data-comment-preset]').length === 4");
+    // Typed in place: kept as the box loses focus.
+    await page.evaluate("(() => { const i = document.querySelector('[data-comment-preset=\"0\"] input'); i.focus(); i.select(); })()");
+    await type("Extend this clip by half a second.");
+    await page.evaluate("document.querySelector('[data-comment-preset=\"0\"] input').blur()");
+    await arrived(async () => (await pref())[0] === "Extend this clip by half a second.");
+    // Moved up, deleted.
+    await page.evaluate("document.querySelector('[data-comment-preset=\"3\"] [data-comment-preset-up]').click()");
+    await arrived(async () => (await pref())[2] === "Zoom in on each one as I mention it.");
+    await page.evaluate("document.querySelector('[data-comment-preset=\"1\"] [data-comment-preset-delete]').click()");
+    await arrived(async () => (await pref()).length === 3);
+    expect(await pref()).toEqual(["Extend this clip by half a second.", "Zoom in on each one as I mention it.", "Add a motion graphic here based on what I say."]);
+    // New Preset: an empty row, kept once something is typed in it.
+    await page.evaluate("document.querySelector('[data-comment-preset-new]').click()");
+    await page.until("document.querySelectorAll('[data-comment-preset]').length === 4");
+    await page.evaluate("document.querySelector('[data-comment-preset=\"3\"] input').focus()");
+    await type("Show a screenshot of …");
+    await page.evaluate("document.querySelector('[data-comment-preset=\"3\"] input').blur()");
+    await arrived(async () => (await pref()).length === 4);
+    expect((await pref())[3]).toBe("Show a screenshot of …");
+    await page.key("Escape", "Escape");
+  } finally {
+    await ui.core.setPreference("commentPresets", JSON.stringify(start));
+  }
+  // A preset ending in … : the comment box over the clip, its ids then the preset's text, to finish typing.
+  const target = clips().find((c) => c.type === "screen" || c.type === "video")!;
+  await run("selection.set", { clips: [target.id] });
+  ui.send("commentAction", { comment: target.id, op: "preset", text: "Show a screenshot of " });
+  await page.until("!!document.querySelector('textarea[data-comment-editor], [data-comment-editor] textarea')");
+  const value = await page.evaluate<string>("(document.querySelector('textarea[data-comment-editor]') ?? document.querySelector('[data-comment-editor] textarea')).value");
+  expect(value.startsWith(`[${target.id}`)).toBe(true);
+  expect(value.endsWith("] Show a screenshot of ")).toBe(true);
+  await page.key("Escape", "Escape");
 });
 
 test.skipIf(skip)("Settings › AI › Motion Graphics says who draws them: Google Chrome when installed, Chrome's renderer once downloaded, else WebKit with Download Chrome's Renderer…, which asks first", async () => {
