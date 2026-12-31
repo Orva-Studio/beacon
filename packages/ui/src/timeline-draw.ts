@@ -234,8 +234,10 @@ export function innerTracks(clip: Clip, nested: Record<string, string>): Track[]
   return g ? (clip.props[g] as { tracks?: Track[] } | undefined)?.tracks : undefined;
 }
 
-/** The media's file name without its extension; a group is "Group". */
+/** The name the user gave the clip, else its media's file name without its extension; a group is "Group". */
 export function clipLabel(project: Project, clip: Clip, nested: Record<string, string>, traits: string[] = []): string {
+  const own = (clip.props.name as { text?: string } | undefined)?.text;
+  if (own) return own;
   if (traits.includes("group")) return "Group";
   // Stitched media is named after the recording its pieces come from.
   const inner = innerTracks(clip, nested)?.[0]?.clips[0];
@@ -760,7 +762,8 @@ export function drawTimeline(t: TimelineDrawing) {
         drawIcon(ctx, name, ix, iy, 16, on && name !== "eye");
       };
       icon(t.muted ? "speaker-slash" : "speaker-high", icons.mute, !!t.muted, "wave", "head-icon");
-      icon(t.locked ? "lock-simple" : "lock-simple-open", icons.lock, !!t.locked, "text-bright", "head-icon-off");
+      // Unlocked is the usual state: the speaker's and eye's colour, not dimmed as if it were off (the user, 2026-12-22).
+      icon(t.locked ? "lock-simple" : "lock-simple-open", icons.lock, !!t.locked, "text-bright", "head-icon");
       icon(t.hidden ? "eye-slash" : "eye", icons.eye, !t.hidden, "head-icon", "head-icon-off");
       if (icons.magnet) icon("magnet", icons.magnet, !!t.magnetic, "text-bright", "text-disabled");
       ctx.textBaseline = "alphabetic";

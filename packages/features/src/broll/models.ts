@@ -64,6 +64,8 @@ const REFRESH_MS = 6 * 3600 * 1000;
 export const VIDEO_MODELS: VideoModel[] = [...BUILT_IN.models];
 let defaultId = BUILT_IN.default;
 export const defaultModel = () => defaultId;
+/** A model as built in, for one a list read from GitHub may not have. */
+export const builtInModel = (id: string) => BUILT_IN.models.find((m) => m.id === id)!;
 
 function use(list: { models: VideoModel[]; default: string }) {
   VIDEO_MODELS.splice(0, VIDEO_MODELS.length, ...list.models);

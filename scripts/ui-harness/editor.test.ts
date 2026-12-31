@@ -68,8 +68,8 @@ const motionIdle = async (ms = 20_000) => {
     await Bun.sleep(50);
   }
 };
-const arrived = async (ok: () => boolean, ms = 5000) => {
-  for (const end = Date.now() + ms; !ok() && Date.now() < end; ) await Bun.sleep(20);
+const arrived = async (ok: () => boolean | Promise<boolean>, ms = 5000) => {
+  for (const end = Date.now() + ms; !(await ok()) && Date.now() < end; ) await Bun.sleep(20);
 };
 let screen: Clip;
 let callout: Clip;
@@ -204,23 +204,21 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     expect(track.name).toBe("Motion graphics");
     expect(ticksToSeconds(motion().start)).toBeCloseTo(2, 3);
     expect((await session()).selection).toEqual([motion().id]);
-    // Empty, it draws nothing; its code can be written by hand instead of Made.
+    // Empty, it draws nothing until Made (its code isn't written on the tab).
     expect(motion().assetId).toBeUndefined();
     await page.until("!!document.querySelector('[data-motion-tab]')");
-    await page.until("(document.querySelector('[data-motion-code]')?.textContent ?? '') === 'Write Code…'");
+    expect(await page.evaluate<boolean>("!document.querySelector('[data-motion-code]')")).toBe(true);
     expect(await page.evaluate<boolean>("!document.querySelector('[data-motion-revise]') && !document.querySelector('[data-motion-note]')")).toBe(true);
-    // OpenAI by default, its likely cost on Make; who makes it is chosen in Settings › AI, not on the tab.
-    await page.until("/^Make · ~\\$0\\.15$/.test(document.querySelector('[data-motion-make]')?.textContent ?? '')");
+    // Make says no price; who makes it is chosen in Settings › AI, not on the tab.
+    await page.until("document.querySelector('[data-motion-make]')?.textContent === 'Make'");
     await page.until("!document.querySelector('[data-motion-planner]')");
-    await ui.core.setSecret("anthropic-api-key", "sk-ant-test");
-    await ui.core.setPreference("motionPlanner", "claude");
-    await page.until("/^Make · ~\\$0\\.30$/.test(document.querySelector('[data-motion-make]')?.textContent ?? '')");
-    // Apple's model (the stand-in here) makes the rest of this flow: free.
+    // Apple's model (the stand-in here) makes the rest of this flow.
     await ui.core.setPreference("motionPlanner", "apple");
-    await page.until("(document.querySelector('[data-motion-make]')?.textContent ?? '') === 'Make · Free'");
-    await ui.core.setSecret("anthropic-api-key", null);
-    // The tile writes Auto's prompt as it adds the clip (or says nothing is said there): Manual once that's done.
-    await page.until("!document.querySelector('[data-motion-tab]').textContent.includes('Writing')", 10_000);
+    await page.until("window.harness.replica.get().preferences.find((p) => p.id === 'motionPlanner')?.value === 'apple'");
+    // The tile only adds the clip: no prompt is written (no AI) until Write or Make is pressed.
+    await Bun.sleep(300);
+    expect(((await session()).features.motion as { writing?: string[] } | undefined)?.writing ?? []).not.toContain(motion().id);
+    expect((motion().props as { motion?: { prompt?: string } }).motion?.prompt ?? "").toBe("");
     await page.evaluate(`[...document.querySelectorAll('[data-motion-source] button')].find((b) => b.textContent === 'Manual').click()`);
     await page.until("document.querySelector('[data-motion-prompt]')?.tagName === 'TEXTAREA'");
     // The Style button opens the styles, each a row; Use picks one, No Style takes it off, Esc closes.
@@ -252,13 +250,13 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     process.env.BEACON_CLOUD_AUTH = `http://localhost:${cloud.server.port}`;
     try {
       // Beacon's own styles, always there.
-      expect(await listed()).toBe("Blue Glass,2D Pop,3D Diorama");
+      expect(await listed()).toBe("Blue Glass,2D Pop,3D Diorama,Voxel Burst");
       ui.send("settingsSheet", { exportColorSpace: "bt709", autoProxy: { recording: true, video: true }, proxyMode: "quiet", resources: [], preferences: await ui.core.preferences(), secrets: await ui.core.secrets(), tab: "general" });
       await page.until("!!document.querySelector('[data-section=\"ai\"]')");
       cloud.live.add("at-menu");
       await ui.core.setSecret("beacon-cloud-sign-in", JSON.stringify({ client: "c", access: "at-menu", refresh: "r", expires: Date.now() + 3600_000 }));
       await page.key("Escape", "Escape");
-      await listedSoon("Blue Glass,2D Pop,3D Diorama,Paper cutout");
+      await listedSoon("Blue Glass,2D Pop,3D Diorama,Voxel Burst,Paper cutout");
       await pickStyle("skl-1");
       await arrived(() => (motion().props.motion as { skill?: string }).skill === "skl-1");
       await page.until("document.querySelector('[data-motion-style]').textContent === 'Paper cutout'");
@@ -267,7 +265,7 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
       await page.until("document.querySelector('[data-motion-style]').textContent === 'None'");
       // Signed out, they're gone.
       await ui.core.setSecret("beacon-cloud-sign-in", null);
-      await listedSoon("Blue Glass,2D Pop,3D Diorama");
+      await listedSoon("Blue Glass,2D Pop,3D Diorama,Voxel Burst");
     } finally {
       await ui.core.setSecret("beacon-cloud-sign-in", null);
       delete process.env.BEACON_CLOUD_AUTH;
@@ -293,7 +291,7 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     await page.evaluate("document.querySelector('[data-style-import]').click()");
     await arrived(() => !!(motion().props.motion as { skill?: string }).skill);
     // Listed in the open dialog, picked, and with no preview yet: Apple's model makes none.
-    await page.until("[...document.querySelectorAll('[data-style-name]')].map((n) => n.textContent).join() === 'Blue Glass,2D Pop,3D Diorama,paper-cutout'");
+    await page.until("[...document.querySelectorAll('[data-style-name]')].map((n) => n.textContent).join() === 'Blue Glass,2D Pop,3D Diorama,Voxel Burst,paper-cutout'");
     await page.until("!!document.querySelector('[data-style-in-use]') && !document.querySelector('[data-style-make]')");
     await closeStyles();
     expect(ui.menus).toContain("chooseFile:md,markdown,txt");
@@ -310,7 +308,7 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     await page.click(...(await centre("[data-motion-make]")));
     // While it's made, the tab says the clip can still be edited.
     await page.until("!!document.querySelector('[data-motion-making-note]')", 10_000);
-    await page.until("(document.querySelector('[data-motion-make]')?.textContent ?? '') === 'Make Again · Free'", 20_000);
+    await page.until("(document.querySelector('[data-motion-make]')?.textContent ?? '') === 'Make Again'", 20_000);
     await page.until("!document.querySelector('[data-motion-making-note]')");
     // Made, the tab edits it: Apple's templates have no Revise, so the prompt and Make Again stay.
     await page.until("document.querySelector('[data-motion-tab]').dataset.motionMode === 'edit'");
@@ -339,74 +337,13 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
     expect(motion().assetId).toBe(first);
     // No Look or Words to set: its style designs it, its words come in as said.
     expect(await page.evaluate<boolean>("!document.querySelector('[data-motion-look]') && !document.querySelector('[data-motion-timing]')")).toBe(true);
-    // The page it was drawn from, shown in Finder (beside its movie, in the project), to open in any editor.
-    const revealed: (string | undefined)[] = [];
-    const reveal = ui.core.reveal;
-    ui.core.reveal = async (_h, path) => void revealed.push(path);
-    await page.evaluate("document.querySelector('[data-motion-reveal]').click()");
-    await arrived(() => revealed.length === 1);
-    ui.core.reveal = reveal;
-    const take = m().takes[m().shown]!;
-    expect(revealed[0]).toBe(ui.core.doc(ui.handle).assets[take.assetId!]!.path.replace(/\.mov$/, ".html"));
-    expect(readFileSync(revealed[0]!, "utf8")).toContain(take.html.split("\n")[0]!);
-    await expect(ui.core.reveal(ui.handle, "/etc/hosts")).rejects.toThrow("only files in the project's folder");
-    // Edit Code… shows the code beside a live preview, and Save draws it as a new take, made by you.
+    // Its code isn't on the tab (no Edit Code…, no Show Code in Finder): a made one is changed with Revise, or redrawn.
     await motionIdle();
-    const takes = m().takes.length;
-    await page.until("!document.querySelector('[data-motion-code]').disabled", 20_000);
-    await page.evaluate("document.querySelector('[data-motion-code]').click()");
-    await page.until("!!document.querySelector('[data-motion-code-dialog]')");
-    // A code editor: its first line is the take's, coloured, with line numbers.
-    const code = "document.querySelector('[data-motion-code-text] .cm-content')";
-    await page.until(`!!${code}`);
-    expect(await page.evaluate<string>(`${code}.querySelector('.cm-line').textContent`)).toBe(m().takes[m().shown]!.html.split("\n")[0]!);
-    expect(await page.evaluate<number>("document.querySelectorAll('[data-motion-code-text] .cm-lineNumbers .cm-gutterElement').length")).toBeGreaterThan(1);
-    expect(await page.evaluate<number>(`${code}.querySelectorAll('span[class]').length`)).toBeGreaterThan(0);
-    // The page runs in the preview frame under its own policy, and says so once it's there.
-    await page.until("!!document.querySelector('[data-motion-code-preview][data-motion-code-ready]')", 10_000);
-    // ⌘F finds; Esc closes the find bar, not the dialog.
-    await page.evaluate(`${code}.focus()`);
-    await page.key("f", "KeyF", ["meta"]);
-    await page.until("!!document.querySelector('[data-motion-code-text] .cm-search')");
-    await page.key("Escape", "Escape");
-    await page.until("!document.querySelector('[data-motion-code-text] .cm-search')");
-    expect(await page.evaluate<boolean>("!!document.querySelector('[data-motion-code-dialog]')")).toBe(true);
-    // Long lines wrap, until Wrap lines is unticked.
-    const wraps = () => page.evaluate<boolean>(`${code}.classList.contains('cm-lineWrapping')`);
-    expect(await wraps()).toBe(true);
-    // Its tick box sits under the code.
-    expect(await page.evaluate<boolean>("document.querySelector('[data-motion-code-wrap]').getBoundingClientRect().top >= document.querySelector('[data-motion-code-text]').getBoundingClientRect().bottom")).toBe(true);
-    await page.click(...(await centre("[data-motion-code-wrap]")));
-    await page.until(`!${code}.classList.contains('cm-lineWrapping')`);
-    await page.click(...(await centre("[data-motion-code-wrap]")));
-    await page.until(`${code}.classList.contains('cm-lineWrapping')`);
-    const replace = async (text: string) => {
-      await page.evaluate(`${code}.focus()`);
-      await page.key("a", "KeyA", ["meta"]);
-      await type(text);
-    };
-    // Code that navigates its page away stops the preview (the CSP can't forbid it): it says so, and comes back once fixed.
-    await replace('<script>location.href = "about:blank"</script>');
-    await page.until("!!document.querySelector('[data-motion-code-left]')", 10_000);
-    expect(await page.evaluate<boolean>("!document.querySelector('[data-motion-code-preview]')")).toBe(true);
-    await replace("<div class=w data-t=0.1>Typed by hand</div>");
-    await page.until("!document.querySelector('[data-motion-code-left]')", 10_000);
-    await page.until("!!document.querySelector('[data-motion-code-preview][data-motion-code-ready]')", 10_000);
-    // Space in the code is the editor's, not the play bar's; ⌘S saves.
-    const playing = () => page.evaluate<string>("[...document.querySelectorAll('[data-motion-code-dialog] button')].map((b) => b.title).find((t) => t.endsWith('(Space)')) ?? ''");
-    const still = await playing();
-    await page.evaluate(`${code}.focus()`);
-    await page.key(" ", "Space");
-    await Bun.sleep(200);
-    expect(await playing()).toBe(still);
-    await page.key("s", "KeyS", ["meta"]);
-    await arrived(() => m().takes.length === takes + 1, 20_000);
-    expect(m().takes.at(-1)!.html).toBe("<div class=w data-t=0.1>Typed by hand</div>");
-    expect((m().takes.at(-1) as { by?: string }).by).toBe("you");
-    await page.until("!document.querySelector('[data-motion-code-dialog]')");
+    expect(await page.evaluate<boolean>("!document.querySelector('[data-motion-code]') && !document.querySelector('[data-motion-reveal]') && !!document.querySelector('[data-motion-render]')")).toBe(true);
+    await expect(ui.core.reveal(ui.handle, "/etc/hosts")).rejects.toThrow("only files in the project's folder");
     // With OpenAI, a made graphic is edited by asking: Revise first, no Make Again.
     await ui.core.setPreference("motionPlanner", "openai");
-    await page.until("(document.querySelector('[data-motion-revise]')?.textContent ?? '') === 'Revise · ~$0.15'");
+    await page.until("(document.querySelector('[data-motion-revise]')?.textContent ?? '') === 'Revise'");
     expect(await page.evaluate<boolean>("document.querySelector('[data-motion-revise]').disabled && !document.querySelector('[data-motion-make]') && !document.querySelector('[data-motion-look]') && !document.querySelector('[data-motion-prompt]')")).toBe(true);
     await page.evaluate("document.querySelector('[data-motion-note]').focus()");
     await type("slower");
@@ -420,7 +357,7 @@ test.skipIf(skip)("Motion Graphics, as B-roll: the tile adds a placeholder at th
   }
 }, 90_000);
 
-test.skipIf(skip)("Motion Graphics Style: the Style button opens the styles, a row each with its name on a card; their previews made when asked (one Make each, its cost said), then playing; 16:9 and 9:16 each made apart; Use picks one for the clip", async () => {
+test.skipIf(skip)("Motion Graphics Style: the Style button opens the styles, a row each with its name on a card; their previews made when asked (one Make each), then playing; 16:9 and 9:16 each made apart; Use picks one for the clip", async () => {
   const cache = join(dir, "style-cache");
   const openai = Bun.serve({
     port: 0,
@@ -454,23 +391,9 @@ test.skipIf(skip)("Motion Graphics Style: the Style button opens the styles, a r
     await page.until("!!document.querySelector('[data-motion-style]')");
     await page.evaluate("document.querySelector('[data-motion-style]').scrollIntoView({ block: 'center' })");
     await page.click(...(await centre("[data-motion-style]")));
-    await page.until("document.querySelector('[data-style-picker]')?.dataset.styleCount === '6'");
-    expect(await page.evaluate<string>("[...document.querySelectorAll('[data-style-name]')].map((n) => n.textContent).join()")).toBe("Blue Glass,2D Pop,3D Diorama,2D Pop,Blue Glass,Runaway");
-    // The project is 16:9: its cards are. Beacon's own play at once; the user's aren't made yet, and making them says what it costs.
-    await page.until("document.querySelectorAll('[data-style-playing]').length === 3", 15_000);
-    // As the videos recorded from them, shipped: no page to start.
-    expect(await page.evaluate<number>("document.querySelectorAll('[data-style-card] video[data-style-playing]').length")).toBe(3);
-    expect(await page.evaluate<number>("document.querySelectorAll('[data-style-card] iframe').length")).toBe(0);
-    // 9:16's are loaded too before that tab is opened, so switching shows them at once.
-    const fetched = (end: string) => page.evaluate<number>(`performance.getEntriesByType('resource').filter((e) => e.name.includes('/style-previews/') && e.name.endsWith('${end}')).length`);
-    await page.until("performance.getEntriesByType('resource').filter((e) => e.name.includes('/style-previews/') && e.name.endsWith('-tall.mp4')).length === 3");
-    const card = "(() => { const r = document.querySelector('[data-style-card]').getBoundingClientRect(); return r.width > r.height; })()";
-    expect(await page.evaluate<boolean>(card)).toBe(true);
-    expect(await page.evaluate<number>("document.querySelectorAll('[data-style-make]').length")).toBe(3);
-    expect(await page.evaluate<string>("document.querySelector('[data-style-make-all]').textContent")).toBe("Make 3 Previews · about $0.45");
-    await page.click(...(await centre("[data-style-make-all]")));
-    await page.until("document.querySelectorAll('[data-style-making]').length === 3");
-    // Made, each plays: its page in the frame, told the time on a loop. The one that navigates away is taken down.
+    await page.until("document.querySelector('[data-style-picker]')?.dataset.styleCount === '7'");
+    expect(await page.evaluate<string>("[...document.querySelectorAll('[data-style-name]')].map((n) => n.textContent).join()")).toBe("Blue Glass,2D Pop,3D Diorama,Voxel Burst,2D Pop,Blue Glass,Runaway");
+    // The project is 16:9: its cards are. Beacon's own play at once; the user's aren't made yet, and can be.
     // Recordings and pages load as their cards come near the view: each scrolled to in turn.
     const allPlaying = async (n: number) => {
       await page.until("!!document.querySelector('[data-style-card]')");
@@ -480,26 +403,41 @@ test.skipIf(skip)("Motion Graphics Style: the Style button opens the styles, a r
       }
       await page.until(`document.querySelectorAll('[data-style-playing]').length === ${n}`, 15_000);
     };
-    await allPlaying(5);
-    await page.until("!!document.querySelector('[data-style=\"skill-away\"] [data-style-left]') && !document.querySelector('[data-style=\"skill-away\"] iframe')");
+    await allPlaying(4);
+    // As the videos recorded from them, shipped: no page to start.
+    expect(await page.evaluate<number>("document.querySelectorAll('[data-style-card] video[data-style-playing]').length")).toBe(4);
+    expect(await page.evaluate<number>("document.querySelectorAll('[data-style-card] iframe').length")).toBe(0);
+    // 9:16's are loaded too before that tab is opened, so switching shows them at once.
+    const fetched = (end: string) => page.evaluate<number>(`performance.getEntriesByType('resource').filter((e) => e.name.includes('/style-previews/') && e.name.endsWith('${end}')).length`);
+    await page.until("performance.getEntriesByType('resource').filter((e) => e.name.includes('/style-previews/') && e.name.endsWith('-tall.mp4')).length === 4");
+    const card = "(() => { const r = document.querySelector('[data-style-card]').getBoundingClientRect(); return r.width > r.height; })()";
+    expect(await page.evaluate<boolean>(card)).toBe(true);
+    expect(await page.evaluate<number>("document.querySelectorAll('[data-style-make]').length")).toBe(3);
+    expect(await page.evaluate<string>("document.querySelector('[data-style-make-all]').textContent")).toBe("Make 3 Previews");
+    await page.click(...(await centre("[data-style-make-all]")));
+    await page.until("document.querySelectorAll('[data-style-making]').length === 3");
+    // Made, each plays: its page in the frame, told the time on a loop. The one that navigates away is taken down.
+    await allPlaying(6);
+    await page.until("!!document.querySelector('[data-style=\"skill-away\"] [data-style-left]') && !document.querySelector('[data-style=\"skill-away\"] iframe')", 20_000);
     expect(readdirSync(cache, { recursive: true }).filter((f) => String(f).endsWith("-wide.html"))).toHaveLength(3);
     // Closed and opened again, a made preview isn't offered again.
     await page.key("Escape", "Escape");
     await page.until("!document.querySelector('[data-style-picker]')");
     await page.click(...(await centre("[data-motion-style]")));
-    await allPlaying(5);
+    await allPlaying(6);
     expect(await page.evaluate<number>("document.querySelectorAll('[data-style-make]').length")).toBe(0);
     // 9:16 is made apart: tall cards, only Beacon's made.
     await page.evaluate(`[...document.querySelectorAll('[data-style-shape] button')].find((b) => b.textContent === '9:16').click()`);
-    await page.until(`!${card} && document.querySelectorAll('[data-style-make]').length === 3 && document.querySelectorAll('[data-style-playing]').length === 3`, 15_000);
-    // Switched back and forth, nothing is loaded again: each of Beacon's six once.
-    await page.evaluate(`[...document.querySelectorAll('[data-style-shape] button')].find((b) => b.textContent === '16:9').click()`);
-    await page.until(`${card} && document.querySelectorAll('[data-style-card] video').length === 5`);
-    await page.evaluate(`[...document.querySelectorAll('[data-style-shape] button')].find((b) => b.textContent === '9:16').click()`);
-    await page.until(`!${card} && document.querySelectorAll('[data-style-card] video').length === 3`);
-    expect([await fetched("-wide.mp4"), await fetched("-tall.mp4")]).toEqual([3, 3]);
-    await page.click(...(await centre('[data-style="skill-glass"] [data-style-make]')));
+    await page.until(`!${card} && document.querySelectorAll('[data-style-make]').length === 3`, 15_000);
     await allPlaying(4);
+    // Switched back and forth, nothing is loaded again: each of Beacon's eight once.
+    await page.evaluate(`[...document.querySelectorAll('[data-style-shape] button')].find((b) => b.textContent === '16:9').click()`);
+    await page.until(`${card} && document.querySelectorAll('[data-style-card] video').length === 6`);
+    await page.evaluate(`[...document.querySelectorAll('[data-style-shape] button')].find((b) => b.textContent === '9:16').click()`);
+    await page.until(`!${card} && document.querySelectorAll('[data-style-card] video').length === 4`);
+    expect([await fetched("-wide.mp4"), await fetched("-tall.mp4")]).toEqual([4, 4]);
+    await page.click(...(await centre('[data-style="skill-glass"] [data-style-make]')));
+    await allPlaying(5);
     // Use picks it for the clip (and new ones), and closes.
     await page.click(...(await centre('[data-style="skill-glass"] [data-style-use]')));
     await page.until("!document.querySelector('[data-style-picker]')");
@@ -835,6 +773,44 @@ test.skipIf(skip)("double-clicking a Media Bin item previews it: video with a pl
   expect(ui.menus.filter((m) => m.startsWith("preview:"))).toEqual(["preview:play:0", "preview:close", "preview:close"]);
 });
 
+test.skipIf(skip)("the Media Bin preview's Transcript tab: progress while it's made, then a line each with its time in the file; a click goes there; Show Transcript opens it at the clip's start; an image has no tab", async () => {
+  const id = await page.evaluate<string>("document.querySelectorAll('[data-asset]')[0].dataset.asset");
+  const dbl = (i: number) => page.evaluate(`document.querySelectorAll('[data-asset]')[${i}].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+  const close = async () => {
+    await page.key("Escape", "Escape");
+    await page.until("!document.body.innerText.includes('Preview - ')");
+  };
+  await dbl(0);
+  await page.until("!!document.querySelector('[data-preview-tab]')");
+  // Still being made: its progress.
+  await page.evaluate(`window.harness.replica.media({ transcribing: { ${JSON.stringify(id)}: 0.42 } })`);
+  await page.click(...(await centre("[data-preview-tab] [data-option=transcript]")));
+  await page.until("(document.querySelector('[data-transcript-empty]')?.textContent ?? '').includes('42%')");
+  await page.evaluate("window.harness.replica.media({ transcribing: {} })");
+  const said = (await ui.core.query(ui.handle, "transcript.media", { asset: id })) as { made: boolean; streams: { lines: { start: number; text: string }[] }[] };
+  const lines = said.streams[0]?.lines ?? [];
+  if (lines.length) {
+    await page.until(`document.querySelectorAll('[data-transcript-line]').length === ${lines.length}`);
+    const last = lines.length - 1;
+    await page.evaluate(`document.querySelector('[data-transcript-line="${last}"]').click()`);
+    await page.until(`document.querySelector('[data-transcript-line="${last}"]').className.includes('bg-tile-hover')`);
+    expect(ui.menus).toContain(`preview:seek:${lines[last]!.start}`);
+    await page.evaluate("document.querySelector('[data-transcript-copy]').click()");
+    await page.until("document.querySelector('[data-transcript-copy]').textContent === 'Copied'");
+  } else await page.until("!!document.querySelector('[data-transcript-empty]')");
+  await close();
+  // From a clip's menu: on the transcript, at the time it was opened with.
+  const info = ui.core.assetPreviewInfo(ui.handle, id);
+  ui.send("showTranscript", { asset: id, name: "clip", info, time: 1 });
+  await page.until("document.querySelector('[data-preview-tab] [aria-checked=true]')?.dataset.option === 'transcript'");
+  expect(await page.evaluate<number>("window.harness.replica.get().previewClock.time")).toBe(1);
+  await close();
+  await dbl(1);
+  await page.until("document.body.innerText.includes('Preview - ')");
+  expect(await has("[data-preview-tab]")).toBe(false);
+  await close();
+});
+
 test.skipIf(skip)("⇧-double-clicking a Media Bin item adds it to the timeline at the playhead, selected, with no preview", async () => {
   const id = await page.evaluate<string>("document.querySelectorAll('[data-asset]')[0].dataset.asset");
   const before = new Set(clips().map((c) => c.id));
@@ -941,7 +917,7 @@ test.skipIf(skip)("the Y dial tilts a clip in perspective and its outline follow
   await run("clip.set", { clips: [screen.id], props: { transform: { rotationY: 0 } } });
 });
 
-test.skipIf(skip)("New Project asks for a name, where (Choose…) and the canvas (presets); the project's name renames it", async () => {
+test.skipIf(skip)("New Project asks for a name, where (Choose…) and the canvas (presets), with Auto-normalize loudness always on; the project's name renames it", async () => {
   ui.send("newProjectSheet", { name: "Untitled Project", folder: "/Users/someone/Movies/Beacon" });
   await page.until("document.body.innerText.includes('New Project')");
   await type("Episode 12");
@@ -970,6 +946,8 @@ test.skipIf(skip)("New Project asks for a name, where (Choose…) and the canvas
   // Locked, the height keeps the shape.
   await page.until(`${dims} === '1440x2560'`);
   expect(await page.evaluate<string>(`document.querySelector('[data-lock]').dataset.lock`)).toBe("true");
+  // No Auto-normalize box: every new project has it (on, below); Settings › Project turns it off.
+  expect(await page.evaluate<boolean>("document.body.innerText.includes('Auto-normalize loudness')")).toBe(false);
   await page.click(...(await centre('[aria-label="Standalone project"]')));
   await page.until(`document.querySelector('[aria-label="Standalone project"]').getAttribute('aria-checked') === 'true'`);
   await page.evaluate(`[...document.querySelectorAll('button')].find((b) => b.textContent === 'Create').click()`);
@@ -1160,10 +1138,71 @@ test.skipIf(skip)("the speech model is downloaded only when the user agrees, wit
   await page.until("!document.querySelector('[data-resource]')");
 });
 
-test.skipIf(skip)("Settings › AI opens on Beacon Cloud: Sign In goes through the browser, then it shows who, the credits left and each edit, opened on the web; Sign Out; Your Keys has the keys, Use in Beacon Cloud and model choices; opened to add a key, it's on Your Keys", async () => {
+test.skipIf(skip)("Settings › General's Comment Presets: the four most repeated to start with, typed in place, moved, deleted and added, kept for every project; a preset ending in … opens Comment on Clip's box with its text to finish", async () => {
+  const pref = async () => JSON.parse((await ui.core.preferences()).find((p) => p.id === "commentPresets")!.value) as string[];
+  const start = await pref();
+  expect(start).toEqual(["Extend this clip by a second.", "Extend this clip by two seconds.", "Add a motion graphic here based on what I say.", "Zoom in on each one as I mention it."]);
+  try {
+    ui.send("settingsSheet", { exportColorSpace: "bt709", autoProxy: { recording: true, video: true }, proxyMode: "quiet", resources: [], preferences: await ui.core.preferences(), secrets: await ui.core.secrets(), tab: "general" });
+    await page.until("document.querySelectorAll('[data-comment-preset]').length === 4");
+    // Typed in place: kept as the box loses focus.
+    await page.evaluate("(() => { const i = document.querySelector('[data-comment-preset=\"0\"] input'); i.focus(); i.select(); })()");
+    await type("Extend this clip by half a second.");
+    await page.evaluate("document.querySelector('[data-comment-preset=\"0\"] input').blur()");
+    await arrived(async () => (await pref())[0] === "Extend this clip by half a second.");
+    // Moved up, deleted.
+    await page.evaluate("document.querySelector('[data-comment-preset=\"3\"] [data-comment-preset-up]').click()");
+    await arrived(async () => (await pref())[2] === "Zoom in on each one as I mention it.");
+    await page.evaluate("document.querySelector('[data-comment-preset=\"1\"] [data-comment-preset-delete]').click()");
+    await arrived(async () => (await pref()).length === 3);
+    expect(await pref()).toEqual(["Extend this clip by half a second.", "Zoom in on each one as I mention it.", "Add a motion graphic here based on what I say."]);
+    // New Preset: an empty row, kept once something is typed in it.
+    await page.evaluate("document.querySelector('[data-comment-preset-new]').click()");
+    await page.until("document.querySelectorAll('[data-comment-preset]').length === 4");
+    await page.evaluate("document.querySelector('[data-comment-preset=\"3\"] input').focus()");
+    await type("Show a screenshot of …");
+    await page.evaluate("document.querySelector('[data-comment-preset=\"3\"] input').blur()");
+    await arrived(async () => (await pref()).length === 4);
+    expect((await pref())[3]).toBe("Show a screenshot of …");
+    await page.key("Escape", "Escape");
+  } finally {
+    await ui.core.setPreference("commentPresets", JSON.stringify(start));
+  }
+  // A preset ending in … : the comment box over the clip, its ids then the preset's text, to finish typing.
+  const target = clips().find((c) => c.type === "screen" || c.type === "video")!;
+  await run("selection.set", { clips: [target.id] });
+  ui.send("commentAction", { comment: target.id, op: "preset", text: "Show a screenshot of " });
+  await page.until("!!document.querySelector('textarea[data-comment-editor], [data-comment-editor] textarea')");
+  const value = await page.evaluate<string>("(document.querySelector('textarea[data-comment-editor]') ?? document.querySelector('[data-comment-editor] textarea')).value");
+  expect(value.startsWith(`[${target.id}`)).toBe(true);
+  expect(value.endsWith("] Show a screenshot of ")).toBe(true);
+  await page.key("Escape", "Escape");
+});
+
+test.skipIf(skip)("Settings › AI › Motion Graphics says who draws them: Google Chrome when installed, Chrome's renderer once downloaded, else WebKit with Download Chrome's Renderer…, which asks first", async () => {
+  const chrome = { id: "chrome-renderer", title: "Chrome renderer for motion graphics", description: "Motion graphics drawn by Chrome look as designed.", bytes: 105_866_992, present: false, atLaunch: true };
+  const row = "document.querySelector('[data-resource-row=\"chrome-renderer\"]')";
+  const open = async (r: object) => {
+    ui.send("settingsSheet", { exportColorSpace: "bt709", autoProxy: { recording: true, video: true }, proxyMode: "quiet", resources: [r], preferences: await ui.core.preferences(), secrets: await ui.core.secrets(), tab: "ai" });
+    await page.until(`!!${row}`);
+    return page.evaluate<string>(`${row}.innerText`);
+  };
+  expect(await open({ ...chrome, needless: "Google Chrome is installed: it draws them" })).toBe("Google Chrome");
+  expect(await open({ ...chrome, present: true })).toBe("Chrome's renderer (downloaded)");
+  expect(await open(chrome)).toContain("WebKit");
+  expect(await page.evaluate<string>(`${row}.closest('[data-settings-row]')?.innerText ?? document.body.innerText`)).toContain("106 MB");
+  await page.evaluate("document.querySelector('[data-chrome-download]').click()");
+  await page.until("document.body.innerText.includes('Download the Chrome renderer for motion graphics?')");
+  expect(ui.menus).not.toContain("fetchResource:chrome-renderer");
+  await page.evaluate(`[...document.querySelectorAll('[data-resource] ~ div button, button')].find((b) => b.textContent === 'Not Now').click()`);
+  await page.until("!document.querySelector('[data-resource]')");
+  await arrived(() => ui.menus.includes("declineResource:chrome-renderer"));
+});
+
+test.skipIf(skip)("Settings › AI opens on Beacon Cloud: Sign In goes through the browser, then it shows who, the credits left and each edit, opened on the web; Sign Out; Your Keys has the keys, Send with cloud edits and model choices; opened to add a key, it's on Your Keys", async () => {
   const button = (label: string) => `[...document.querySelectorAll('button')].find((b) => b.textContent === '${label}')`;
   const sheet = async (tab: string) => ({ exportColorSpace: "bt709", autoProxy: { recording: true, video: true }, proxyMode: "quiet", resources: [], preferences: await ui.core.preferences(), secrets: await ui.core.secrets(), tab });
-  const { server, browse } = signInStandIn();
+  const { server, browse, quality } = signInStandIn();
   process.env.BEACON_CLOUD_AUTH = `http://localhost:${server.port}`;
   setOpenPage((url) => void browse(url));
   const opened: string[] = [];
@@ -1185,15 +1224,48 @@ test.skipIf(skip)("Settings › AI opens on Beacon Cloud: Sign In goes through t
     await page.evaluate("document.querySelector('[data-cloud-sign-in]').click()");
     await page.until("document.querySelector('[data-cloud-email]')?.textContent === 'ada@example.com'", 10000);
     expect(await page.evaluate<string>("document.querySelector('[data-cloud-credits]').textContent")).toContain("412 left");
+    // Quality is the account's, set here or on the web: Best asked for, and kept as the account says it.
+    expect(await page.evaluate<string>("document.querySelector('[data-cloud-quality]').value")).toBe("balanced");
+    await page.evaluate("(() => { const s = document.querySelector('[data-cloud-quality]'); s.value = 'best'; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
+    await arrived(() => quality.now === "best");
+    expect(await page.evaluate<string>("document.querySelector('[data-cloud-quality]').value")).toBe("best");
+    // Signed in, the top bar's ring fills with the credits used (88 of 500); it opens the AI panel on Credits, as its tab.
+    await page.evaluate("window.dispatchEvent(new Event('focus'))");
+    await page.until("document.querySelector('[data-credits-ring]')?.dataset.creditsRing === '18'", 5000);
+    await page.evaluate("document.querySelector('[data-credits-ring]').click()");
+    await page.until("!!document.querySelector('[data-ask-ai-credits]')", 5000);
+    expect(await page.evaluate<string>("window.harness.replica.get().askAi")).toBe("credits");
+    expect(await page.evaluate<string | null>("document.querySelector('[data-credits-ring]').getAttribute('aria-pressed')")).toBe("true");
+    expect(await page.evaluate<string | null>("document.querySelector('[data-ask-ai-button]').getAttribute('aria-pressed')")).toBe("false");
+    // What's left leads; what they went on is a list, most first, with no bars (one pool, nothing capped).
+    expect(await page.evaluate<string>("document.querySelector('[data-credits-left]').textContent")).toBe("412 credits left");
+    const credits = await page.evaluate<string>("document.querySelector('[data-ask-ai-credits]').textContent");
+    expect(credits).toContain("88 of 500 used");
+    await page.screenshot(join(dir, "ask-ai-credits.png"));
+    expect(await page.evaluate<string[]>("[...document.querySelectorAll('[data-credits-spent] li')].map((e) => e.textContent)")).toEqual(["Edit60", "Motion graphic28"]);
+    // Upgrade, full width, opens the web app's upgrade page.
+    const widths = await page.evaluate<[number, number]>("[document.querySelector('[data-ask-ai-account]'), document.querySelector('[data-ask-ai-credits]')].map((e) => e.getBoundingClientRect().width)");
+    expect(widths[0]).toBe(widths[1]);
+    await page.evaluate("document.querySelector('[data-ask-ai-account]').click()");
+    await arrived(() => opened.length === 2);
+    expect(opened[1]).toBe("https://app.beaconedit.com/?page=upgrade");
+    // The sparkle moves the open panel to Ask; the ring again to Credits; the ring once more closes it.
+    await page.evaluate("document.querySelector('[data-ask-ai-button]').click()");
+    await page.until("!document.querySelector('[data-ask-ai-credits]') && !!document.querySelector('[data-ask-ai-prompt]')");
+    await page.evaluate("document.querySelector('[data-credits-ring]').click()");
+    await page.until("!!document.querySelector('[data-ask-ai-credits]')");
+    await page.evaluate("document.querySelector('[data-credits-ring]').click()");
+    await page.until("!document.querySelector('[data-ask-ai-panel]')");
+    expect(await page.evaluate<boolean>("document.body.textContent.includes('Edited Online')")).toBe(true);
     expect(await page.evaluate<string[]>("[...document.querySelectorAll('[data-cloud-edit]')].map((e) => e.textContent)")).toEqual([expect.stringContaining("Launch video"), expect.stringContaining("Short")]);
     await page.evaluate("document.querySelector('[data-cloud-edit=\"job-c\"]').click()");
-    await arrived(() => opened.length === 2);
-    expect(opened[1]).toBe("https://app.beaconedit.com/?edit=job-a");
+    await arrived(() => opened.length === 3);
+    expect(opened[2]).toBe("https://app.beaconedit.com/?edit=job-a");
     // The skills kept there, each opening the web app's Skills page.
     await page.until("document.querySelector('[data-cloud-skill=\"skl-1\"]')?.textContent === 'Paper cutout'");
     await page.evaluate("document.querySelector('[data-cloud-account]').click()");
-    await arrived(() => opened.length === 3);
-    expect(opened[2]).toBe("https://app.beaconedit.com/?page=account");
+    await arrived(() => opened.length === 4);
+    expect(opened[3]).toBe("https://app.beaconedit.com/?page=account");
     // Sign Out: signed out again.
     // Your Keys and back: the account shows at once, read again behind it; the beta's access token isn't offered.
     const toTab = (id: string) => page.evaluate(`document.querySelector('[data-ai-tab] [data-option="${id}"]').click()`);
@@ -1203,6 +1275,18 @@ test.skipIf(skip)("Settings › AI opens on Beacon Cloud: Sign In goes through t
     await toTab("cloud");
     expect(await page.evaluate<string | null>("document.querySelector('[data-cloud-email]')?.textContent ?? null")).toBe("ada@example.com");
     await page.until("!document.querySelector('[data-cloud-updating]')");
+    // Sign Out on the Credits tab: signed out, the ring goes and the panel is back on Ask.
+    await page.evaluate("document.querySelector('[data-credits-ring]').click()");
+    await page.until("!!document.querySelector('[data-credits-sign-out]')");
+    await page.evaluate("document.querySelector('[data-credits-sign-out]').click()");
+    await page.until("!document.querySelector('[data-credits-ring]') && !!document.querySelector('[data-ask-ai-prompt]')", 5000);
+    await page.evaluate("window.harness.replica.askAi(undefined)");
+    // Signed in again, then out from Settings › AI (opened again, it reads the account again).
+    await toTab("keys");
+    await toTab("cloud");
+    await page.until("!!document.querySelector('[data-cloud-sign-in]')", 5000);
+    await page.evaluate("document.querySelector('[data-cloud-sign-in]').click()");
+    await page.until("document.querySelector('[data-cloud-email]')?.textContent === 'ada@example.com'", 10000);
     await page.evaluate("document.querySelector('[data-cloud-sign-out]').click()");
     await page.until("!!document.querySelector('[data-cloud-sign-in]')");
   } finally {
@@ -1217,6 +1301,9 @@ test.skipIf(skip)("Settings › AI opens on Beacon Cloud: Sign In goes through t
   expect(await page.evaluate<string[]>("[...document.querySelectorAll('[data-preference=motionPlanner] option')].map((o) => o.textContent)")).toContain("Gemini");
   // Whether the keys go with a cloud job: shown, and on unless turned off.
   expect(await page.evaluate<string>("document.querySelector('[data-preference=cloudKeys]').value")).toBe("on");
+  expect(await page.evaluate<string>("document.querySelector('[data-settings-section]').textContent")).toContain("OpenRouter for the rough cut, OpenAI for retakes, Epidemic Sound for music");
+  await page.evaluate("document.querySelector('[data-preference=cloudKeys]').scrollIntoView({ block: 'center' })");
+  await page.screenshot(join(dir, "cloud-keys.png"));
   await page.evaluate(`${button("Close")}?.click()`);
   // Opened straight to AI (an Open Settings… for a missing key): Your Keys.
   ui.send("settingsSheet", await sheet("ai"));
@@ -1318,26 +1405,26 @@ test.skipIf(skip)("Settings › Best Take picks who keeps the best of a retake: 
 test.skipIf(skip)("offline, what needs the internet says so: the AI tools grey out while OpenAI's transcriber has media to transcribe, Settings marks it and the speech model's download", async () => {
   const model = { id: "whisper-model", title: "Whisper large-v3-turbo speech model", description: "", bytes: 574_041_195, present: false };
   const offline = (off: boolean) => page.evaluate(`(() => { Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => ${!off} }); window.dispatchEvent(new Event('${off ? "offline" : "online"}')); })()`);
-  const greyed = () => page.evaluate<boolean[]>("[...document.querySelectorAll('[data-ai]')].map((b) => b.disabled)");
+  const greyed = () => page.evaluate<boolean[]>("['silences', 'retakes', 'clean', 'broll', 'angles', 'motion', 'music', 'captions'].map((id) => document.querySelector(`[data-ai=${id}]`).disabled)");
   // Nothing is sent to OpenAI: no transcript starts on its own here.
   ui.core.setAutomatic((analyzer) => analyzer !== "transcript");
   try {
     await ui.core.setSecret("openai-api-key", "sk-test");
     await ui.core.setPreference("transcriber", "openai");
     await run("panel.show", { tool: "ai" });
-    await page.until("document.querySelectorAll('[data-ai]').length === 7");
-    expect(await greyed()).toEqual([false, false, false, false, false, false, false]);
+    await page.until("document.querySelectorAll('[data-ai]').length === 8");
+    expect(await greyed()).toEqual([false, false, false, false, false, false, false, false]);
     await offline(true);
     await page.until("!!document.querySelector('[data-ai-offline]')");
-    // B-roll's prompt and a motion graphic's words can be typed: they need no transcript. Camera angles and Music are online.
-    expect(await greyed()).toEqual([true, true, false, true, false, true, true]);
+    // B-roll's prompt and a motion graphic's words can be typed: they need no transcript. Clean Audio, camera angles and Music are online.
+    expect(await greyed()).toEqual([true, true, true, false, true, false, true, true]);
     expect(await page.evaluate<string>("document.querySelector('[data-ai-offline]').textContent")).toContain("Whisper through OpenAI needs the internet");
     await page.screenshot(join(dir, "ai-offline.png"));
     // A transcriber on this Mac works offline.
     await ui.core.setPreference("transcriber", "apple");
     await page.until("!document.querySelector('[data-ai-offline]')");
     // So do adding B-roll and Apple's planner: only making its footage (and OpenAI's planner) needs the internet.
-    expect(await greyed()).toEqual([false, false, false, true, false, true, false]);
+    expect(await greyed()).toEqual([false, false, true, false, true, false, true, false]);
     await ui.core.setPreference("transcriber", "openai");
     await page.until("!!document.querySelector('[data-ai-offline]')");
     // Settings says so, and offers the others; the speech model can't be downloaded.
@@ -1355,7 +1442,7 @@ test.skipIf(skip)("offline, what needs the internet says so: the AI tools grey o
     await ui.core.setPreference("transcriber", "openai");
     await offline(false);
     await page.until("!document.querySelector('[data-ai-offline]')");
-    expect(await greyed()).toEqual([false, false, false, false, false, false, false]);
+    expect(await greyed()).toEqual([false, false, false, false, false, false, false, false]);
   } finally {
     await offline(false);
     await ui.core.setSecret("openai-api-key", null);
@@ -1531,6 +1618,9 @@ test.skipIf(skip)("the Media Bin searches, filters by kind (Takes: the recording
 
 test.skipIf(skip)("Snapshot saves the frame, adds it to the Media Bin and says so with Show in Finder; it can save to a chosen folder, never inside a project", async () => {
   const before = Object.keys(ui.core.doc(ui.handle).assets).length;
+  // The toolbar has split and snapshot, not undo, redo, cut, copy or paste (keys and the Edit menu do those).
+  expect(await page.evaluate<number>(`[...document.querySelectorAll('button[title]')].filter((b) => /^(Undo|Redo|Cut|Copy|Paste)( \\(|$)/.test(b.title)).length`)).toBe(0);
+  expect(await page.evaluate<boolean>(`!!document.querySelector('button[title^="Split"]')`)).toBe(true);
   await page.evaluate(`document.querySelector('button[title^="Snapshot"]').click()`);
   await page.until("[...document.querySelectorAll('[data-toast] button')].some((b) => b.textContent === 'Show in Finder')");
   expect(await page.evaluate<string>("document.querySelector('[data-toast]').textContent")).toMatch(/^Saved Snapshot .*\.png/);
@@ -2272,6 +2362,51 @@ test.skipIf(skip)("a track and a medium are renamed in place: Return keeps the n
   await ui.core.undo(ui.handle);
 });
 
+test.skipIf(skip)("Reveal in Timeline selects a medium's clips and scrolls to the nearest when none is in sight, its row too, the zoom kept", async () => {
+  const c = clips().find((x) => x.assetId && ticksToSeconds(x.start) < 5)!;
+  const was = (await session()).timeline;
+  await run("timeline.view", { start: ticksToSeconds(c.start + c.duration) + 1, end: ticksToSeconds(c.start + c.duration) + 2 });
+  const { start, end } = (await session()).timeline;
+  // Every clip of that medium but this one is out of the way only if it isn't in sight: ask of what is selected.
+  await run("edit.selectMedia", { asset: c.assetId });
+  const picked = clips().filter((x) => x.assetId === c.assetId);
+  expect([...(await session()).selection].sort()).toEqual(picked.map((x) => x.id).sort());
+  ui.send("revealSelection", {});
+  const seen = (v: { start: number; end: number }) => picked.some((x) => ticksToSeconds(x.start) < v.end && ticksToSeconds(x.start + x.duration) > v.start);
+  for (let i = 0; i < 100 && !seen((await session()).timeline); i++) await Bun.sleep(20);
+  const now = (await session()).timeline;
+  expect(seen(now)).toBe(true);
+  expect(now.end - now.start).toBeCloseTo(end - start, 3);
+  await run("timeline.view", { start: was.start, end: was.end });
+  await select([]);
+});
+
+test.skipIf(skip)("a clip is renamed in place on the timeline: its name shows there, its media keeps its own, and an empty name gives it its usual one back", async () => {
+  const c = clips().find((x) => x.assetId)!;
+  const media = ui.core.doc(ui.handle).assets[c.assetId!]!.name;
+  const field = "!!document.querySelector('[data-rename-clip]') && document.activeElement?.tagName === 'INPUT'";
+  const named = () => (clip(c.id).props.name as { text?: string } | undefined)?.text ?? "";
+  const steps = (await ui.core.history(ui.handle)).undo.length;
+  const rename = async (text: string, key: "Enter" | "Escape") => {
+    ui.send("renameClip", { clip: c.id });
+    await page.until(field);
+    if (text) await type(text);
+    else await page.evaluate("document.activeElement.value = ''");
+    await page.key(key, key);
+    await page.until("!document.querySelector('[data-rename-clip]')");
+  };
+  await rename("Opening line", "Enter");
+  await arrived(() => named() === "Opening line");
+  expect(ui.core.doc(ui.handle).assets[c.assetId!]!.name).toBe(media);
+  expect((await ui.core.history(ui.handle)).undo.at(-1)).toBe("Rename Clip");
+  await page.screenshot(join(dir, "clip-renamed.png"));
+  await rename("Not this", "Escape");
+  expect(named()).toBe("Opening line");
+  await rename("", "Enter");
+  await arrived(() => named() === "");
+  while ((await ui.core.history(ui.handle)).undo.length > steps) await ui.core.undo(ui.handle);
+});
+
 test.skipIf(skip)("a click selects a panel's tile; a double-click applies it to the selection and counts a use (⌘K's order); there is no Favorites panel or star (Favorites went: ⌘K lists what is used)", async () => {
   const tile = (item: string) => `[data-item="${item}"]`;
   const outlined = (item: string) => page.evaluate<boolean>(`document.querySelector('${tile(item)}').className.includes('ring-tile-selected')`);
@@ -2358,6 +2493,10 @@ test.skipIf(skip)("the leader key: : shows the keys that can follow; : c r label
   const shown = await page.evaluate<string[]>("[...document.querySelectorAll('[data-leader-next]')].map((e) => e.textContent)");
   expect(shown).toContain("ADelete Audio");
   expect(shown).toContain("CColor Label›");
+  // At most 12 rows: the rest, used least lately, still work and are counted under them.
+  const firsts = new Set((await ui.core.shortcuts()).flatMap((x) => x.keys).filter((k) => k.key === ":" && k.then?.length).map((k) => k.then![0]!.key.toLowerCase()));
+  expect(shown.length).toBe(Math.min(12, firsts.size));
+  if (firsts.size > 12) expect(await page.evaluate<string>("document.querySelector('[data-leader-more]')?.textContent ?? ''")).toStartWith(`${firsts.size - 12} more`);
   // Cut out of the native canvas, which draws over the page: over the whole popup, else the canvas hides its top.
   const covered = await page.evaluate<boolean>(`(() => {
     const box = document.querySelector('[data-leader]').getBoundingClientRect();
@@ -2483,16 +2622,17 @@ test.skipIf(skip)(": u unlinks the selected recording (the user found it doing n
   await select([]);
 });
 
-test.skipIf(skip)("error reports: a first-run notice (release builds) until it is answered, Turn Off turning them off and OK keeping them; Settings › General's switch; an error nothing in the window caught, and a rejection, go to the main process", async () => {
+test.skipIf(skip)("error and usage reports: one first-run notice (release builds) until it is answered, Turn Off turning both off and OK keeping them; Settings › General's switches; an error nothing in the window caught, and a rejection, go to the main process", async () => {
   const on = async () => (await ui.core.settings()).errorReports;
   ui.reports.notice = true;
   const p = await openPage(ui.url);
   try {
     await p.until("!!document.querySelector('[data-error-reports-notice]')", 10_000);
     expect(await p.evaluate<string>("document.querySelector('[data-error-reports-notice]').textContent")).toContain("Never your files, their names, folders or keys");
+    expect(await p.evaluate<string>("document.querySelector('[data-usage-reports-notice]').textContent")).toContain("Never your work or what you type");
     await p.evaluate("document.querySelector('[data-error-reports-off]').click()");
     for (let i = 0; i < 50 && (await on()) !== false; i++) await Bun.sleep(20);
-    expect(await ui.core.settings()).toMatchObject({ errorReports: false, errorReportsNoticed: true });
+    expect(await ui.core.settings()).toMatchObject({ errorReports: false, errorReportsNoticed: true, usageReports: false, usageReportsNoticed: true });
     await p.until("!document.querySelector('[data-error-reports-notice]')");
     // Answered: a window opened afterwards doesn't ask again.
     const again = await openPage(ui.url);
@@ -2507,6 +2647,11 @@ test.skipIf(skip)("error reports: a first-run notice (release builds) until it i
     for (let i = 0; i < 50 && (await on()) !== true; i++) await Bun.sleep(20);
     expect(await on()).toBe(true);
     await page.until("document.querySelector('[data-error-reports]').getAttribute('aria-checked') === 'true'");
+    // And usage reports, its own switch beside it.
+    expect(await page.evaluate<string | null>("document.querySelector('[data-usage-reports]').getAttribute('aria-checked')")).toBe("false");
+    await page.evaluate("document.querySelector('[data-usage-reports]').click()");
+    for (let i = 0; i < 50 && (await ui.core.settings()).usageReports !== true; i++) await Bun.sleep(20);
+    expect((await ui.core.settings()).usageReports).toBe(true);
     await page.evaluate("[...document.querySelectorAll('button')].find((b) => b.textContent === 'Done').click()");
     // What the window couldn't catch reaches the main process, with its stack.
     ui.windowErrors.length = 0;
@@ -2521,7 +2666,7 @@ test.skipIf(skip)("error reports: a first-run notice (release builds) until it i
   } finally {
     p.close();
     ui.reports.notice = false;
-    await ui.core.setSettings({ errorReports: true });
+    await ui.core.setSettings({ errorReports: true, usageReports: true });
   }
 }, 40_000);
 
@@ -2655,7 +2800,9 @@ test.skipIf(skip)("the leader key's AI tools and Rectangle: : r opens Remove Ret
   await page.key(":", "Semicolon", ["shift"]);
   await page.until("!!document.querySelector('[data-leader]')");
   const shown = await page.evaluate<string[]>("[...document.querySelectorAll('[data-leader-next]')].map((e) => e.textContent)");
-  for (const s of ["RRemove Retakes…", "GMotion Graphic", "BB-roll", "KCaptions", "NAdd Rectangle"]) expect(shown).toContain(s);
+  // Listed, or past the 12 rows (used least lately) and counted under them: they work either way, as below.
+  const more = await page.evaluate<boolean>("!!document.querySelector('[data-leader-more]')");
+  for (const s of ["RRemove Retakes…", "GMotion Graphic", "BB-roll", "KCaptions", "NAdd Rectangle"]) expect(shown.includes(s) || more).toBe(true);
   expect(shown.some((s) => s.includes("Filler"))).toBe(false);
   await page.key("Escape", "Escape");
   await page.until("!document.querySelector('[data-leader]')");
@@ -2691,7 +2838,7 @@ test.skipIf(skip)("the command palette opens on ⌘K and adds what the panels do
   expect(all.slice(0, used.length)).toEqual(used);
   expect(all).toContain("annotation:blur");
   expect(all).toContain("audio:fade-out");
-  const tools = ["ai:silences", "ai:retakes", "ai:broll", "ai:angles", "ai:motion", "ai:music", "ai:captions"];
+  const tools = ["ai:silences", "ai:retakes", "audio:auphonic", "ai:broll", "ai:angles", "ai:motion", "ai:music", "ai:captions"];
   expect(all.slice(-tools.filter((t) => !used.includes(t)).length)).toEqual(tools.filter((t) => !used.includes(t)));
   expect(all.some((e) => e.startsWith("app.") || e.includes("playhead"))).toBe(false);
   await page.screenshot(join(dir, "palette.png"));
@@ -2795,8 +2942,12 @@ test.skipIf(skip)("Settings › Memory: what was learned per format with its evi
     // An agent's proposal waits until accepted.
     await ui.core.memoryChange({ propose: { text: "Captions at the top", format: "short" } });
     await page.until("!!document.querySelector('[data-memory-accept]')");
+    // Said beside Memory in the sidebar while it waits, and first on the page.
+    expect(await page.evaluate<string>("document.querySelector('[data-section=memory] [data-memory-new]').textContent")).toBe("1 new");
+    expect(await page.evaluate<boolean>("!!(document.querySelector('[data-memory-proposal]').compareDocumentPosition(document.querySelector('[data-memory-learning]')) & Node.DOCUMENT_POSITION_FOLLOWING)")).toBe(true);
+    await page.screenshot(join(dir, "memory-new.png"));
     await page.evaluate("document.querySelector('[data-memory-accept]').click()");
-    await page.until("document.querySelectorAll('[data-memory-sentence]').length === 2 && !document.querySelector('[data-memory-proposal]')");
+    await page.until("document.querySelectorAll('[data-memory-sentence]').length === 2 && !document.querySelector('[data-memory-proposal]') && !document.querySelector('[data-memory-new]')");
     expect((await ui.core.memory()).sentences.map((x) => [x.text, x.format])).toEqual([["No B-roll in the intro", undefined], ["Captions at the top", "short"]]);
     // They are memory.md, named in the window; a line written there by hand shows (the app follows the file; here, the next change tells it).
     expect(await page.evaluate<string>("document.querySelector('[data-memory-file]').textContent")).toContain("memory.md");
@@ -4344,6 +4495,12 @@ test.skipIf(skip)("right-click on the canvas: a clip's menu over a clip, the can
   // What Project Settings… does in the app: its own dialog.
   ui.send("projectSettings", {});
   await page.until(`!!document.querySelector('[data-project-settings] [data-canvas-settings]')`);
+  // Auto-normalize loudness is here (not in New Project), on, and turns off the loudness target, undone exactly.
+  expect(ui.core.doc(ui.handle).settings.loudnessTarget).toBe(-18);
+  await page.evaluate(`document.querySelector('[data-project-settings] [aria-label="Auto-normalize loudness"]').click()`);
+  await arrived(() => ui.core.doc(ui.handle).settings.loudnessTarget === undefined);
+  await ui.core.undo(ui.handle);
+  await arrived(() => ui.core.doc(ui.handle).settings.loudnessTarget === -18);
   await page.key("Escape", "Escape");
   await run("selection.clear");
 });
@@ -5502,8 +5659,8 @@ test.skipIf(skip)("Camera Angle: the AI tile puts an Angle clip over the camera 
   expect(ticksToSeconds(angle()!.duration)).toBeLessThanOrEqual(3);
   await page.until("!!document.querySelector('[data-angle-view]')");
   expect(await page.evaluate<string>("document.querySelector('[data-angle-room-hint]').textContent")).toContain("Optional: up to four photos of your room");
-  // The price is on Generate, no line of text above it; Handheld or Locked is a toggle.
-  await page.until("/^Generate · ~\\$\\d+\\.\\d\\d$/.test(document.querySelector('[data-angle-generate]')?.textContent ?? '')");
+  // No price is shown; Handheld or Locked is a toggle.
+  await page.until("document.querySelector('[data-angle-generate]')?.textContent === 'Generate'");
   expect(await page.evaluate<boolean>("!!document.querySelector('[data-angle-cost]')")).toBe(false);
   expect(await page.evaluate<string>("document.querySelector('[data-angle-move] [aria-checked=true]').dataset.option")).toBe("handheld");
   const steps = (await ui.core.history(ui.handle)).undo.length;
@@ -5950,7 +6107,8 @@ test.skipIf(skip)("Audio Effects has no Noise Removal or Polish (Auphonic cleans
   await page.until(`!!document.querySelector('[data-item^="audio:"]')`);
   const items = await page.evaluate<string[]>("[...document.querySelectorAll('[data-item]')].map((e) => e.dataset.item)");
   expect(items.some((i) => /noise|polish/.test(i))).toBe(false);
-  expect(items.some((i) => /auphonic/.test(i))).toBe(true);
+  // Clean Audio (Auphonic) is an AI tool.
+  expect(items.some((i) => /auphonic/.test(i))).toBe(false);
   await run("panel.show", { tool: null });
   await select([]);
 }, 30_000);
@@ -5974,7 +6132,7 @@ test.skipIf(skip)("Mute in a clip's audio tab takes it out of the mix in one ste
   await select([]);
 });
 
-test.skipIf(skip)("Auphonic in Audio Effects opens Clean with Auphonic for the selected audio: without a key it says where to add one; with one, the user's presets (Usual-2 first), and Clean runs it as a job with a toast, the cleaned audio over the originals, which are muted", async () => {
+test.skipIf(skip)("Clean Audio in the AI panel opens its settings for the selected audio: without a key it says where to add one; with one, the user's presets (Usual-2 first), and Clean runs it as a job with a toast, the cleaned audio over the originals, which are muted", async () => {
   // Auphonic's API, standing in for the real one (which charges): it sends back what it was given.
   let upload = "";
   let polls = 0;
@@ -5982,6 +6140,7 @@ test.skipIf(skip)("Auphonic in Audio Effects opens Clean with Auphonic for the s
     port: 0,
     async fetch(req) {
       const url = new URL(req.url);
+      if (url.pathname === "/presets.json" && req.method === "POST") return Response.json({ data: { uuid: "p-mine" } });
       if (url.pathname === "/presets.json") return Response.json({ data: [{ uuid: "p-a", preset_name: "Podcast" }, { uuid: "p-u", preset_name: "Usual-2" }] });
       if (url.pathname === "/simple/productions.json") {
         upload = join(dir, "auphonic-upload.wav");
@@ -6001,10 +6160,10 @@ test.skipIf(skip)("Auphonic in Audio Effects opens Clean with Auphonic for the s
   const audio = clips().find((c) => c.type === "audio")!;
   try {
     await select([audio.id]);
-    await run("panel.show", { tool: "audioEffects", properties: true });
-    const tile = `[data-item="audio:auphonic"]`;
+    await run("panel.show", { tool: "ai", properties: true });
+    const tile = "[data-ai=clean]";
     await page.until(`!!document.querySelector('${tile}')`);
-    await page.dblclick(...(await centre(tile)));
+    await page.click(...(await centre(tile)));
     await page.until("!!document.querySelector('[data-auphonic-review]')");
     await page.until("(document.querySelector('[data-auphonic-error]')?.textContent ?? '').includes('Settings › AI')");
     expect(await page.evaluate<boolean>("document.querySelector('[data-auphonic-start]').disabled")).toBe(true);
@@ -6012,8 +6171,35 @@ test.skipIf(skip)("Auphonic in Audio Effects opens Clean with Auphonic for the s
     await page.key("Escape", "Escape");
     await page.until("!document.querySelector('[data-auphonic-review]')");
     expect((await session()).selection).toEqual([audio.id]);
-    await page.dblclick(...(await centre(tile)));
+    await page.click(...(await centre(tile)));
     await page.until("!!document.querySelector('[data-auphonic-error]')");
+    // The AI panel opens in front of it, with it still open behind: ⎋ or the button goes back to it, its tile too.
+    const aiAt = await centre("[data-ask-ai-button]");
+    const ai = () => page.click(...aiAt);
+    const front = async (panel: "ai" | "clean") => page.until(`!!document.querySelector('[data-ask-ai-panel]') === ${panel === "ai"} && !!document.querySelector('[data-auphonic-review]') === ${panel === "clean"}`);
+    for (const back of [() => page.key("Escape", "Escape"), ai, () => page.evaluate(`document.querySelector('${tile}').click()`)]) {
+      await ai();
+      await front("ai");
+      expect((await session()).features.auphonic).toBeDefined();
+      await back();
+      await front("clean");
+    }
+    // Opening it anew takes the column from the AI panel.
+    await page.key("Escape", "Escape");
+    await page.until("!document.querySelector('[data-auphonic-review]')");
+    await ai();
+    await front("ai");
+    await page.click(...(await centre(tile)));
+    await front("clean");
+    // With the properties hidden, the AI panel still opens.
+    await run("panel.show", { properties: false });
+    await page.until("!document.querySelector('[data-auphonic-review]')");
+    await ai();
+    await front("ai");
+    await ai();
+    await page.until("!document.querySelector('[data-ask-ai-panel]')");
+    await run("panel.show", { properties: true });
+    await front("clean");
     // It follows the selection: with no audio selected it asks for some; Select All Audio picks what the export plays.
     await select([]);
     await page.until("!!document.querySelector('[data-auphonic-none]')");
@@ -6050,24 +6236,50 @@ test.skipIf(skip)("Auphonic in Audio Effects opens Clean with Auphonic for the s
     // The panel left open finds the key: the presets, with no reopening.
     await page.until("document.querySelector('[data-auphonic-preset]')?.value === 'p-u'");
     expect(await page.evaluate<string>("document.querySelector('[data-auphonic-summary]').textContent")).toContain("1 clip");
+    // Voice has settings of its own, saved as a preset that is then the one picked; a preset has none to show.
+    const pick = (selector: string, value: string) => page.evaluate(`(() => { const s = document.querySelector('${selector}'); s.value = '${value}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    expect(await page.evaluate<boolean>("!!document.querySelector('[data-auphonic-voice]')")).toBe(false);
+    await pick("[data-auphonic-preset]", "voice");
+    await page.until("document.querySelector('[data-auphonic-noise]')?.value === 'medium'");
+    await pick("[data-auphonic-noise]", "strong");
+    await page.until("document.querySelector('[data-auphonic-noise]')?.value === 'strong'");
+    await page.screenshot(join(dir, "clean-audio-voice.png"));
+    // Auphonic isn't named in the panel.
+    expect(await page.evaluate<string>("document.querySelector('[data-auphonic-review]').textContent")).not.toContain("Auphonic");
+    await page.click(...(await centre("[data-auphonic-save]")));
+    await page.until("document.activeElement?.tagName === 'INPUT'");
+    await type("Mine");
+    await page.key("Enter", "Enter");
+    await page.until("document.querySelector('[data-auphonic-preset]')?.value === 'p-mine'");
+    expect(await page.evaluate<boolean>("!!document.querySelector('[data-auphonic-voice]')")).toBe(false);
+    await pick("[data-auphonic-preset]", "p-u");
+    await page.until("document.querySelector('[data-auphonic-preset]')?.value === 'p-u'");
     // A view open, as the app's window is: media an edit adds then gets its waveform with no one asking.
     ui.core.attachView(ui.handle, { offscreen: { width: 320, height: 180 } }, { silent: true, proxies: true });
     // Apply, as in every panel with Cancel: ↩ starts it.
     expect(await page.evaluate<string>("document.querySelector('[data-auphonic-start]').textContent")).toBe("Apply (↩)");
-    expect(await page.evaluate<string>("document.querySelector('[data-auphonic-summary]').textContent")).toMatch(/^1 clip, \d+:\d\d · about \d+ min of Auphonic credit$/);
+    await ai();
+    await front("ai");
+    await page.evaluate("document.activeElement?.blur()");
+    await page.key("Enter", "Enter");
+    await Bun.sleep(300);
+    expect((await session()).features.auphonic).toBeDefined();
+    await page.key("Escape", "Escape");
+    await front("clean");
+    expect(await page.evaluate<string>("document.querySelector('[data-auphonic-summary]').textContent")).toMatch(/^1 clip, \d+:\d\d · about \d+ min of credit$/);
     await page.key("Enter", "Enter");
     await page.until("!document.querySelector('[data-auphonic-review]')");
-    await page.until("(document.querySelector('[data-task-state=running]')?.parentElement?.textContent ?? '').includes('Auphonic: Audio Processing')", 10_000);
-    expect(await page.evaluate<string>("document.querySelector('[data-task-state=running]')?.parentElement?.textContent ?? ''")).toMatch(/3 of 5 · Auphonic: Audio Processing · \d:\d\d/);
+    await page.until("(document.querySelector('[data-task-state=running]')?.parentElement?.textContent ?? '').includes('Cleaning: Audio Processing')", 10_000);
+    expect(await page.evaluate<string>("document.querySelector('[data-task-state=running]')?.parentElement?.textContent ?? ''")).toMatch(/3 of 5 · Cleaning: Audio Processing · \d:\d\d/);
     await page.screenshot(join(dir, "auphonic-running.png"));
     await page.until("!!document.querySelector('[data-task-state=done]')", 20_000);
     // Done, it says where the result went.
     expect(await page.evaluate<string>("document.querySelector('[data-task-done]')?.textContent ?? ''")).toContain("in the project's media folder");
     const doc = ui.core.doc(ui.handle);
-    const cleaned = doc.tracks.flatMap((t) => t.clips).find((c) => doc.assets[c.assetId ?? ""]?.name?.endsWith("(Auphonic)"))!;
+    const cleaned = doc.tracks.flatMap((t) => t.clips).find((c) => doc.assets[c.assetId ?? ""]?.name?.endsWith("(cleaned)"))!;
     expect(cleaned.effects.map((e) => e.type)).toEqual(["polish"]);
     expect((clip(audio.id).props.audio as { muted: boolean }).muted).toBe(true);
-    expect((await ui.core.history(ui.handle)).undo.at(-1)).toBe("Clean with Auphonic");
+    expect((await ui.core.history(ui.handle)).undo.at(-1)).toBe("Clean Audio");
     expect((await session()).selection).toEqual([cleaned.id]);
     // Its media gets a waveform, as an import's does.
     await run("panel.show", { tool: "media" });
@@ -6620,10 +6832,10 @@ test.skipIf(skip)("B-roll from the AI panel adds a clip over the range whose pro
     // No Style menu: the look is said in the prompt.
     expect(await has("[data-broll-style]")).toBe(false);
     expect(props()).not.toHaveProperty("style");
-    // The Model menu: Settings › AI's by default, each model with its price for this clip; one picked is the clip's.
+    // The Model menu: Settings › AI's by default, each model by its name, no price; one picked is the clip's.
     await page.until("!!document.querySelector('[data-broll-model]')");
-    expect(await page.evaluate<string>("document.querySelector('[data-broll-model] option').textContent")).toMatch(/^Default · Veo 3\.1 Fast · \$\d/);
-    // The menu can re-render between steps (its prices arrive): each pick waits for it, with the option, and is picked again if one was lost.
+    expect(await page.evaluate<string>("document.querySelector('[data-broll-model] option').textContent")).toBe("Default · Veo 3.1 Fast");
+    // The menu can re-render between steps (its models arrive): each pick waits for it, with the option, and is picked again if one was lost.
     const pick = async (value: string) => {
       const option = `[data-broll-model] option[value=${JSON.stringify(value)}]`;
       for (let i = 0; i < 3 && (props() as { model?: string }).model !== value; i++) {
@@ -6634,7 +6846,8 @@ test.skipIf(skip)("B-roll from the AI panel adds a clip over the range whose pro
       expect((props() as { model?: string }).model).toBe(value);
     };
     await pick("flux-3");
-    await page.until("(document.querySelector('[data-broll-generate]')?.textContent ?? '').includes('$')");
+    await page.until("document.querySelector('[data-broll-generate]')?.textContent === 'Generate'");
+    expect(await page.evaluate<string>("document.querySelector('[data-broll-tab]').textContent")).not.toContain("$");
     await pick("");
     // Written once: picking another clip and this one again doesn't write it anew.
     const written = readFileSync(writes, "utf8").length;
@@ -7411,10 +7624,12 @@ test.skipIf(skip)("Comments: a lane under the Sections band; a plain press scrub
   }
 }, 40_000);
 
-test.skipIf(skip)("Settings › AI › Camera Angles has a Model: Seedance 2.5 by default, Wan 3.0 + lip sync to pick (it declines fewer takes), its hint saying what each does", async () => {
+test.skipIf(skip)("Settings › AI › Camera Angles has a Model: B-roll's list, Seedance 2.5 by default, Wan 3.0 to pick (it declines fewer takes), its hint saying what each does", async () => {
   await ui.core.uiOpen(ui.handle, "settings", "ai");
   await page.until("document.querySelector('[data-preference=angleModel]')?.value === 'seedance'");
-  expect(await page.evaluate<string[]>("[...document.querySelectorAll('[data-preference=angleModel] option')].map((o) => o.textContent)")).toEqual(["Seedance 2.5", "Wan 3.0 + lip sync"]);
+  const listed = (id: string) => page.evaluate<string[]>(`[...document.querySelectorAll('[data-preference=${id}] option')].map((o) => o.textContent)`);
+  expect(await listed("angleModel")).toEqual(await listed("brollModel"));
+  expect(await listed("angleModel")).toEqual(expect.arrayContaining(["Seedance 2.5", "Wan 3.0", "Kling 4.0"]));
   expect(await page.evaluate<string>("document.querySelector('[data-settings-section]').textContent")).toContain("the lips kept to your voice");
   await page.evaluate(`(() => { const s = document.querySelector('[data-preference="angleModel"]'); s.value = 'wan'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   for (let i = 0; i < 50 && (await ui.core.preferences()).find((p) => p.id === "angleModel")!.value !== "wan"; i++) await Bun.sleep(50);
@@ -7790,31 +8005,45 @@ test.skipIf(skip)("Transitions: a panel of tiles previewed on hover, in Simple a
   expect(transitions().length).toBe(0);
 }, 30_000);
 
-test.skipIf(skip)("Send to AI: shown while there are comments; the first press asks where they go (open sessions that worked on this project copy instructions to paste, or a new run of an AI app), and the choice is used after; a run fades its comments, says who is on it, ends with how many were done, and opens again in Terminal", async () => {
+test.skipIf(skip)("Send to AI: shown while there are comments; the first press asks where they go (a background run of Claude or ChatGPT where installed, or copied for an open session), and the choice is used after; a run fades its comments, says who is on it, ends with how many were done, and opens again in Terminal", async () => {
   const runs = () => (existsSync(join(dir, "ai-runs.txt")) ? readFileSync(join(dir, "ai-runs.txt"), "utf8").trim().split("\n").length : 0);
   const comments = () => ui.core.doc(ui.handle).comments;
-  const text = (selector: string) => page.evaluate<string>(`document.querySelector(${JSON.stringify(selector)})?.textContent ?? ""`);
+  const chosen = (await ui.core.settings()).sendToAi;
   try {
     expect(await has("[data-send-to-ai-button]")).toBe(false);
     await run("comment.add", { start: 1, text: "zoom in on the menu" });
     await run("comment.add", { start: 2, end: 3, text: "add the logo" });
     await page.until("document.querySelector('[data-send-to-ai-button]')?.textContent === 'Send to AI (2)'", 5000);
 
-    // A session that has worked on this project is offered; one that hasn't isn't (it never called a tool on it).
-    await asAuthor("claude-code", () => ui.core.agentStatus(ui.handle, "Removing silences", { pid: process.pid, cwd: "/Users/someone/client-site" }));
+    // The button and its ▾ are one: joined, the same height.
+    expect(await page.evaluate<number[]>("(() => { const [a, b] = ['button', 'choose'].map((k) => document.querySelector(`[data-send-to-ai-${k}]`).getBoundingClientRect()); return [Math.round(b.left - a.right), Math.round(b.height - a.height)]; })()")).toEqual([0, 0]);
+    await page.screenshot(join(dir, "send-to-ai-button.png"));
+
     await page.click(...(await centre("[data-send-to-ai-button]")));
     await page.until("!!document.querySelector('[data-send-to-ai-app=claude]')", 5000);
-    expect(await text("[data-send-to-ai-picker]")).toContain("Claude Code · ~/client-site");
+    // Beacon Cloud (signed out: it leads to signing in), Claude (installed here) and Copy; ChatGPT, not installed, isn't offered.
+    expect(await page.evaluate<string[]>("[...document.querySelectorAll('[data-send-to-ai-picker] button')].map((b) => b.firstElementChild?.textContent ?? b.textContent)")).toEqual(["Run with Beacon Cloud", "Run with Claude", "Copy for an open session", "Cancel"]);
     await page.screenshot(join(dir, "send-to-ai-picker.png"));
-    await page.click(...(await centre(`[data-send-to-ai-session="${process.pid}"]`)));
+    await page.click(...(await centre("[data-send-to-ai-copy]")));
     await arrived(() => ui.copied.at(-1)?.includes("project_open") ?? false);
     expect(ui.copied.at(-1)).toContain(join(dir, "e2e.beproj"));
     expect(ui.copied.at(-1)).toContain(`[${comments()[1]!.id}] add the logo`);
-    expect(ui.menus).toContain(`setAppSettings:${JSON.stringify({ sendToAi: { app: "Claude Code", cwd: "/Users/someone/client-site" } })}`);
+    // Claude's row says, briefly, what it runs.
+    // (Checked below, as ▾ opens it again.) Copy is remembered as a run is: the button says it and shows its icon.
+    await arrived(() => ui.menus.includes(`setAppSettings:${JSON.stringify({ sendToAi: { run: "copy" } })}`));
+    await page.until("document.querySelector('[data-send-to-ai-button]')?.textContent === 'Copy for AI (2)' && document.querySelector('[data-send-to-ai-button]').dataset.sendToAiButton === 'copy'", 5000);
+    // ⌘⇧J sends as the button does: copied again, with no picker.
+    const copies = ui.copied.length;
+    await page.evaluate("document.activeElement?.blur()");
+    await page.key("j", "KeyJ", ["meta", "shift"]);
+    await arrived(() => ui.copied.length === copies + 1);
+    expect(ui.copied.at(-1)).toContain("add the logo");
+    expect(await page.evaluate<boolean>("!document.querySelector('[data-send-to-ai-picker]')")).toBe(true);
 
     // ▾ chooses again: a new run. It takes the comments, fades them, and says who is on it.
     await page.click(...(await centre("[data-send-to-ai-choose]")));
     await page.until("!!document.querySelector('[data-send-to-ai-app=claude]')", 5000);
+    expect(await page.evaluate<string>("document.querySelector('[data-send-to-ai-app=claude] code')?.textContent")).toMatch(/ -p "\[your comments\]"$/);
     await page.click(...(await centre("[data-send-to-ai-app=claude]")));
     await page.until("document.querySelector('[data-send-to-ai-working]')?.textContent === 'Claude Code is on it'", 5000);
     await arrived(() => runs() === 1);
@@ -7833,6 +8062,8 @@ test.skipIf(skip)("Send to AI: shown while there are comments; the first press a
 
     // The choice is remembered: the next press starts a run at once. Toasts stacked by earlier flows could cover the button.
     await page.until("document.querySelector('[data-send-to-ai-button]')?.textContent === 'Send to AI (1)'", 5000);
+    // It shows who it sends to: Claude's mark.
+    await page.until("document.querySelector('[data-send-to-ai-button]')?.dataset.sendToAiButton === 'claude' && !!document.querySelector('[data-send-to-ai-button] svg')", 5000);
     await page.evaluate("for (const t of window.harness.replica.get().tasks) if (t.state !== 'running') window.harness.replica.dismissTask(t.id); for (const a of Object.keys(window.harness.replica.get().agentActivity)) window.harness.replica.dismissActivity(a)");
     const at = await centre("[data-send-to-ai-button]");
     await page.until(`document.elementFromPoint(${at[0]}, ${at[1]})?.closest('[data-send-to-ai-button]') !== null`, 5000);
@@ -7845,6 +8076,209 @@ test.skipIf(skip)("Send to AI: shown while there are comments; the first press a
   } finally {
     for (const c of comments()) await run("comment.remove", { comment: c.id });
     await page.evaluate("for (const t of window.harness.replica.get().tasks) if (t.state !== 'running') window.harness.replica.dismissTask(t.id)");
+    await ui.core.setSettings({ sendToAi: chosen ?? { run: "claude" } });
+    await page.evaluate(`window.harness.replica.aiChosen(${JSON.stringify((chosen as { run?: string } | undefined)?.run ?? "claude")})`);
+  }
+}, 30_000);
+
+test.skipIf(skip)("Ask AI: the AI button opens a panel; a suggestion fills the prompt, Ask AI keeps it as a comment over the whole video and sends it; History lists done comments with who did them and their note, and goes to one", async () => {
+  const comments = () => ui.core.doc(ui.handle).comments;
+  const runsBefore = existsSync(join(dir, "ai-runs.txt")) ? readFileSync(join(dir, "ai-runs.txt"), "utf8").trim().split("\n").length : 0;
+  try {
+    // ⌘J opens and closes it, as its button does.
+    await page.key("j", "KeyJ", ["meta"]);
+    await page.until("!!document.querySelector('[data-ask-ai-panel]')", 5000);
+    // Ready to type in.
+    await page.until("document.activeElement?.matches('[data-ask-ai-prompt]') === true", 5000);
+    // ⎋ from the box closes it.
+    await page.key("Escape", "Escape");
+    await page.until("!document.querySelector('[data-ask-ai-panel]')", 5000);
+    await page.key("j", "KeyJ", ["meta"]);
+    await page.until("!!document.querySelector('[data-ask-ai-panel]')", 5000);
+    await page.key("j", "KeyJ", ["meta"]);
+    await page.until("!document.querySelector('[data-ask-ai-panel]')", 5000);
+    await page.click(...(await centre("[data-ask-ai-button]")));
+    await page.until("!!document.querySelector('[data-ask-ai-panel]')", 5000);
+    // Its tabs are icons, named in their tooltips, as the properties' are; no Credits while signed out.
+    expect(await page.evaluate<[string, string, boolean][]>("[...document.querySelectorAll('[data-ask-ai-tab]')].map((b) => [b.title.replace(/ \\(.*/, ''), b.textContent, !!b.querySelector('svg')])")).toEqual([["Ask", "", true], ["History", "", true]]);
+    await page.click(...(await centre('[data-ask-ai-suggestion="Rough cut"]')));
+    await page.until("document.querySelector('[data-ask-ai-prompt]')?.value.startsWith('Rough cut the whole video')", 5000);
+    await page.screenshot(join(dir, "ask-ai-panel.png"));
+    // Toasts stacked by earlier flows could cover the button.
+    await page.evaluate("for (const t of window.harness.replica.get().tasks) if (t.state !== 'running') window.harness.replica.dismissTask(t.id); for (const a of Object.keys(window.harness.replica.get().agentActivity)) window.harness.replica.dismissActivity(a)");
+    const send = await centre("[data-ask-ai-send]");
+    await page.until(`document.elementFromPoint(${send[0]}, ${send[1]})?.closest('[data-ask-ai-send]') !== null`, 5000);
+    await page.click(...send);
+    await arrived(() => comments().some((c) => c.text.startsWith("Rough cut the whole video")));
+    const asked = comments().find((c) => c.text.startsWith("Rough cut the whole video"))!;
+    expect(asked.start).toBe(0);
+    expect(asked.end).toBe(projectDuration(ui.core.doc(ui.handle)));
+    // Sent as Send to AI sends: to the AI chosen before (a run here), or its picker.
+    await page.until(`!!document.querySelector('[data-send-to-ai-picker]') || window.harness.replica.get().tasks.some((t) => t.label.startsWith('Claude Code:') && t.state === 'running')`, 5000);
+    if (await has("[data-send-to-ai-picker]")) await page.evaluate("window.harness.replica.aiPicker(false)");
+
+    await asAuthor("claude-code", () => ui.core.run(ui.handle, "comment.done", { comment: asked.id, note: "Cut 3 retakes and 12 pauses" }));
+    await run("playhead.set", { time: 2 });
+    await page.click(...(await centre('[data-ask-ai-tab="history"]')));
+    await page.until("!!document.querySelector('[data-ask-ai-history]')", 5000);
+    const row = await page.evaluate<string>(`document.querySelector('[data-ask-ai-done="${asked.id}"]')?.textContent ?? ""`);
+    expect(row).toContain("Cut 3 retakes and 12 pauses");
+    expect(row).toContain("Claude Code");
+    await page.screenshot(join(dir, "ask-ai-history.png"));
+    await page.click(...(await centre(`[data-ask-ai-done="${asked.id}"]`)));
+    for (const end = Date.now() + 5000; (await session()).playhead !== 0 && Date.now() < end; ) await Bun.sleep(20);
+    expect((await session()).playhead).toBe(0);
+  } finally {
+    if ((existsSync(join(dir, "ai-runs.txt")) ? readFileSync(join(dir, "ai-runs.txt"), "utf8").trim().split("\n").length : 0) > runsBefore) writeFileSync(join(dir, "ai.go"), "");
+    await page.evaluate("window.harness.replica.askAi(undefined)");
+    for (const c of comments()) await run("comment.remove", { comment: c.id });
+  }
+}, 30_000);
+
+test.skipIf(skip)("Ask AI with Beacon Cloud: set in Settings › AI, the button says who it asks; signed out it signs in; signed in, it does the prompt on the open project and says what it couldn't", async () => {
+  const comments = () => ui.core.doc(ui.handle).comments;
+  const { server, browse, ai } = signInStandIn();
+  // Who does it is set in Settings › AI.
+  const who = async (value: string) => {
+    ui.send("settingsSheet", { exportColorSpace: "bt709", autoProxy: { recording: true, video: true }, proxyMode: "quiet", resources: [], preferences: await ui.core.preferences(), secrets: await ui.core.secrets(), tab: "ai" });
+    await page.until("!!document.querySelector('[data-ask-with]')", 5000);
+    const options = await page.evaluate<string[]>("[...document.querySelectorAll('[data-ask-with] option')].map((o) => o.textContent)");
+    await page.evaluate(`(() => { const s = document.querySelector('[data-ask-with]'); s.value = '${value}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await arrived(() => ui.menus.at(-1) === `setAppSettings:${JSON.stringify({ sendToAi: { run: value } })}`);
+    await page.screenshot(join(dir, "ask-with.png"));
+    await page.evaluate("[...document.querySelectorAll('button')].find((b) => b.textContent === 'Done').click()");
+    return options;
+  };
+  const type = async (text: string) => {
+    await page.evaluate(`(() => { const t = document.querySelector('[data-ask-ai-prompt]'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, ${JSON.stringify(text)}); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await page.until(`document.querySelector('[data-ask-ai-send]')?.disabled === false`, 5000);
+  };
+  const steps = (await ui.core.history(ui.handle)).undo.length;
+  const before = JSON.stringify(ui.core.doc(ui.handle).tracks);
+  const chosen = (await ui.core.settings()).sendToAi;
+  process.env.BEACON_CLOUD_AUTH = `http://localhost:${server.port}`;
+  setOpenPage((url) => void browse(url));
+  try {
+    await page.click(...(await centre("[data-ask-ai-button]")));
+    expect(await who("claude")).toEqual(["Beacon Cloud", "Claude", "Copy for an open session"]);
+    await page.until("document.querySelector('[data-ask-ai-send]').textContent === 'Ask Claude' && !!document.querySelector('[data-ask-ai-suggestion=Music]')", 5000);
+    // Signed out: its button signs in, in the browser.
+    await who("beacon-cloud");
+    await page.until("document.querySelector('[data-ask-ai-send]').textContent === 'Sign In to Beacon Cloud…'", 5000);
+    await page.evaluate("document.querySelector('[data-ask-ai-send]').click()");
+    for (const end = Date.now() + 10_000; Date.now() < end && !((await ui.core.appQuery("cloud.account")) as { signedIn: boolean }).signedIn; ) await Bun.sleep(50);
+    await page.evaluate("window.dispatchEvent(new Event('focus'))");
+    await page.until("document.querySelector('[data-ask-ai-send]')?.textContent === 'Ask Beacon Cloud'", 5000);
+    expect(await page.evaluate<string>("document.querySelector('[data-ask-ai-send]').title")).toContain("Uses your credits");
+    // Music is beyond it: not suggested.
+    expect(await has("[data-ask-ai-suggestion=Music]")).toBe(false);
+    ai.answer = (prompt) => {
+      const id = /(comment-\w+) on the whole video: warmer/.exec(prompt)![1]!;
+      return { look: { comment: id, params: { warmth: 0.3 } }, fixes: { [id]: { done: true, note: "Warmed the footage" } } };
+    };
+    await type("warmer");
+    await page.screenshot(join(dir, "ask-ai-cloud.png"));
+    await page.evaluate("document.querySelector('[data-ask-ai-send]').click()");
+    await arrived(() => ui.core.doc(ui.handle).doneComments?.some((c) => c.text === "warmer") ?? false);
+    expect(ui.core.doc(ui.handle).doneComments!.at(-1)).toMatchObject({ by: "beacon-cloud", note: "Warmed the footage" });
+    expect(ai.asked.length).toBe(1);
+    expect((await ui.core.history(ui.handle)).undo.length).toBe(steps + 2);
+    // The panel stays, and History says who did it.
+    await page.evaluate("document.querySelector('[data-ask-ai-tab=history]').click()");
+    await page.until("document.querySelector('[data-ask-ai-history]')?.textContent.includes('Beacon Cloud')", 5000);
+    // With what it took.
+    expect(ui.core.doc(ui.handle).doneComments!.at(-1)!.credits).toBe(2);
+    expect(await page.evaluate<string>("document.querySelector('[data-ask-ai-done-credits]')?.textContent")).toBe(" · 2 credits");
+
+    // One it can't do stays on the timeline, and the toast says why.
+    ai.answer = (prompt) => ({ fixes: { [/(comment-\w+) on the whole video: calm music/.exec(prompt)![1]!]: { done: false, note: "Music is in the AI panel" } } });
+    await page.evaluate("document.querySelector('[data-ask-ai-tab=ask]').click()");
+    await page.until("document.querySelector('[data-ask-ai-send]')?.textContent === 'Ask Beacon Cloud'", 5000);
+    await type("calm music");
+    await page.evaluate("document.querySelector('[data-ask-ai-send]').click()");
+    await page.until("[...document.querySelectorAll('[data-task-done]')].some((t) => t.textContent === '0 done, 1 left: Music is in the AI panel')", 5000);
+    await page.screenshot(join(dir, "ask-ai-cloud-left.png"));
+    expect(comments().map((c) => c.text)).toEqual(["calm music"]);
+    // Asked again, with a quick second click: the same comment is sent, not a second one beside it.
+    await type("calm music");
+    await page.evaluate("document.querySelector('[data-ask-ai-send]').click(); document.querySelector('[data-ask-ai-send]').click()");
+    await arrived(() => ai.asked.length === 3);
+    await Bun.sleep(300);
+    expect(ai.asked.length).toBe(3);
+    expect(JSON.stringify(ai.asked[2]).match(/on the whole video: calm music/g)?.length).toBe(1);
+    expect(comments().map((c) => c.text)).toEqual(["calm music"]);
+    // The same words on a stretch are the user's own comment: asked here, it is about the whole video, one of its own.
+    await run("comment.set", { comment: comments()[0]!.id, start: 0.5, end: 1 });
+    await page.until("window.harness.replica.get().project.comments[0].start > 0 && !window.harness.replica.get().tasks.some((t) => t.state === 'running')", 5000);
+    await type("calm music");
+    await page.evaluate("document.querySelector('[data-ask-ai-send]').click()");
+    await arrived(() => ai.asked.length === 4);
+    expect(JSON.stringify(ai.asked[3]).match(/on the whole video: calm music/g)?.length).toBe(1);
+    expect(comments().map((c) => c.start === 0)).toEqual([true, false]);
+  } finally {
+    await page.evaluate("window.harness.replica.askAi(undefined); for (const t of window.harness.replica.get().tasks) if (t.state !== 'running') window.harness.replica.dismissTask(t.id)");
+    for (const c of comments()) await run("comment.remove", { comment: c.id });
+    await ui.core.undoAgents(ui.handle);
+    while ((await ui.core.history(ui.handle)).undo.length > steps) await ui.core.undo(ui.handle);
+    await ui.core.appQuery("cloud.signOut");
+    if (chosen) await ui.core.setSettings({ sendToAi: chosen });
+    delete process.env.BEACON_CLOUD_AUTH;
+    server.stop(true);
+  }
+  expect(JSON.stringify(ui.core.doc(ui.handle).tracks)).toBe(before);
+}, 40_000);
+
+test.skipIf(skip)("Attach files to Ask AI's prompt: picked, dropped on the panel (not imported) or pasted, each a chip that can be taken off; a video is sent to the Media Bin instead; they go on the comment", async () => {
+  const names = () => page.evaluate<string[]>("[...document.querySelectorAll('[data-ask-ai-file]')].map((f) => f.dataset.askAiFile)");
+  const count = (n: number) => page.until(`document.querySelectorAll('[data-ask-ai-file]').length === ${n}`, 5000);
+  const files = join(dir, "to-attach");
+  mkdirSync(files);
+  const made = (name: string, text: string) => (writeFileSync(join(files, name), text), join(files, name));
+  const assets = Object.keys(ui.core.doc(ui.handle).assets).length;
+  const steps = (await ui.core.history(ui.handle)).undo.length;
+  const copied = ui.copied.length;
+  const chosen = (await ui.core.settings()).sendToAi;
+  await ui.core.setSettings({ sendToAi: { run: "copy" } });
+  try {
+    await page.click(...(await centre("[data-ask-ai-button]")));
+    await page.until("!!document.querySelector('[data-ask-ai-attach]')");
+    ui.chooseFile(made("script.md", "# Hook"));
+    await page.click(...(await centre("[data-ask-ai-attach]")));
+    await count(1);
+    expect(ui.menus).toContain("chooseFile:md,markdown,txt,png,jpg,jpeg,webp");
+
+    const [x, y] = await centre("[data-ask-ai-prompt]");
+    await page.dropFiles(x, y, [made("notes.txt", "calm"), made("talk.mp4", "x")]);
+    await count(2);
+    await page.until("document.querySelector('[data-ask-ai-file-error]')?.textContent.includes('Media Bin')", 5000);
+    // A screenshot from the clipboard; the prompt's text is left as it was.
+    await page.evaluate(`(async () => {
+      const c = document.createElement('canvas'); c.width = c.height = 8; c.getContext('2d').fillRect(0, 0, 8, 8);
+      const dt = new DataTransfer(); dt.items.add(new File([await new Promise((r) => c.toBlob(r))], 'image.png', { type: 'image/png' }));
+      document.querySelector('[data-ask-ai-prompt]').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    })()`);
+    await count(3);
+    expect(await names()).toEqual(["script.md", "notes.txt", "image.png"]);
+    expect(await has("[data-ask-ai-file-error]")).toBe(false);
+    await page.screenshot(join(dir, "ask-ai-attached.png"));
+    await page.click(...(await centre("[data-ask-ai-file='notes.txt'] button")));
+    await count(2);
+    expect(Object.keys(ui.core.doc(ui.handle).assets).length).toBe(assets);
+
+    await page.evaluate(`(() => { const t = document.querySelector('[data-ask-ai-prompt]'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, 'cut to my script'); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await page.until("document.querySelector('[data-ask-ai-send]')?.disabled === false && document.querySelector('[data-ask-ai-send]').textContent === 'Copy'", 5000);
+    await page.evaluate("document.querySelector('[data-ask-ai-send]').click()");
+    await arrived(() => ui.copied.length > copied);
+    expect(ui.copied.at(-1)).toContain("cut to my script (attached: script.md, image.png; read with comment_files)");
+    const c = ui.core.doc(ui.handle).comments.find((k) => k.text === "cut to my script")!;
+    expect(c.files!.map((f) => f.name)).toEqual(["script.md", "image.png"]);
+    expect((await ui.core.commentFiles(ui.handle, c.id))[0]).toMatchObject({ text: "# Hook" });
+    await count(0);
+  } finally {
+    if (chosen) await ui.core.setSettings({ sendToAi: chosen });
+    ui.chooseFile(null);
+    await page.evaluate("window.harness.replica.askAi(undefined)");
+    while ((await ui.core.history(ui.handle)).undo.length > steps) await ui.core.undo(ui.handle);
   }
 }, 30_000);
 
@@ -7871,3 +8305,24 @@ test.skipIf(skip)("Copy and Paste Properties (⇧⌘C, ⇧⌘V) on an animated c
     for (let n = (await ui.core.history(ui.handle)).undo.length - steps; n > 0; n--) await ui.core.undo(ui.handle);
   }
 }, 30_000);
+
+// Last: its uses would lead ⌘K's list in the flows above.
+test.skipIf(skip)("the AI panel lists what is used most first, in the order it had when opened", async () => {
+  const order = () => page.evaluate<string[]>("[...document.querySelectorAll('[data-ai]')].map((b) => b.dataset.ai)");
+  const open = async () => {
+    await run("panel.show", { tool: null });
+    await page.until("!document.querySelector('[data-ai]')");
+    await run("panel.show", { tool: "ai" });
+    await page.until("document.querySelectorAll('[data-ai]').length === 8");
+  };
+  await open();
+  const before = await order();
+  const last = before.at(-1)!;
+  for (let i = 0; i < 20; i++) await ui.core.itemUsed(last === "clean" ? "audio:auphonic" : `ai:${last}`);
+  await Bun.sleep(100);
+  expect(await order()).toEqual(before);
+  await open();
+  expect((await order())[0]).toBe(last);
+  expect([...(await order())].sort()).toEqual([...before].sort());
+  await run("panel.show", { tool: null });
+});

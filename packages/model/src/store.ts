@@ -154,7 +154,8 @@ export class ProjectStore {
           if (!parsed.success) {
             throw new CommandError(command, formatIssues(parsed.error));
           }
-          const r = def.apply(draft, parsed.data, this.#ctx) as R;
+          const author = this.#open ? this.#open.author : (opts.author ?? this.#author());
+          const r = def.apply(draft, parsed.data, { ...this.#ctx, author }) as R;
           results.push(r);
           return r;
         },

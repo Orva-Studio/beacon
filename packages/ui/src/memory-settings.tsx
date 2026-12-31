@@ -90,6 +90,25 @@ export function MemorySettings({ host }: { host: MemoryHost }) {
   };
   return (
     <div className="flex flex-col gap-3" data-memory>
+      {memory.proposals.length > 0 && (
+        <>
+          <Heading className="mb-1">Proposed by agents</Heading>
+          {memory.proposals.map((p) => (
+            <div key={p.id} className="flex items-center gap-2 rounded-md border border-accent/40 px-3 py-1.5" data-memory-proposal={p.id}>
+              <span className="min-w-0 flex-1 text-text">
+                {p.text}
+                {p.format && <span className="text-text-faint"> ({p.format === "short" ? "Shorts" : "long videos"})</span>}
+              </span>
+              <Button look="quiet" onClick={() => host.memoryChange({ dismiss: p.id })} data-memory-dismiss>
+                Dismiss
+              </Button>
+              <Button look="primary" onClick={() => host.memoryChange({ accept: p.id })} data-memory-accept>
+                Accept
+              </Button>
+            </div>
+          ))}
+        </>
+      )}
       <div className="flex flex-col gap-1">
         <Check label="Learn from my reviews" checked={memory.learning} onChange={(learning) => host.memoryChange({ learning })} data-memory-learning />
         <div className="text-label text-text-faint">
@@ -127,25 +146,6 @@ export function MemorySettings({ host }: { host: MemoryHost }) {
           Add
         </Button>
       </div>
-      {memory.proposals.length > 0 && (
-        <>
-          <Heading className="mt-2 mb-1">Proposed by agents</Heading>
-          {memory.proposals.map((p) => (
-            <div key={p.id} className="flex items-center gap-2 rounded-md border border-accent/40 px-3 py-1.5" data-memory-proposal={p.id}>
-              <span className="min-w-0 flex-1 text-text">
-                {p.text}
-                {p.format && <span className="text-text-faint"> ({p.format === "short" ? "Shorts" : "long videos"})</span>}
-              </span>
-              <Button look="quiet" onClick={() => host.memoryChange({ dismiss: p.id })} data-memory-dismiss>
-                Dismiss
-              </Button>
-              <Button look="primary" onClick={() => host.memoryChange({ accept: p.id })} data-memory-accept>
-                Accept
-              </Button>
-            </div>
-          ))}
-        </>
-      )}
       <Heading className="mt-2 mb-1">Learned shortcuts</Heading>
       <LearnedShortcuts host={host} shortcuts={memory.shortcuts} />
     </div>

@@ -137,6 +137,23 @@ function fitted(project: Project, width: number, height: number): Clip["props"][
   return { x: 0, y: 0, scaleX: k, scaleY: k, rotation: 0, rotationX: 0, rotationY: 0, opacity: 1 };
 }
 
+/** An audio stream's name: its track's, as imported. */
+export const audioName = (audio: StreamInfo[], i: number): string => (audio[i]?.role && AUDIO_TRACKS[audio[i].role]) ?? (audio.length > 1 ? `Audio ${i + 1}` : "Audio");
+
+/**
+ * Seconds into its file a stream starts when its media is placed whole. A `.brec`'s files start at slightly different
+ * moments of the take (and a measured device delay moves a stream too): each starts that far in from the latest start,
+ * so all show the same moment.
+ */
+export const intoStream = (info: MediaInfo, s: StreamInfo): number => Math.max(0, ...info.streams.map((x) => x.start ?? 0)) - (s.start ?? 0);
+
+/** Where a clip starts in its medium as the Media Bin's preview plays it, in seconds. */
+export function previewTime(asset: Asset, clip: Clip): number {
+  const info = mediaInfo(asset);
+  const s = info.streams.filter((x) => x.kind === (clip.type === "audio" ? "audio" : "video"))[clipStream(clip)];
+  return Math.max(0, ticksToSeconds(clip.mediaStart ?? 0) - (s ? intoStream(info, s) : 0));
+}
+
 const AUDIO_TRACKS: Partial<Record<NonNullable<StreamInfo["role"]>, string>> = { microphone: "Microphone", systemAudio: "System Audio" };
 
 /** Separate linked clips per stream, as you nearly always use recordings. */
@@ -151,10 +168,8 @@ function importClips(asset: Asset, project: Project): ImportClipSpec[] {
   }
   // A recording's audio is linked to its camera (or, with no camera, its screen); the screen and camera are placed and cut apart.
   const camera = video.some((s) => !isScreen(s));
-  // A `.brec`'s files start at slightly different moments of the take (and a measured device delay moves a
-  // stream too): each clip starts that far into its file from the latest start, so all show the same moment.
   const latest = Math.max(0, ...info.streams.map((s) => s.start ?? 0));
-  const into = (s: StreamInfo) => secondsToTicks(latest - (s.start ?? 0));
+  const into = (s: StreamInfo) => secondsToTicks(intoStream(info, s));
   for (const [i, s] of video.entries()) {
     const screen = isScreen(s);
     specs.push({
@@ -168,7 +183,7 @@ function importClips(asset: Asset, project: Project): ImportClipSpec[] {
   }
   const audio = info.streams.filter((s) => s.kind === "audio");
   for (const [i, s] of audio.entries()) {
-    const track = (s.role && AUDIO_TRACKS[s.role]) ?? (audio.length > 1 ? `Audio ${i + 1}` : "Audio");
+    const track = audioName(audio, i);
     specs.push({ track, type: "audio", duration: secondsToTicks(s.duration || info.duration) - into(s), mediaStart: into(s), props: { media: { stream: i }, audio: { ...AUDIO_DEFAULTS, normalize: true } }, link: "picture" });
   }
   // Streams of one recording differ by a few ms; linked clips share the shortest length.

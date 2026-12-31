@@ -73,3 +73,33 @@ test.skipIf(![VIDEO, IMAGE, OTHER_VIDEO].every(existsSync))("an analysis whose r
   expect(core.derived<{ modelBytes: number }>(h, r.assets[0]!, "uses-model")).toEqual({ modelBytes: statSync(IMAGE).size });
   await core.close(h);
 }, 60_000);
+
+test("a zip resource is checked by its hash and unpacked into its folder (an app's symlinks and permissions kept, the zip not); one offered at launch says so, and why it isn't needed", async () => {
+  const src = join(dir, "zip-src", "app");
+  const { mkdirSync, writeFileSync, symlinkSync, lstatSync } = await import("node:fs");
+  mkdirSync(join(src, "bin"), { recursive: true });
+  writeFileSync(join(src, "bin", "tool"), "#!/bin/sh\necho hi\n", { mode: 0o755 });
+  symlinkSync("bin/tool", join(src, "tool"));
+  const zip = join(dir, "app.zip");
+  await Bun.spawn(["/usr/bin/ditto", "-c", "-k", "--keepParent", src, zip]).exited;
+  const sha256 = createHash("sha256").update(readFileSync(zip)).digest("hex");
+  let installed: string | undefined;
+  const fake = defineFeature({
+    id: "needs-an-app",
+    version: 1,
+    resources: [
+      { id: "test-app", title: "Test app", description: "For the test", url: `file://${zip}`, sha256, bytes: statSync(zip).size, folder: "apps", file: "test-app-1", unzip: true, atLaunch: true, needless: () => installed && `${installed} is installed` },
+    ],
+  });
+  const cacheDir = join(dir, "zip-cache");
+  const core = new LocalCore({ cacheDir, registry: new FeatureRegistry([...FEATURES, fake]) });
+  expect((await core.resources()).find((r) => r.id === "test-app")).toEqual({ id: "test-app", title: "Test app", description: "For the test", bytes: statSync(zip).size, present: false, atLaunch: true });
+  installed = "The real app";
+  expect((await core.resources()).find((r) => r.id === "test-app")?.needless).toBe("The real app is installed");
+  const path = ((await (await core.fetchResource("test-app")).done) as { path: string }).path;
+  expect(path).toBe(join(cacheDir, "apps", "test-app-1"));
+  expect(statSync(join(path, "app", "bin", "tool")).mode & 0o777).toBe(0o755);
+  expect(lstatSync(join(path, "app", "tool")).isSymbolicLink()).toBe(true);
+  expect(existsSync(`${path}.part`) || existsSync(`${path}.unpacking`)).toBe(false);
+  expect((await core.resources()).find((r) => r.id === "test-app")?.present).toBe(true);
+});

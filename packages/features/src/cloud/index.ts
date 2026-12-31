@@ -5,6 +5,7 @@ import { jobSignal } from "@beacon/media";
 import { assetName, defineAction, defineFeature, defineQuery, walkClips, type QueryContext } from "@beacon/model";
 
 import { call, CLOUD_WEB, credential, needCredential, SESSION, signIn, TOKEN } from "./auth";
+import { cloudWorker } from "./edit";
 import { cloudSkillFile, cloudSkills, openCloudSkill } from "./skills";
 
 /** The user's keys a cloud job can use, sent with it when they say so (`cloudKeys`): music on their own Epidemic Sound account. */
@@ -25,6 +26,9 @@ export interface CloudJob {
 }
 
 /** The account as Settings › AI's Beacon Cloud tab shows it. */
+export const CLOUD_QUALITIES = ["fast", "balanced", "best"] as const;
+export type CloudQuality = (typeof CLOUD_QUALITIES)[number];
+
 export interface CloudAccount {
   signedIn: boolean;
   /** Through an access token typed in Your Keys, not a sign-in. */
@@ -33,7 +37,15 @@ export interface CloudAccount {
   plan?: string;
   left?: number;
   used?: number;
+  /** A month's credits on a paid plan, or Free's once; with `left`, what the credits ring fills against. */
+  allowance?: number;
+  /** When a paid plan's credits start again (seconds since the epoch). */
+  resets?: number;
+  /** This month's credits by action ("edit", "motion"…). */
+  byAction?: Record<string, number>;
   unlimited?: boolean;
+  /** How good a model its AI uses (Ask AI here, edits there): set on the account, the same on the web. */
+  quality?: CloudQuality;
   accountUrl: string;
   /** The latest version of each edit, newest first; `created` in seconds since the epoch. */
   edits: { id: string; title: string; state: CloudJob["state"]; step?: string | null; created: number; url: string }[];
@@ -83,7 +95,7 @@ const submit = defineAction({
   args: z.strictObject({
     title: z.string().min(1).max(200).optional().describe("What the job and its email are called; the project's name by default"),
     instructions: z.string().max(60000).optional().describe("What the user asked for, in their words, and the video's script if there is one (e.g. its script.md): the cloud's rough cut follows them"),
-    music: z.boolean().default(false).describe("Add music: needs the user's Epidemic Sound key and Use My Keys in Beacon Cloud on; downloads count against their subscription"),
+    music: z.boolean().default(false).describe("Add music: needs the user's Epidemic Sound key and Send My Keys with Cloud Edits on; downloads count against their subscription"),
   }),
   resolve: ({ title, instructions, music }, ctx) => {
     const used = new Set([...walkClips(ctx.project.tracks, ctx.registry)].map(({ clip }) => clip.assetId).filter(Boolean));
@@ -106,7 +118,7 @@ const submit = defineAction({
             const v = await env.secret(id);
             if (v) keys[id] = v;
           }
-          if (music && !keys["epidemic-sound-api-key"]) throw new Error(env.pref("cloudKeys") === "on" ? "music needs your Epidemic Sound key: add it in Settings › AI" : "music needs your Epidemic Sound key in the cloud: turn on Use My Keys in Beacon Cloud");
+          if (music && !keys["epidemic-sound-api-key"]) throw new Error(env.pref("cloudKeys") === "on" ? "music needs your Epidemic Sound key: add it in Settings › AI" : "music needs your Epidemic Sound key in the cloud: turn on Send My Keys in Settings › AI › Your Keys");
           // Not the project's lock (core's LOCK_FILE): up there it would say this Mac still has the project open.
           const found = folder ? filesOf(folder).filter((f) => !f.name.split(sep).some((s) => s.startsWith(".")) && f.name !== join(basename(folder), "lock")) : assets.flatMap((a) => filesOf(a.path));
           const total = found.reduce((n, f) => n + f.size, 0);
@@ -188,10 +200,24 @@ async function account(ctx: QueryContext): Promise<CloudAccount> {
   if (!c) return { signedIn: false, accountUrl, edits: [] };
   const who = { signedIn: true, ...(c.signedIn ? {} : { token: true }), ...(c.email ? { email: c.email } : {}), accountUrl };
   try {
-    const [account, jobs] = await Promise.all([call<{ plan?: string; left?: number | null; used?: number; unlimited?: boolean }>(c, "/account"), call<CloudJob[]>(c, "/jobs")]);
+    const [account, jobs] = await Promise.all([
+      call<{ plan?: string; left?: number | null; used?: number; allowance?: number | null; resets?: number; byAction?: Record<string, number>; unlimited?: boolean; quality?: string }>(c, "/account"),
+      call<CloudJob[]>(c, "/jobs"),
+    ]);
     const n = (v: unknown) => (typeof v === "number" ? v : undefined);
-    const [left, used] = [n(account.left), n(account.used)];
-    return { ...who, ...(account.plan ? { plan: account.plan } : {}), ...(left !== undefined ? { left } : {}), ...(used !== undefined ? { used } : {}), ...(account.unlimited ? { unlimited: true } : {}), edits: latestEdits(jobs) };
+    const [left, used, allowance, resets] = [n(account.left), n(account.used), n(account.allowance), n(account.resets)];
+    return {
+      ...who,
+      ...(account.plan ? { plan: account.plan } : {}),
+      ...(left !== undefined ? { left } : {}),
+      ...(used !== undefined ? { used } : {}),
+      ...(allowance !== undefined ? { allowance } : {}),
+      ...(resets !== undefined ? { resets } : {}),
+      ...(account.byAction ? { byAction: account.byAction } : {}),
+      ...(account.unlimited ? { unlimited: true } : {}),
+      ...(CLOUD_QUALITIES.includes(account.quality as CloudQuality) ? { quality: account.quality as CloudQuality } : {}),
+      edits: latestEdits(jobs),
+    };
   } catch (e) {
     return { ...who, edits: [], error: (e as Error).message };
   }
@@ -206,6 +232,7 @@ const signInQuery = defineQuery({
   description: "Sign in to Beacon Cloud in the user's browser (Settings › AI › Beacon Cloud's Sign In): only the user does this, never an agent. Returns at once; cloud.account says when it lands",
   args: z.strictObject({}),
   app: true,
+  changes: true,
   run: (_, ctx) => {
     signing ??= signIn(ctx)
       .then(
@@ -223,6 +250,7 @@ const signOutQuery = defineQuery({
   description: "Sign out of Beacon Cloud on this Mac (Settings › AI): only when the user asks",
   args: z.strictObject({}),
   app: true,
+  changes: true,
   run: async (_, ctx) => {
     await ctx.saveSecret?.(SESSION, null);
     return { signedIn: false };
@@ -254,16 +282,17 @@ export const cloud = defineFeature({
   preferences: [
     {
       id: "cloudKeys",
-      title: "Use My Keys in Beacon Cloud",
+      title: "Send My Keys with Cloud Edits",
       description: "Send your API keys (OpenRouter for the rough cut, OpenAI for retakes, Epidemic Sound for music) with a Beacon Cloud job so it can use them, on your accounts: used for that job alone and never kept there",
       options: [
-        { id: "on", title: "On", description: "A cloud job can add music on your Epidemic Sound account" },
-        { id: "off", title: "Off", description: "No key leaves this Mac: cloud jobs do without music" },
+        { id: "on", title: "On", description: "OpenRouter for the rough cut, OpenAI for retakes, Epidemic Sound for music: billed to your accounts, used for that edit only" },
+        { id: "off", title: "Off", description: "No key leaves this Mac: cloud edits do without music" },
       ],
       default: "on",
     },
   ],
   actions: [submit, download],
+  aiWorkers: [cloudWorker],
   queries: [
     defineQuery({
       id: "cloud.account",
@@ -274,6 +303,19 @@ export const cloud = defineFeature({
     }),
     signInQuery,
     signOutQuery,
+    defineQuery({
+      id: "cloud.setQuality",
+      description: "Set how good a model the user's Beacon Cloud AI uses (Settings › AI › Beacon Cloud's Quality; also on the web): fast, balanced or best. Only when the user asks",
+      args: z.strictObject({ quality: z.enum(CLOUD_QUALITIES) }),
+      app: true,
+      changes: true,
+      run: async ({ quality }, ctx) => {
+        const c = await credential(ctx);
+        if (!c) throw new Error("sign in to Beacon Cloud first");
+        await call(c, "/account", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ quality }) });
+        return { quality };
+      },
+    }),
     defineQuery({
       id: "cloud.jobs",
       description: "The user's Beacon Cloud jobs, newest first: state (uploading, queued, running, done, failed), the step running, each finished step's seconds, and when done the download link (`result.url`, valid 14 days)",

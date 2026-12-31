@@ -28,7 +28,7 @@ import {
   projectFormat,
   assetName,
 } from "@beacon/model";
-import { clipStream, mediaInfo, sourceOf, type WaveformData } from "../media";
+import { audioName, clipStream, intoStream, mediaInfo, sourceOf, type WaveformData } from "../media";
 import { rangesCut, rippleDeleteRanges } from "../timeline";
 import type { CursorData } from "../cursor";
 import { retakeTake, silenceMin, where, type Habit } from "./habits";
@@ -223,6 +223,44 @@ function lines(words: TimelineWord[], gap: number): string {
   }
   flush();
   return out.join("\n");
+}
+
+/** A line of a medium's transcript, in its seconds as the Media Bin's preview plays it. */
+export interface MediaLine {
+  start: number;
+  end: number;
+  text: string;
+}
+
+/** What `transcript.media` answers. */
+export interface MediaTranscript {
+  /** It has sound to transcribe (an image, or music from a library, hasn't). */
+  audio: boolean;
+  /** Its transcript is made: with no lines, nothing is said in it. */
+  made: boolean;
+  /** Its audio streams with something said in them, the one with the most words first. */
+  streams: { stream: number; name: string; lines: MediaLine[] }[];
+}
+
+/** Seconds of speech after which a line ends at the next word, with no full stop or pause to end it sooner. */
+const LONG_LINE = 15;
+
+/** Words as lines to read: ended by a sentence's end, a pause of half a second or more, or `LONG_LINE`. */
+export function readingLines(words: Word[], shift = 0): MediaLine[] {
+  const out: MediaLine[] = [];
+  let line: Word[] = [];
+  const flush = () => {
+    if (line.length) out.push({ start: roundSeconds(Math.max(0, line[0]!.start - shift)), end: roundSeconds(Math.max(0, line.at(-1)!.end - shift)), text: line.map((w) => w.text.trim()).join(" ") });
+    line = [];
+  };
+  for (const w of words) {
+    const prev = line.at(-1);
+    if (prev && (w.start - prev.end >= 0.5 || prev.end - line[0]!.start >= LONG_LINE)) flush();
+    line.push(w);
+    if (/[.!?]$/.test(w.text.trim())) flush();
+  }
+  flush();
+  return out;
 }
 
 /** The ranges `cut` removes: out to whole frames, so a cut never leaves the edge of a word it removes, nor a sliver of a clip. */
@@ -848,6 +886,27 @@ export const transcript = defineFeature({
     },
   ],
   queries: [
+    defineQuery({
+      id: "transcript.media",
+      description:
+        "What is said in a medium of the Media Bin (`asset`), whether or not it is on the timeline: lines with their start and end in the medium's own seconds (not the timeline's: transcript_get), cut parts too, for each audio stream with speech. `made` is false until its transcript job has finished",
+      args: z.strictObject({ asset: z.string().min(1) }),
+      run({ asset }, { project, registry, data }): MediaTranscript {
+        const a = project.assets[asset];
+        if (!a) throw new Error(`no asset "${asset}"`);
+        const t = data<TranscriptData>(asset, "transcript");
+        const audio = !!registry.jobAnalyzers.get("transcript")?.applies(a);
+        if (!audio || !t) return { audio, made: false, streams: [] };
+        const info = mediaInfo(a);
+        const heard = info.streams.filter((s) => s.kind === "audio");
+        const streams = heard
+          .map((s, i) => ({ stream: i, name: audioName(heard, i), words: t.streams[i]?.words ?? [], shift: intoStream(info, s) }))
+          .filter((s) => s.words.length)
+          .sort((x, y) => y.words.length - x.words.length)
+          .map(({ stream, name, words, shift }) => ({ stream, name, lines: readingLines(words, shift) }));
+        return { audio, made: true, streams };
+      },
+    }),
     defineQuery({
       id: "transcript.get",
       description:

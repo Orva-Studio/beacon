@@ -2,7 +2,7 @@ import { memo, useEffect, useState, type CSSProperties, type ReactNode } from "r
 import type { Project, Session } from "@beacon/model";
 import type { Host } from "./app";
 import { pressItem } from "./drop";
-import { AI_TOOLS, annotations, audioEffects, transitions, visualEffects, type Item } from "./panel-items";
+import { AI_TOOLS, annotations, audioEffects, inUseOrder, toolItem, transitions, visualEffects, type Item } from "./panel-items";
 import { TransitionPreview, useYours } from "./transition";
 import type { Init, RecordSheet } from "./rpc";
 import { Button, Check, DeviceSelect, Icon, ItemTile, LevelMeter, RailButton, Toggle, type IconName } from "./controls";
@@ -10,7 +10,7 @@ import { TRANSITION_RECIPES, YOURS_PREF, type YoursEntry } from "@beacon/feature
 import { HEADPHONES, useCountdown, useNarrationSpan, useRecordLevels } from "./record";
 import { MediaBin } from "./media-bin";
 import { CaptionsWaiting } from "./captions";
-import { useView } from "./store";
+import { replica, useView } from "./store";
 import { useOnline } from "./online";
 import { useQuery } from "./query";
 
@@ -322,6 +322,8 @@ function useOffline(host: Host): string | undefined {
 function AiPanel({ host }: { host: Host }) {
   const offline = useOffline(host);
   const online = useOnline();
+  // What the user uses most first, as ⌘K has it; set when the panel opens, so no tile moves as it is clicked.
+  const [tools] = useState(() => inUseOrder(AI_TOOLS.map((t) => ({ ...t, item: toolItem(t) })), replica.get().usedItems));
   return (
     <Panel title="AI">
       <div className="mb-3 text-center text-label text-text-faint">Review on the timeline, then apply</div>
@@ -331,13 +333,13 @@ function AiPanel({ host }: { host: Host }) {
         </div>
       )}
       <div className="grid grid-cols-2 gap-2">
-        {AI_TOOLS.map((t) => (
+        {tools.map((t) => (
           <ItemTile
             key={t.id}
             art={t.art}
             title={t.online && !online ? "You're offline" : offline && t.transcript !== false ? `${offline} needs the internet` : t.title}
             disabled={(!!offline && t.transcript !== false) || (!!t.online && !online)}
-            onClick={() => (t.start(host), host.itemUsed(`ai:${t.id}`))}
+            onClick={() => (t.start(host), host.itemUsed(t.item))}
             data-ai={t.id}
           >
             {t.label}

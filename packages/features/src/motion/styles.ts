@@ -5,6 +5,7 @@ import { join } from "node:path";
 import blueGlass from "./builtin/blue-glass.md" with { type: "text" };
 import pop from "./builtin/2d-pop.md" with { type: "text" };
 import diorama from "./builtin/3d-diorama.md" with { type: "text" };
+import voxels from "./builtin/voxel-burst.md" with { type: "text" };
 import previews from "./builtin/previews.json";
 
 /**
@@ -15,6 +16,7 @@ export const BUILT_IN = [
   { id: "beacon-blue-glass", name: "Blue Glass", text: blueGlass },
   { id: "beacon-2d-pop", name: "2D Pop", text: pop },
   { id: "beacon-3d-diorama", name: "3D Diorama", text: diorama },
+  { id: "beacon-voxel-burst", name: "Voxel Burst", text: voxels },
 ];
 
 type Shipped = { version: string; html: string; video?: string };

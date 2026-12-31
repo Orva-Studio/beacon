@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineAction, defineCommand, projectDuration, snapSeconds, ticksToSeconds, IdSchema as Id, SecondsSchema as Seconds, type Comment, type Project, type Ticks } from "@beacon/model";
+import { defineAction, defineCommand, projectDuration, snapSeconds, ticksToSeconds, IdSchema as Id, SecondsSchema as Seconds, CommentFileSchema, MOST_COMMENT_FILES, type Comment, type Project, type Ticks } from "@beacon/model";
 
 function find(doc: Project, id: string): Comment {
   const c = doc.comments.find((x) => x.id === id);
@@ -17,12 +17,12 @@ export const commentCommands = [
   defineCommand({
     id: "comment.add",
     description:
-      "Add a comment on the main timeline: what the user wants changed there, or a note. Over a stretch from `start` to `end` (seconds), or at one moment with no `end`. Comments may overlap each other and sections. Returns its id",
-    args: z.strictObject({ start: Seconds, end: Seconds.optional(), text: z.string().trim() }),
-    apply(doc, { start, end, text }, ctx) {
+      "Add a comment on the main timeline: what the user wants changed there, or a note. Over a stretch from `start` to `end` (seconds), or at one moment with no `end`. Comments may overlap each other and sections. `files`: what the Beacon app attached (kept in the project already). Returns its id",
+    args: z.strictObject({ start: Seconds, end: Seconds.optional(), text: z.string().trim(), files: z.array(CommentFileSchema).min(1).max(MOST_COMMENT_FILES).optional() }),
+    apply(doc, { start, end, text, files }, ctx) {
       const fps = doc.settings.fps;
       const id = ctx.newId("comment");
-      place(doc, { id, start: snapSeconds(start, fps), ...(end !== undefined ? { end: snapSeconds(end, fps) } : {}), text });
+      place(doc, { id, start: snapSeconds(start, fps), ...(end !== undefined ? { end: snapSeconds(end, fps) } : {}), text, ...(files ? { files } : {}) });
       return id;
     },
   }),
@@ -40,8 +40,19 @@ export const commentCommands = [
     },
   }),
   defineCommand({
+    id: "comment.done",
+    description:
+      "Mark a comment done once you have done what it asks: it leaves the user's list of comments (what is left to do) for their history, which keeps where it was, who did it and `note`, a line on what you changed",
+    args: z.strictObject({ comment: Id, note: z.string().trim().max(500).optional(), credits: z.int().nonnegative().optional().describe("Beacon Cloud's own: the credits it took; others leave it out") }),
+    apply(doc, { comment, note, credits }, ctx) {
+      const c = find(doc, comment);
+      doc.comments = doc.comments.filter((x) => x.id !== comment);
+      doc.doneComments = [...(doc.doneComments ?? []), { ...c, ...(ctx.author ? { by: ctx.author } : {}), at: new Date().toISOString(), ...(note ? { note } : {}), ...(credits ? { credits } : {}) }];
+    },
+  }),
+  defineCommand({
     id: "comment.remove",
-    description: "Remove a comment. Once you have done what a comment asks, remove it: the user's list of comments is what is left to do",
+    description: "Delete a comment the user no longer wants. One you have done goes with comment_done instead, so it is kept in their history",
     args: z.strictObject({ comment: Id }),
     apply(doc, { comment }) {
       find(doc, comment);

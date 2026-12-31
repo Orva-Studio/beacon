@@ -9,7 +9,7 @@ const RATE = 48000;
 
 /**
  * Polish, as the user's tuneup finishes a voice after Auphonic: clicks and mouth noise taken out, clipped peaks
- * rebuilt and harsh "s" sounds softened (ffmpeg's adeclick, adeclip and deesser). Only Clean with Auphonic adds it
+ * rebuilt and harsh "s" sounds softened (ffmpeg's adeclick, adeclip and deesser). Only Clean Audio adds it
  * now (the user, 2026-11-05: its own tile and command went).
  */
 export const polish = defineFeature({

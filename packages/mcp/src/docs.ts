@@ -30,7 +30,7 @@ export const DOCS: Record<string, string> = {
   "house-style": HOUSE_STYLE,
   cloud: CLOUD,
   // What Beacon's own designer is told, for an agent writing a page itself (motion_code).
-  "motion-graphics": `# Writing a motion graphic\n\nFor \`motion_code\`: \`html\` is the inside of the page's <body>. \`motion_page\` shows a take's whole page.\n\n${MOTION_CONTRACT}\n`,
+  "motion-graphics": `# Writing a motion graphic\n\nFor \`motion_code\`: \`html\` is the inside of the page's <body>. \`motion_page\` shows a take's whole page.\n\n${MOTION_CONTRACT}\n\n3D: on a Mac with Google Chrome, or Chrome's renderer downloaded (\`resource_list\`'s \`chrome-renderer\`: \`needless\` or \`present\`), pages are drawn by Chrome and CSS 3D (perspective, preserve-3d, rotateX/rotateY, translateZ) is drawn as designed. Otherwise WebKit draws them, and its snapshots flatten CSS 3D: make 3D with three.js instead.\n`,
 };
 
 export const WORKFLOWS: Record<string, Workflow> = {

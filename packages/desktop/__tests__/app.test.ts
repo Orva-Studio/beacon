@@ -30,7 +30,7 @@ test.skipIf(!existsSync(SMALL))(
 
     // In the background: the window opens without taking focus, and nothing plays.
     const socket = join(dir, "app.sock");
-    app = Bun.spawn([APP], { env: { ...process.env, BEACON_BACKGROUND: "1", BEACON_PROJECT: project, BEACON_SOCKET: socket }, stdout: "ignore", stderr: "ignore" });
+    app = Bun.spawn([APP], { env: { ...process.env, BEACON_BACKGROUND: "1", BEACON_OFFSCREEN: "1", BEACON_PROJECT: project, BEACON_SOCKET: socket }, stdout: "ignore", stderr: "ignore" });
     for (let i = 0; i < 100 && !existsSync(socket); i++) await Bun.sleep(100);
     expect(existsSync(socket)).toBe(true);
 
@@ -85,7 +85,7 @@ test.skipIf(!existsSync(SMALL))(
 /** The built app on `project` in the background, and an agent connected to it over MCP. */
 async function launch(project: string, name: string) {
   const socket = join(dir, `${name}.sock`);
-  const proc = Bun.spawn([APP], { env: { ...process.env, BEACON_BACKGROUND: "1", BEACON_PROJECT: project, BEACON_SOCKET: socket }, stdout: "ignore", stderr: "ignore" });
+  const proc = Bun.spawn([APP], { env: { ...process.env, BEACON_BACKGROUND: "1", BEACON_OFFSCREEN: "1", BEACON_PROJECT: project, BEACON_SOCKET: socket }, stdout: "ignore", stderr: "ignore" });
   for (let i = 0; i < 100 && !existsSync(socket); i++) await Bun.sleep(100);
   const client = new Client({ name: "app-test", version: "0" });
   await client.connect(new StdioClientTransport({ command: "bun", args: [join(import.meta.dir, "../../mcp/src/main.ts")], env: { ...process.env, BEACON_SOCKET: socket } as Record<string, string>, stderr: "ignore" }));

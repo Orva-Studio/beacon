@@ -26,8 +26,6 @@ interface Estimate {
   models: { id: string; title: string; cost: number; longest: number; fits: boolean }[];
 }
 
-const dollars = (v: number) => `$${v.toFixed(2)}`;
-
 export const brollStateOf = (s: Session | undefined) => (s?.features.broll as BrollState | undefined) ?? { planning: [], making: [], errors: {} };
 
 /** A filled band: a square-ended line `width` points thick. */
@@ -49,7 +47,7 @@ export function placeholderMarks(p: Placed): CanvasMark[] {
 /** A clip by id, inside groups too. */
 /**
  * A B-roll clip's tab: its prompt (typed, or planned from the words under it), what Plan uses, the take shown and
- * the others, and making it (or again, or with every model) with what that costs.
+ * the others, and making it (or again, or with every model).
  */
 export function BrollTab({ clip, project, session, host }: { clip: Clip; project: Project; session: Session; host: Host }) {
   const b = clip.props.broll as BrollProps;
@@ -136,10 +134,10 @@ export function BrollTab({ clip, project, session, host }: { clip: Clip; project
           <label className="flex flex-col gap-1">
             <Heading>Model</Heading>
             <Select value={b.model} disabled={making} onChange={(e) => set({ model: e.target.value }, "B-roll Model")} data-broll-model>
-              <option value="">Default · {estimate.models.find((m) => m.id === estimate.default)?.title} · {dollars(estimate.models.find((m) => m.id === estimate.default)?.cost ?? 0)}</option>
+              <option value="">Default · {estimate.models.find((m) => m.id === estimate.default)?.title}</option>
               {estimate.models.map((m) => (
                 <option key={m.id} value={m.id} disabled={!m.fits}>
-                  {m.title} · {m.fits ? dollars(m.cost) : `up to ${m.longest} s`}
+                  {m.fits ? m.title : `${m.title} · up to ${m.longest} s`}
                 </option>
               ))}
             </Select>
@@ -151,7 +149,7 @@ export function BrollTab({ clip, project, session, host }: { clip: Clip; project
             <Select value={clip.assetId ?? ""} onChange={(e) => host.run("broll.use", { clip: clip.id, asset: e.target.value }, "Pick B-roll Take")} data-broll-pick>
               {takes.map((id) => (
                 <option key={id} value={id}>
-                  {info(id)?.model ?? assetName(project.assets[id]!)} · {dollars(info(id)?.cost ?? 0)}
+                  {info(id)?.model ?? assetName(project.assets[id]!)}
                   {info(id) && info(id)!.prompt !== (auto ? b.prompt : b.manual) ? " · earlier prompt" : ""}
                 </option>
               ))}
@@ -165,9 +163,9 @@ export function BrollTab({ clip, project, session, host }: { clip: Clip; project
           </div>
         )}
         {tooLong && <span className="text-caption text-warning">Longer than {estimate!.model} makes ({estimate!.longest} s): trim it, or Plan to split it.</span>}
-        {over && <span className="text-caption text-warning">Over your {dollars(estimate!.limit)} limit (Settings › AI).</span>}
+        {over && <span className="text-caption text-warning">Over your limit per generation (Settings › AI).</span>}
         <Button look="primary" disabled={!ready} title={online ? undefined : offline} onClick={() => host.run("broll.generate", { clips: [clip.id] })} data-broll-generate>
-          {making ? "Making…" : !estimate ? "Pricing…" : `${clip.assetId ? "Make Again" : "Generate"} · ${dollars(cost?.cost ?? 0)}`}
+          {making ? "Making…" : clip.assetId ? "Make Again" : "Generate"}
         </Button>
         <span className="text-caption text-text-faint">
           {estimate ? `${estimate.model}, ${estimate.resolution}. ` : ""}Charged to your Replicate account.

@@ -51,6 +51,8 @@ export interface ShortcutInfo {
   learned?: boolean;
   /** Learned and hardly used yet: the leader popup marks it "new". */
   fresh?: boolean;
+  /** On the leader: the day (YYYY-MM-DD) its keys were last used, or a learned one added; the popup keeps the latest. */
+  lastUsed?: string;
 }
 
 const NAMED: Record<string, string> = {

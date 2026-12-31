@@ -37,6 +37,12 @@ export const CORE_MIGRATIONS: Migration[] = [
       return { ...doc, sections, comments: comments.sort((a, b) => a.start - b.start) };
     },
   },
+  // Done comments may be kept as a history: optional, so nothing changes in a document.
+  { version: 8, migrate: (doc) => doc },
+  // Comments may have files attached: optional, so nothing changes in a document.
+  { version: 9, migrate: (doc) => doc },
+  // A done comment may say the credits it took.
+  { version: 10, migrate: (doc) => doc },
 ];
 
 type Raw = Record<string, any>;

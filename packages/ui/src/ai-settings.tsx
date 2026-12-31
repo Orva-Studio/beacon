@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import type { CloudAccount } from "@beacon/features";
-import type { PreferenceInfo, SecretInfo } from "@beacon/core";
+import type { CloudAccount, CloudQuality } from "@beacon/features";
+import type { AiTargets, PreferenceInfo, ResourceInfo, SecretInfo } from "@beacon/core";
 import { Button, NumberBox, Select, SettingsRow as Row, TextArea, TextInput, Toggle, Heading } from "./controls";
 import { styleFromFile, type CustomStyle } from "@beacon/features/ui";
 import { SecretRow, type TranscriptsHost } from "./transcripts-settings";
 import { whenOpened } from "./start-screen";
+import { replica } from "./store";
+import type { Host } from "./app";
+import { CLOUD, COPY, runOf, WHO } from "./send-to-ai";
 
 /** Beacon Cloud's web app, the account's page when it gives none. */
 export const CLOUD_APP = "https://app.beaconedit.com";
@@ -26,6 +29,13 @@ const STATES: Record<CloudAccount["edits"][number]["state"], string> = { uploadi
  * Beacon Cloud, first in AI: signed out, what it is and Sign In (Google, in the browser); signed in, who, the plan
  * and credits left, and the edits there, each opening its page on app.beaconedit.com.
  */
+/** Beacon Cloud's quality levels, as the web app names them; the models behind them are Beacon Cloud's to choose. */
+const QUALITY: Record<CloudQuality, { name: string; about: string }> = {
+  fast: { name: "Fast", about: "Quicker and uses the fewest credits." },
+  balanced: { name: "Balanced", about: "Good edits at the usual credits." },
+  best: { name: "Best", about: "The most careful edits; uses more credits." },
+};
+
 function CloudTab({ host }: { host: CloudHost }) {
   const [account, setAccount] = useState(lastAccount);
   const [skills, setSkills] = useState<{ id: string; name: string }[]>();
@@ -111,8 +121,30 @@ function CloudTab({ host }: { host: CloudHost }) {
             <span className="text-text-strong">{account.unlimited ? "Unlimited" : account.left !== undefined ? `${account.left} left` : "…"}</span>
             {account.plan && <span className="text-caption text-text-faint">{account.plan} plan{account.used !== undefined ? ` · ${account.used} used this month` : ""}</span>}
           </div>
+          {account.quality && (
+            <Row label="Quality" hint={`${QUALITY[account.quality].about} For Ask AI here and your edits online: set on your account, the same there.`}>
+              <div className="w-56">
+                <Select
+                  value={account.quality}
+                  onChange={(e) => {
+                    const quality = e.target.value as CloudQuality;
+                    const was = account.quality;
+                    setAccount({ ...account, quality });
+                    host.appQuery("cloud.setQuality", { quality }).catch((x: Error) => setAccount((a) => a && { ...a, quality: was, error: x.message }));
+                  }}
+                  data-cloud-quality
+                >
+                  {Object.entries(QUALITY).map(([id, q]) => (
+                    <option key={id} value={id}>
+                      {q.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </Row>
+          )}
           <div className="flex items-baseline gap-2">
-            <Heading>Your Edits</Heading>
+            <Heading>Edited Online</Heading>
             {updating && <span className="text-caption text-text-faint" data-cloud-updating>Updating…</span>}
           </div>
           {account.edits.length ? (
@@ -156,7 +188,7 @@ const KEYS: { id: string; label: string; use: string; placeholder: string }[] = 
   { id: "openai-api-key", label: "OpenAI", use: "For B-roll plans, motion graphics, and OpenAI transcripts or Best Take", placeholder: "sk-…" },
   { id: "anthropic-api-key", label: "Anthropic", use: "For motion graphics made by Claude", placeholder: "sk-ant-…" },
   { id: "replicate-api-token", label: "Replicate", use: "For B-roll footage", placeholder: "r8_…" },
-  { id: "auphonic-api-key", label: "Auphonic", use: "For Clean with Auphonic", placeholder: "Auphonic API key" },
+  { id: "auphonic-api-key", label: "Auphonic", use: "For Clean Audio", placeholder: "Auphonic API key" },
   { id: "epidemic-sound-api-key", label: "Epidemic Sound", use: "For Music. Downloads need a paid subscription", placeholder: "Epidemic Sound key" },
   { id: "openrouter-api-key", label: "OpenRouter", use: "For Gemini: motion graphics made by Gemini, and Beacon Cloud's rough cut", placeholder: "sk-or-…" },
   { id: "beacon-cloud-token", label: "Beacon Cloud", use: "For editing in Beacon Cloud (cloud_submit), beta: an access token from Orva", placeholder: "bc_…" },
@@ -171,14 +203,53 @@ export interface WaitingChoice {
   back: () => void;
 }
 
+/** Who does Ask AI's prompts and the comments sent to AI: Beacon Cloud, the AI apps installed, or no one (copied). */
+function AskWith({ host, set }: { host: Pick<Host, "aiTargets">; set: (run: string) => void }) {
+  const [targets, setTargets] = useState<AiTargets>();
+  useEffect(() => {
+    let live = true;
+    host.aiTargets().then((t) => live && setTargets(t), () => {});
+    return () => void (live = false);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, when it opens
+  }, []);
+  if (!targets) return null;
+  const who = runOf(targets);
+  return (
+    <Row label="Ask AI With" hint={WHO[who]?.about}>
+      <div className="w-56">
+        <Select
+          value={who}
+          onChange={(e) => {
+            setTargets({ ...targets, chosen: { run: e.target.value } });
+            set(e.target.value);
+          }}
+          data-ask-with
+        >
+          {[CLOUD, ...["claude", "codex"].filter((id) => targets.apps.some((a) => a.id === id)), COPY].map((id) => (
+            <option key={id} value={id}>
+              {id === COPY ? "Copy for an open session" : WHO[id]!.name}
+            </option>
+          ))}
+        </Select>
+      </div>
+    </Row>
+  );
+}
+
 /**
  * Settings › AI: every API key Beacon keeps, and what B-roll is made with (the model, its resolution, a limit per
  * generation).
  */
-export function AiSettings({ prefs, secrets, host, changed, keySet, waiting, start = "cloud" }: {
+export function AiSettings({ prefs, secrets, host, changed, keySet, waiting, askWith, start = "cloud", chrome, close }: {
   prefs: PreferenceInfo[];
+  /** Chrome's renderer for motion graphics (a resource): downloaded, not needed (Chrome is installed), or offered. */
+  chrome?: ResourceInfo;
+  /** Closes Settings, for the download's dialog. */
+  close?: () => void;
   secrets: SecretInfo[];
-  host: TranscriptsHost & CloudHost;
+  host: TranscriptsHost & CloudHost & Pick<Host, "aiTargets">;
+  /** Sets who does Ask AI's prompts (`sendToAi`). */
+  askWith: (run: string) => void;
   /** The tab it opens on: Beacon Cloud, or Your Keys when it was opened to add a key. */
   start?: "cloud" | "keys";
   changed: (prefs: PreferenceInfo[]) => void;
@@ -231,6 +302,8 @@ export function AiSettings({ prefs, secrets, host, changed, keySet, waiting, sta
           data-ai-tab
         />
       </div>
+      {/* Who does Ask AI's prompts: Beacon Cloud or your own AI, so under both tabs. */}
+      <AskWith host={host} set={askWith} />
       {tab === "cloud" ? <CloudTab host={host} /> : keysTab()}
     </div>
   );
@@ -247,9 +320,30 @@ export function AiSettings({ prefs, secrets, host, changed, keySet, waiting, sta
         if (k.id === "beacon-cloud-token" && !secret?.set) return null;
         return secret && <SecretRow key={k.id} secret={secret} label={k.label} use={k.use} placeholder={k.placeholder} host={host} saved={saved(k.id)} />;
       })}
-      {pick("cloudKeys", "Use in Beacon Cloud")}
+      {pick("cloudKeys", "Send with cloud edits")}
       <Heading className="mt-2">Motion Graphics</Heading>
       {pick("motionPlanner", "Made by")}
+      {chrome && (
+        <Row
+          label="Drawn by"
+          hint={chrome.needless || chrome.present ? "3D drawn as designed." : `WebKit flattens CSS 3D, so 3D is made with three.js. Chrome's renderer is a one-time ${Math.round(chrome.bytes / 1e6)} MB download.`}
+        >
+          <div className="flex items-center gap-3" data-resource-row={chrome.id}>
+            {chrome.needless ? (
+              <span className="text-text-muted">Google Chrome</span>
+            ) : chrome.present ? (
+              <span className="text-text-muted">Chrome's renderer (downloaded)</span>
+            ) : (
+              <>
+                <span className="text-text-muted">WebKit</span>
+                <Button onClick={() => (close?.(), replica.resource(chrome))} data-chrome-download>
+                  Download Chrome's Renderer…
+                </Button>
+              </>
+            )}
+          </div>
+        </Row>
+      )}
       <StylesList
         kind="motion"
         label="Your Skills"

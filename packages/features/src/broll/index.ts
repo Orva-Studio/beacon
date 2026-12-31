@@ -30,7 +30,7 @@ import { streamOf, visualSize } from "../media";
 import { timelineWords } from "../transcript";
 import { defaultModel, lengthFor, nearestAspect, refreshModels, resolutionOf, shotCost, VIDEO_MODELS, videoModel, type Resolution, type VideoModel } from "./models";
 import { planOnDevice, planShots, tile, PLAN_MODEL, type PlanStage } from "./plan";
-import { generate, limits, type Limits, type MakeStage } from "./replicate";
+import { generate, limits, type Limits, type MakeStage, resolutionInput } from "./replicate";
 
 export { VIDEO_MODELS, videoModel, resolutionOf, shotCost, nearestAspect, lengthFor, refreshModels, readModels, resetModels, defaultModel } from "./models";
 
@@ -351,7 +351,7 @@ const brollPlan = defineAction({
             longest: model.durations.at(-1)!,
           };
           const started = Date.now();
-          // Numbered steps with a ticking clock, as Clean with Auphonic's.
+          // Numbered steps with a ticking clock, as Clean Audio's.
           let step = { n: 1, of: 1, text: "", since: started };
           const tell = () => {
             // No percentage from either model: each step creeps on towards the next.
@@ -420,13 +420,6 @@ function freeName(dir: string, stem: string): string {
 
 /** A take made for a clip, as `asset.add` takes it, or why there is none. */
 type Made = { clip: string; asset?: Omit<Asset, "id">; error?: string };
-
-/** The resolution input `asked` as the model lists them now: 1080p asked and missing, its best below. */
-function resolutionInput(asked: Record<string, unknown> | undefined, live: Limits): Record<string, unknown> {
-  const r = asked?.resolution;
-  if (typeof r !== "string" || !live.resolutions || live.resolutions.includes(r)) return asked ?? {};
-  return { ...asked, resolution: live.resolutions.includes("720p") ? "720p" : live.resolutions[0] };
-}
 
 /**
  * One clip's footage made with one model (`live`, what it takes now), saved in `dir` beside a `.json` of what made
@@ -629,7 +622,7 @@ const brollGenerate = defineAction({
     if (tooLong.length === 1) throw new Error(`a clip is longer than ${tooLong[0]!.model.title}'s ${tooLong[0]!.model.durations.at(-1)} s: trim it, or Plan it to split it into shots`);
     if (tooLong.length) throw new Error(`${tooLong.length} clips are longer than their models make: trim them, or Plan them to split them into shots`);
     const cost = shots.reduce((sum, s) => sum + shotCost(s.model, s.resolution, s.length), 0);
-    if (limit > 0 && cost > limit) throw new Error(`about $${cost.toFixed(2)}, over the $${limit.toFixed(2)} limit per generation set in Settings › AI`);
+    if (limit > 0 && cost > limit) throw new Error("this is over the limit per generation set in Settings › AI");
     const titles = [...new Set(shots.map((s) => s.model.title))];
     const over = OVER(ctx.project);
     const ids2 = clips.map((c) => c.id);
@@ -654,7 +647,7 @@ const brollGenerate = defineAction({
               if (s.length > max + over) throw new Error(`${s.model.title} now makes ${max} s at most, shorter than a clip: trim it`);
             }
             const charged = shots.reduce((sum, s) => sum + shotCost({ ...s.model, durations: live.get(s.model)!.durations }, s.resolution, s.length), 0);
-            if (limit > 0 && charged > limit) throw new Error(`about $${charged.toFixed(2)} at the lengths the models make now, over the $${limit.toFixed(2)} limit per generation set in Settings › AI`);
+            if (limit > 0 && charged > limit) throw new Error("at the lengths the models make now, this is over the limit per generation set in Settings › AI");
             await Promise.all(
               shots.map(async (s) => {
                 const m = await makeTake(env, token, s.model, live.get(s.model)!, s.resolution, s, [s.region[2], s.region[3]], dir, track.stage(s.id));
@@ -686,7 +679,7 @@ const brollCompare = defineAction({
     const models = comparison(length, ctx.pref, OVER(ctx.project));
     const { limit } = brollSettings(ctx.pref);
     const cost = models.reduce((sum, m) => sum + m.cost, 0);
-    if (limit > 0 && cost > limit) throw new Error(`about $${cost.toFixed(2)} for ${models.length} models, over the $${limit.toFixed(2)} limit per generation set in Settings › AI`);
+    if (limit > 0 && cost > limit) throw new Error(`${models.length} models are over the limit per generation set in Settings › AI`);
     const region = regionOfClip(clip, ctx.project, ctx.registry);
     const shot = { id: clip.id, prompt: promptFor(clip, ctx), length };
     const over = OVER(ctx.project);
@@ -724,7 +717,7 @@ const brollCompare = defineAction({
               return [];
             });
             const charged = able.reduce((sum, m) => sum + shotCost({ ...m.model, durations: m.live.durations }, m.resolution, length), 0);
-            if (limit > 0 && charged > limit) throw new Error(`about $${charged.toFixed(2)} for ${able.length} models at the lengths they make now, over the $${limit.toFixed(2)} limit per generation set in Settings › AI`);
+            if (limit > 0 && charged > limit) throw new Error(`${able.length} models at the lengths they make now are over the limit per generation set in Settings › AI`);
             await Promise.all(
               able.map(async ({ model, resolution, live }) => {
                 const m = await makeTake(env, token, model, live, resolution, shot, [region[2], region[3]], dir, track.stage(model.title));
@@ -852,7 +845,7 @@ export const broll = defineFeature({
         return VIDEO_MODELS.map((m) => ({
           id: m.id,
           title: m.title,
-          description: `About $${(m.perSecond["1080p"] ?? m.perSecond["720p"])!.toFixed(2)}/s · ${m.aspects.length > 3 ? "most shapes" : m.aspects.join(", ")} · ${m.durations[0]}–${m.durations.at(-1)} s shots`,
+          description: `${m.aspects.length > 3 ? "Most shapes" : m.aspects.join(", ")} · ${m.durations[0]}–${m.durations.at(-1)} s shots`,
           online: true,
         }));
       },

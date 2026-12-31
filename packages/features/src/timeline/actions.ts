@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  assetIds,
   animatedValue,
   clipEnd,
   copyClips,
@@ -115,7 +116,7 @@ const placed = { duration: z.number().positive().default(5), time: z.number().no
 
 const selectPasted = (results: unknown[]): ActionStep[] => [{ command: "selection.set", args: { clips: results[0] as string[], linked: false } }];
 
-/** The open panel with Cancel and Apply (a feature's `panels`: Remove Silences, Clean with Auphonic), if any. */
+/** The open panel with Cancel and Apply (a feature's `panels`: Remove Silences, Clean Audio), if any. */
 const openPanel = (ctx: ActionContext) => ctx.registry.panels.find((p) => p.open(ctx.session));
 const runPanel = (ctx: ActionContext, step: { action: string; args?: object }) => {
   const def = ctx.registry.actions.get(step.action)!;
@@ -126,7 +127,7 @@ const runPanel = (ctx: ActionContext, step: { action: string; args?: object }) =
 const panelActions = [
   defineAction({
     id: "reviews.apply",
-    description: "The open panel's Apply (↩): Remove Silences cuts the picked silences, Remove Filler Words and Remove Retakes what they mark, Clean with Auphonic starts; nothing when none is open",
+    description: "The open panel's Apply (↩): Remove Silences cuts the picked silences, Remove Filler Words and Remove Retakes what they mark, Clean Audio starts; nothing when none is open",
     args: z.strictObject({}),
     resolve: (_, ctx) => ((p) => (p ? runPanel(ctx, p.apply) : { label: "Apply" }))(openPanel(ctx)),
   }),
@@ -377,12 +378,15 @@ export const actions = [
   defineAction({
     id: "edit.selectMedia",
     duplicates: "asset.clips",
-    description: "Select the clips that use a Media Bin item (Select on Timeline)",
+    description: "Select the clips that use a Media Bin item (Reveal in Timeline, which also scrolls to them); with none but inside groups, those groups",
     args: z.strictObject({ asset: z.string().min(1) }),
     resolve: ({ asset }, ctx) => {
       const clips = ctx.scope.tracks.flatMap((t) => t.clips.filter((c) => c.assetId === asset)).map((c) => c.id);
-      if (!clips.length) throw new Error("this media isn't on the timeline");
-      return { label: "Select on Timeline", before: [{ command: "selection.set", args: { clips, linked: false } }] };
+      if (clips.length) return { label: "Reveal in Timeline", before: [{ command: "selection.set", args: { clips, linked: false } }] };
+      // Not where the timeline is open: on the main timeline, itself or in a group there.
+      const top = ctx.project.tracks.flatMap((t) => t.clips.filter((c) => assetIds(c).has(asset))).map((c) => c.id);
+      if (!top.length) throw new Error("this media isn't on the timeline");
+      return { label: "Reveal in Timeline", before: [...(ctx.scope.group ? [{ command: "group.close" }] : []), { command: "selection.set", args: { clips: top, linked: false } }] };
     },
   }),
   defineAction({
@@ -561,6 +565,15 @@ export const actions = [
   }),
 ];
 
+/** The clips as pieces of one recording next to each other, in order, on one track (what Stitch joins); else undefined. */
+function piecesOfOne(ctx: ActionContext, clips: Clip[]): Clip[] | undefined {
+  if (clips.length < 2 || clips.some((c) => !c.assetId || c.assetId !== clips[0]!.assetId || c.type === "stitched" || c.speed)) return undefined;
+  const track = ctx.scope.tracks.find((t) => t.clips.includes(clips[0]!));
+  if (!track || track.locked || clips.some((c) => !track.clips.includes(c))) return undefined;
+  const sorted = [...clips].sort((a, b) => a.start - b.start);
+  return sorted.every((c, i) => !i || clipEnd(sorted[i - 1]!) === c.start) ? sorted : undefined;
+}
+
 /** Animatable visual fields an added animation block carries, so editing at its end changes them. */
 const ANIMATED: Record<string, Record<string, number>> = {
   transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0, rotationX: 0, rotationY: 0, opacity: 1 },
@@ -586,6 +599,23 @@ export const animationActions = [
       const clips = dropTargets(ctx, clip).filter((c) => ctx.registry.hasTrait(c.type, "visual"));
       if (!clips.length) throw new Error(clip ? "animations apply to visual media" : "select visual media first");
       if (whole) {
+        // Pieces of one recording side by side on a track: stitched first, so one animation runs across the cuts
+        // between them, smooth, rather than a block each that jumps at every cut (the user, 2026-12-22).
+        const pieces = !clip && !ctx.scope.group && piecesOfOne(ctx, clips);
+        if (pieces) {
+          return {
+            label: "Add Animation Across Clip",
+            steps: [{ command: "clip.stitch", args: { clips: pieces.map((c) => c.id), across: newEasing(ctx) } }],
+            after: (results) => {
+              const made = results[0] as { clip: string; animation: string };
+              return [
+                { command: "playhead.set", args: { time: ticksToSeconds(clipEnd(pieces.at(-1)!)) - ticksToSeconds(ticksPerFrame(ctx.project.settings.fps)) } },
+                { command: "animation.select", args: { clip: made.clip, animation: made.animation } },
+              ];
+            },
+            note: `Stitched the ${pieces.length} pieces, so the animation runs across the cuts between them`,
+          };
+        }
         const steps: ActionStep[] = clips.map((c) => {
           const [start, end] = [ticksToSeconds(c.start), ticksToSeconds(clipEnd(c))];
           return { command: "animation.add", args: { clip: c.id, end, duration: end - start, easing: newEasing(ctx), to: targets(ctx, c, preset, start) } };

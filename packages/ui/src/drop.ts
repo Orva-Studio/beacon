@@ -100,7 +100,7 @@ export const dropTiming = () => ({ ...timing });
 /** Images up to this size travel with their bytes, for when they have no path to be found by (`DroppedFile.data`). */
 const CARRIED = 64 * 1024 * 1024;
 
-const base64 = (f: Blob) =>
+export const base64 = (f: Blob) =>
   new Promise<string | undefined>((done) => {
     const r = new FileReader();
     r.onload = () => done(String(r.result).slice(String(r.result).indexOf(",") + 1));

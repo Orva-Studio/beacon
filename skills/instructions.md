@@ -32,7 +32,7 @@ share its undo history with the user.
   or moved), `track_tidy` packs rows never busy together and drops empty
   ones, nothing changing on screen.
 - Comments (in `project_describe`) are the user's notes on what to change:
-  do one, then `comment_remove` it.
+  do one, then `comment_done` it (a short `note` of what you changed).
 - Selection-based editor keys (`edit_*` in the app) aren't tools: call the
   command they run (`clip_split`, `clip_remove`, `comment_add`…).
 

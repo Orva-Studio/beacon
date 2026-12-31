@@ -30,7 +30,11 @@ export const AppSettingsSchema = z.object({
   errorReports: z.boolean().optional(),
   /** The first-run notice about error reports was answered. */
   errorReportsNoticed: z.boolean().optional(),
-  /** Where Send to AI sends comments: a new run of an app (its id in `data/ai-apps.json`), or an open session by app and folder. */
+  /** Usage reports (release builds only): each day, how many times each command was used, the user's and agents' apart; sent unless turned off. */
+  usageReports: z.boolean().optional(),
+  /** The first-run notice about usage reports was answered. */
+  usageReportsNoticed: z.boolean().optional(),
+  /** Who does Ask AI's prompts and the comments Send to AI sends (Settings › AI, Ask AI With): a run of an app (its id in `data/ai-apps.json`) or of Beacon Cloud (`beacon-cloud`), or `copy`, to paste into an open session. The second shape, an open session, is from before 2026-12-21: read as `copy`. */
   sendToAi: z.union([z.strictObject({ run: z.string() }), z.strictObject({ app: z.string(), cwd: z.string() })]).optional(),
 });
 

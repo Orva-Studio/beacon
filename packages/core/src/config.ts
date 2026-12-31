@@ -305,7 +305,9 @@ export class AppConfig {
     if ("used" in change) {
       if (file.used[change.used] === dayOf(now)) return;
       file.used = { ...file.used, [change.used]: dayOf(now) };
-      return this.#saveLearned(file);
+      this.#saveLearned(file);
+      // The leader popup keeps the shortcuts used latest: at most once a day each.
+      return this.emit({ kind: "shortcuts", shortcuts: this.shortcuts() });
     }
     if ("keep" in change) {
       file.kept = [...new Set([...file.kept, ...change.keep])];
@@ -457,6 +459,11 @@ export class AppConfig {
     return this.#settings.load();
   }
 
+  /** As last read or written, without reading the file: for a check made on every command. */
+  knownSettings(): AppSettings {
+    return this.#settings.value;
+  }
+
   /** Reads the settings again after another process (an agent's core) may have written them, telling a change. */
   reloadSettings(): AppSettings {
     const changed = this.#settings.reload();
@@ -485,7 +492,16 @@ export class AppConfig {
     );
     const described = this.#descriptions;
     const own = shortcutList(overrides, (command) => described.get(command));
-    return learned ? [...own, ...this.#learnedList()] : own;
+    if (!learned) return own;
+    const file = this.#learned();
+    const days = (s: ShortcutInfo) => {
+      const mine = s.learned ? file.shortcuts.find((x) => `learned:${x.item}` === s.id) : undefined;
+      return mine ? [mine.last, dayOf(mine.added)].sort().at(-1) : file.used[s.id];
+    };
+    return [...own, ...this.#learnedList()].map((s) => {
+      const lastUsed = days(s);
+      return lastUsed ? { ...s, lastUsed } : s;
+    });
   }
 
   #saveKeymap(overrides: KeymapOverrides): ShortcutInfo[] {

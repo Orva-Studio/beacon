@@ -2,6 +2,7 @@ export * from "./api";
 export * from "./local";
 export * from "./remote";
 export { asAuthor, currentAuthor } from "./author";
+export { UsageCounts, type UsageDay } from "./usage";
 export { redactor, type DiagnosticsExtra } from "./diagnostics";
 export { findDropped, importDropped } from "./dropped";
 export { LOCK_FILE, lockOwner, ProjectLockedError, projectName, readProject, writeProject, type Owner } from "./persist";

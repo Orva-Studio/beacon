@@ -75,7 +75,7 @@ export function createViews(app: App) {
   }
 
   /** The Media Bin preview: the asset, and its view once the window's native view is up. */
-  let preview: { asset: string; id?: number; live?: LiveView } | undefined;
+  let preview: { asset: string; time: number; id?: number; live?: LiveView } | undefined;
 
   function closePreview() {
     const live = preview?.live;
@@ -86,24 +86,26 @@ export function createViews(app: App) {
     setTimeout(() => live.close(), 100);
   }
 
-  function previewOpen(asset: string) {
+  /** `time`: where it opens (Show Transcript, the clip's start). */
+  function previewOpen(asset: string, time = 0) {
     closePreview();
     const current = app.current();
     if (!current) return null;
     void core.run(current.path, "playback.pause", {});
-    preview = { asset };
+    preview = { asset, time };
     const info = core.assetPreviewInfo(current.path, asset);
     // Audio (a narration, music) has no picture for the window to show, so no native view ever reports: it plays offscreen.
-    if (info.kind === "audio") preview.live = previewLive(current.path, asset, { offscreen: { width: 16, height: 16 } });
+    if (info.kind === "audio") preview.live = previewLive(current.path, asset, { offscreen: { width: 16, height: 16 } }, time);
     return info;
   }
 
-  function previewLive(path: string, asset: string, target: ViewTarget) {
-    let last = 0;
+  function previewLive(path: string, asset: string, target: ViewTarget, time: number) {
+    let last = time;
     const live = core.previewAsset(path, asset, target, {
       onTime: (t) => message("previewClock", { time: (last = t), playing: live.playing }),
       onEnd: () => message("previewClock", { time: last, playing: false }),
     });
+    if (time) message("previewClock", { time: live.show(time), playing: false });
     return live;
   }
 
@@ -116,7 +118,7 @@ export function createViews(app: App) {
       const layer = native?.getNativeHandle() as Pointer | null;
       if (!native || !layer) throw new Error(`no native view ${id}`);
       preview.live?.close();
-      Object.assign(preview, { id, live: previewLive(current.path, preview.asset, { layer, ...px }) });
+      Object.assign(preview, { id, live: previewLive(current.path, preview.asset, { layer, ...px }, preview.time) });
       native.onBeforeRemove(() => {
         if (preview?.id === id) closePreview();
       });

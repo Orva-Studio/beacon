@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
 import { createRegistry, OVERLAYS_PREF, overlaysOf, packResource, type PackOverlay, RecipeSchema, yoursKind, YOURS_PREF, yoursOf, type OverlayEntry, type Recipe, type YoursEntry } from "@beacon/features";
 import { palettePng, samplePictures, scratch } from "./transition-preview";
-import { analyzeOverlay, ensureFonts, fileFingerprint, pastePng, probeMedia, useFontStore, type RecorderPreviewEvent, type RecorderSources } from "@beacon/media";
+import { analyzeOverlay, ensureFonts, fileFingerprint, jobSignal, pastePng, probeMedia, useFontStore, type RecorderPreviewEvent, type RecorderSources } from "@beacon/media";
 import {
   changedSettings,
   formatIssues,
@@ -44,6 +44,9 @@ import {
   agentName,
   anyAgent,
   authorIs,
+  type AiWorkerEnv,
+  type AttachedFile,
+  type CommentFile,
 } from "@beacon/model";
 import { DEFAULT_CACHE_DIR, DerivedData, FrameRenderer, LiveView, type ViewTarget } from "@beacon/render";
 import type {
@@ -85,6 +88,7 @@ import { Exporter } from "./exporter";
 import { Importer } from "./importer";
 import { Jobs } from "./jobs";
 import { envSecrets, keychain, type Secrets } from "./keychain";
+import { attach, attached } from "./attachments";
 import { copyFollowingLinks, isInside, realPath } from "./media-copy";
 import { lock, projectName, readEditor, readProject, unlock, writeEditor, writeProject, type OwnerInfo } from "./persist";
 import { pngImage, probeAsset, shortId, type CoreParts, type OpenProject, type Preview } from "./project";
@@ -93,6 +97,7 @@ import { registryInfo, UI_STATE } from "./registry-info";
 import { currentAuthor } from "./author";
 import { loadScriptEngine, runScript, SCRIPT_SECONDS, type ScriptHost } from "./script";
 import { Tasks } from "./tasks";
+import { UsageCounts } from "./usage";
 import { AiRuns, type AiRunsOptions } from "./ai-runs";
 import { assetThumbnail, clipThumbnail } from "./thumbnails";
 
@@ -179,6 +184,7 @@ export class LocalCore implements BeaconCore {
       for (const l of this.#appListeners) l(e);
     });
     this.#pref = this.#config.pref;
+    this.usage = new UsageCounts(join(this.#config.dir, "usage-reports"), () => this.#config.knownSettings().usageReports !== false, Date.now, () => (this.#config.read("settings.json") as { usageReports?: boolean } | undefined)?.usageReports !== false);
     this.#owner = { ...(opts.name ? { name: opts.name } : {}), ...(opts.socket ? { socket: opts.socket } : {}), ...(opts.control ? { control: opts.control } : {}) };
     this.#reveal = opts.reveal ?? ((path) => void Bun.spawn(["/usr/bin/open", "-R", path]));
     this.#openUrl = opts.openUrl ?? ((url) => void Bun.spawn(["/usr/bin/open", url]));
@@ -200,7 +206,7 @@ export class LocalCore implements BeaconCore {
       file: (id) => this.#analyses.resourceFile(id),
       fetch: async (id) => ((await this.#analyses.fetchResource(id).done) as { path: string }).path,
     });
-    this.#ai = new AiRuns(this.#parts, { dir: join(this.#config.dir, "ai-runs"), ...opts.ai });
+    this.#ai = new AiRuns(this.#parts, { dir: join(this.#config.dir, "ai-runs"), ...opts.ai }, { secret: (id) => this.#config.secrets.get(id), env: (p) => this.#workerEnv(p) });
     this.#recording = new Recording(this.#parts, this.#config, this.#analyses, (h, files, o) => this.import(h, files, o));
   }
 
@@ -451,6 +457,7 @@ export class LocalCore implements BeaconCore {
   /** Releases every lock; call on exit. */
   closeAll() {
     this.#jobs.cancelOf(undefined);
+    this.usage.flush();
     for (const p of this.#projects.values()) {
       // A drag's last change is saved after a pause; quitting must not lose it.
       if (p.saveTimer !== undefined) {
@@ -472,8 +479,21 @@ export class LocalCore implements BeaconCore {
     return this.#get(h).store.doc;
   }
 
+  /** What is used, by day, for usage reports (the app sends them). */
+  readonly usage: UsageCounts;
+  /** The drag last counted: its steps count once. */
+  #counted: string | undefined;
+
+  #count(command: string, opts: { dryRun?: boolean; coalesce?: string } = {}) {
+    if (opts.dryRun) return;
+    if (opts.coalesce !== undefined && opts.coalesce === this.#counted) return;
+    this.#counted = opts.coalesce;
+    this.usage.count(command, currentAuthor());
+  }
+
   async run(h: ProjectHandle, command: string, args: unknown, opts: RunOptions = {}): Promise<CommandResult> {
     const p = this.#get(h);
+    this.#count(command, opts);
     if (command === "project.settings.set" && (args as { standalone?: unknown } | null)?.standalone === true && !p.store.doc.settings.standalone && !opts.dryRun) {
       return this.#makeStandalone(p, args, opts);
     }
@@ -573,6 +593,7 @@ export class LocalCore implements BeaconCore {
     if (steps.some((s) => s.command === "project.settings.set" && (s.args as { standalone?: unknown } | null)?.standalone === true)) {
       throw new Error("standalone copies media into the project: run project.settings.set on its own, outside a transaction");
     }
+    for (const s of steps) this.#count(s.command, opts);
     const plain = steps.every((s) => !p.session.has(s.command) && !this.registry.actions.has(s.command));
     if (plain) {
       return this.#saved(p, p.store.transaction(label, (tx) => {
@@ -597,6 +618,7 @@ export class LocalCore implements BeaconCore {
    */
   async script(h: ProjectHandle, code: string, opts: { label?: string; dryRun?: boolean; seconds?: number } = {}): Promise<ScriptResult> {
     const p = this.#get(h);
+    this.#count("script", opts);
     const names = this.#scriptNames();
     const id = (name: string, kind: string) => {
       const found = names.get(name) ?? names.get(name.replaceAll("_", "."));
@@ -612,6 +634,7 @@ export class LocalCore implements BeaconCore {
       },
       query: (name, args) => {
         const q = id(name, "query");
+        if (this.registry.queries.get(q)?.changes) throw new Error(`${q} changes the user's account, which a script can't take back: call it outside the script`);
         const v = q === UI_STATE.id ? { session: p.session.state, description: describeSession(p.session.state, p.store.doc) } : this.registry.runQuery(q, args ?? {}, this.#queryContext(p));
         if (v instanceof Promise) {
           // Started already: its failure must not go unhandled.
@@ -630,6 +653,52 @@ export class LocalCore implements BeaconCore {
       return outcome.value;
     }, opts);
     return { value, logs, diff: result.diff, label, dryRun: !!opts.dryRun, changed: result.patches.length > 0 };
+  }
+
+  /** What a feature's AI worker is given for a project, bar its progress. */
+  #workerEnv(p: OpenProject): Omit<AiWorkerEnv, "progress"> {
+    const open = () => {
+      if (this.#projects.get(p.path) !== p) throw new Error("the project was closed");
+      return p;
+    };
+    return {
+      secret: (id) => this.#config.secrets.get(id),
+      saveSecret: async (id, value) => void (await this.#config.setSecret(id, value)),
+      project: () => open().store.doc,
+      query: (id, args) => this.registry.runQuery(id, args ?? {}, this.#queryContext(open())),
+      edit: (label, make) =>
+        this.#batch(open(), label, () =>
+          make((command, args) => {
+            const action = this.registry.actions.get(command);
+            const { results } = action ? this.#tasks.runAction(p, action, args ?? {}, { documentOnly: true }) : this.#runNow(p, command, args ?? {});
+            return results.at(-1);
+          }),
+        ).value,
+      files: (comment) => this.commentFiles(p.path, comment),
+      analyze: async (key, asset) => {
+        let job;
+        try {
+          job = await this.analyze(open().path, key, asset);
+        } catch (e) {
+          // Said for agents; the user downloads it in Settings.
+          const need = /needs the (.+?) \(\d+ MB\), which isn't downloaded/.exec((e as Error).message);
+          throw need ? new Error(`${key === "transcript" ? "Transcripts need" : `${key} needs`} the ${need[1]}: download it in Settings › Transcripts, or choose Apple's transcriber there`) : e;
+        }
+        await job.done;
+      },
+      finish: async (action, args) => {
+        const { job } = this.#runNow(open(), action, args).results.at(-1) as { job: string };
+        // Cancelling the worker cancels what it waits for.
+        const signal = jobSignal();
+        const stop = () => this.#jobs.cancel(job);
+        signal?.addEventListener("abort", stop, { once: true });
+        try {
+          await this.#jobs.done(job);
+        } finally {
+          signal?.removeEventListener("abort", stop);
+        }
+      },
+    };
   }
 
   #scriptNames(): Map<string, { id: string; kind: "run" | "query" }> {
@@ -1334,13 +1403,24 @@ export class LocalCore implements BeaconCore {
     const p = this.#get(h);
     const agent = currentAuthor() ?? "agent";
     // A run Beacon started shows in its task's toast instead.
-    if (this.#ai.seen(p, agent, text.slice(0, 120), session)) return;
+    if (this.#ai.seen(p, text.slice(0, 120), session)) return;
     this.#emit(p, { kind: "agentStatus", agent: agentName(agent), text: text.slice(0, 120) });
   }
 
-  async aiTargets(h: ProjectHandle): Promise<AiTargets> {
+  async aiTargets(h?: ProjectHandle): Promise<AiTargets> {
     const chosen = this.#config.settings().sendToAi;
-    return { ...this.#ai.targets(this.#get(h)), ...(chosen ? { chosen } : {}) };
+    if (h !== undefined) this.#get(h);
+    return { ...(await this.#ai.targets()), ...(chosen ? { chosen } : {}) };
+  }
+
+  async commentFiles(h: ProjectHandle, comment: string): Promise<AttachedFile[]> {
+    const p = this.#get(h);
+    return attached(p.path, p.store.doc, comment);
+  }
+
+  /** Keeps a file with the project to attach to a comment (`comment.add`'s `files`): the user's own window only. */
+  async attachFile(h: ProjectHandle, file: { name?: string; path?: string; data?: string }): Promise<CommentFile> {
+    return attach(this.#get(h).path, file);
   }
 
   async aiRun(h: ProjectHandle, app: string, comments: string[]): Promise<Job> {
@@ -1361,7 +1441,10 @@ export class LocalCore implements BeaconCore {
   }
 
   async setSettings(patch: SettingsPatch): Promise<AppSettings> {
-    return this.#config.setSettings(patch);
+    const settings = this.#config.setSettings(patch);
+    // Turned off: what was counted and not sent goes too, once saved, so another core writing meanwhile sees it.
+    if (patch.usageReports === false) this.usage.drop();
+    return settings;
   }
 
   async shortcuts(): Promise<ShortcutInfo[]> {

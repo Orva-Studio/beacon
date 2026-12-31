@@ -1,3 +1,4 @@
+import { assetName } from "@beacon/model";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, watch, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, extname, isAbsolute, join, resolve } from "node:path";
@@ -8,6 +9,7 @@ import { patchInfoPlist } from "./info-plist";
 import { checkForUpdates, checkForUpdatesSoon } from "./updates";
 import { crashReports, log, logTail, startLog } from "./log";
 import { createReporter, envelope, feedbackEvent, reportNewCrashes } from "./error-reports";
+import { sendUsage } from "./usage-reports";
 
 const appVersion = await Updater.localInfo.version().catch(() => "unknown");
 startLog(appVersion);
@@ -91,6 +93,15 @@ const reportError = (e: unknown, mechanism: "onerror" | "onunhandledrejection") 
 process.prependListener("uncaughtException", (e) => reportError(e, "onerror"));
 process.on("unhandledRejection", (e) => reportError(e, "onunhandledrejection"));
 void reporter.sendPending();
+// Usage reports: release builds only, as error reports (BEACON_USAGE_REPORTS=1 from a dev build, 0 never); the finished
+// days, at launch and every few hours after.
+const usageAvailable = process.env.BEACON_USAGE_REPORTS === "1" || (channel !== "dev" && process.env.BEACON_USAGE_REPORTS !== "0");
+const sendUsageNow = async () => {
+  if (!usageAvailable || (await core.settings()).usageReports === false) return;
+  await sendUsage({ days: core.usage.finished(), context: { version: appVersion, channel, macos, arch: process.arch }, sent: (day) => core.usage.sent(day) }).catch((e: unknown) => log("warn", "usage not sent:", e));
+};
+void sendUsageNow();
+setInterval(() => void sendUsageNow(), 6 * 3600_000).unref?.();
 if (reportsAvailable && bundle) {
   const crashDir = join(homedir(), "Library/Logs/DiagnosticReports");
   void reportNewCrashes(reporter, crashReports().names, join(core.configDir, "reported-crashes.json"), crashDir, bundle, (file, text) => {
@@ -202,13 +213,21 @@ const offered = new Set<string>();
 async function offerResource(w: Win, r: import("@beacon/core").ResourceInfo) {
   if (r.present || r.job || offered.has(r.id)) return;
   offered.add(r.id);
-  if ((await core.settings()).declinedResources?.includes(r.id)) return w.status(`No transcript: the ${r.title} isn't downloaded (Settings › Transcripts)`);
+  if ((await core.settings()).declinedResources?.includes(r.id)) return r.atLaunch ? undefined : w.status(`No transcript: the ${r.title} isn't downloaded (Settings › Transcripts)`);
   w.message("resourceSheet", r);
+}
+/** What is offered when the app opens (Chrome's renderer for motion graphics, on a Mac without Chrome): once, in the first window. */
+let launchOffered = false;
+function offerAtLaunch(w: Win) {
+  if (launchOffered) return;
+  launchOffered = true;
+  // After the window has drawn, so the question isn't the first thing in its way.
+  setTimeout(() => void core.resources().then((all) => all.find((r) => r.atLaunch && !r.needless && !r.present && !r.job) ?? undefined).then((r) => r && offerResource(w, r)), 1500);
 }
 /** A download's progress, for the resource dialog and the status line. */
 function resourceJob(job: import("@beacon/core").JobInfo) {
   broadcast("resourceJob", { id: job.id, state: job.state, progress: job.progress, ...(job.error ? { error: job.error } : {}) });
-  if (job.state === "done") status(`${job.label.replace(/^Download /, "")} downloaded: transcripts are being made`);
+  if (job.state === "done") status(`${job.label.replace(/^Download /, "")} downloaded${/speech model/.test(job.label) ? ": transcripts are being made" : ""}`);
   else if (job.state === "failed" && job.error !== "cancelled") status(`${job.label}: ${job.error}`);
 }
 
@@ -400,7 +419,7 @@ function appAction(id: string, w: Win | undefined = focused): void {
   if (id === "app.saveAs") return void projects.saveAsDialog(target);
   if (id === "app.reveal") return void (target.current && core.reveal(target.current.path).catch(report));
   if (id === "app.settings") return void openSettings(target);
-  // A panel sending the user to the section they need (Clean with Auphonic to its key).
+  // A panel sending the user to the section they need (Clean Audio to its key).
   if (id.startsWith("app.settings:")) return void openSettings(target, id.slice(13) as import("@beacon/ui").SettingsTab);
   if (id === "app.shortcuts") return void openSettings(target, "shortcuts");
   if (id === "app.projectSettings") return void target.message("projectSettings", {});
@@ -420,6 +439,12 @@ const menus = createMenus({
   removeRecent: projects.removeRecent,
   trashProject: projects.trashProject,
   appAction: (id) => appAction(id),
+  showTranscript: (asset, time) => {
+    const w = focused;
+    const a = w?.current && core.doc(w.current.path).assets[asset];
+    const info = a && w.views.previewOpen(asset, time);
+    if (info) w.message("showTranscript", { asset, name: assetName(a), info, time: Math.min(time, info.duration) });
+  },
   quit: () => {
     quitLog("⌘Q");
     quit();
@@ -495,8 +520,10 @@ function openWindow(): Win {
             keyLog: !!keyLog,
             socket,
             errorReportsNotice: reportsAvailable && !(await core.settings()).errorReportsNoticed,
+            usageReportsNotice: usageAvailable && !(await core.settings()).usageReportsNoticed,
             ...(process.env.BEACON_CRASH_TEST === "window" ? { crashTest: true } : {}),
           };
+          offerAtLaunch(w);
           return payload;
         },
         openDialog: () => reply(projects.openDialog),
@@ -590,7 +617,8 @@ function openWindow(): Win {
     title: "Beacon",
     url: "views://mainview/index.html",
     rpc,
-    frame: { x: (at?.x ?? 50) + 30, y: (at?.y ?? 30) + 30, width: at?.width ?? 1600, height: at?.height ?? 1000 },
+    // BEACON_OFFSCREEN=1 (the app tests): past every display's edge, still drawn and captured, never in the user's way.
+    frame: { x: process.env.BEACON_OFFSCREEN === "1" ? -30_000 : (at?.x ?? 50) + 30, y: (at?.y ?? 30) + 30, width: at?.width ?? 1600, height: at?.height ?? 1000 },
     titleBarStyle: "hiddenInset",
     // Agents and tests can start the app without taking focus from the user.
     activate: process.env.BEACON_BACKGROUND !== "1",
@@ -640,22 +668,34 @@ appBridge(core, broadcast, {
     w?.exports.exportJob(job);
   },
 });
+/** The windows a take's recording sent to the Dock, and the one it is recorded in: brought back after it. */
+const sentToDock = new Set<Win>();
 const recorder = createRecording({
   core,
   message: (type, data) => (recording ?? focused)?.message(type, data),
   status: (text) => (recording ?? focused)?.status(text),
   project: () => (recording ?? focused)?.current?.path,
   // Every window goes to the Dock while a take records, so none is in it unless brought back (to record Beacon
-  // itself: hidden, the user had no way to).
+  // itself: hidden, the user had no way to). After, back come the window it was recorded in and those it put there:
+  // one the user had in the Dock already stays there.
   window: {
     hide: () => {
-      for (const w of windows) w.win.minimize();
+      sentToDock.clear();
+      const into = recording ?? focused;
+      if (into) sentToDock.add(into);
+      for (const w of windows) {
+        if (w.win.isMinimized()) continue;
+        sentToDock.add(w);
+        w.win.minimize();
+      }
     },
     show: () => {
-      for (const w of windows) {
+      for (const w of sentToDock) {
+        if (!windows.has(w)) continue;
         w.win.unminimize();
         w.win.show();
       }
+      sentToDock.clear();
     },
     activate: () => (recording ?? focused)?.win.activate(),
   },

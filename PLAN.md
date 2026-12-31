@@ -4328,6 +4328,8 @@ Beacon's own. Decided:
 - **Built-in styles**: Blue Glass, 2D Pop, 3D Diorama ship with Beacon (`motion/builtin/*.md`), cleaned copies of the
   user's skills: design only, no client names, paths, approvals or sound/Instagram ids; Firecrawl's orange made
   neutral, Inter for the paid font. `~/skills` untouched. Listed first in the dialog, before the user's.
+- **Voxel Burst** (the user, 2026-12-21, from a reference reel): a fourth, its preview's page written by hand and only
+  recorded by the script.
 - **Their previews shipped made**: `bun scripts/style-previews.ts` makes each in 16:9 and 9:16 on the OpenAI key once
   (6 Makes, about $1) into `motion/builtin/previews.json`, kept with the text they were made from: a changed style
   text makes its preview stale until the script is run again. They play at once, no Make offered.
@@ -4389,6 +4391,130 @@ search_tool,use_tool` leaves it no shell or files; it can still reach the user's
 no built-in tools, OpenCode's only Beacon's. Gemini CLI isn't listed: not installed here to check.
 
 Open: what a comment left undone shows (the app's note as a reply, or the claim just ending).
+
+### Ask AI: prompts as comments, done by Beacon Cloud or the user's own AI (the user, 2026-12-19; on `feat/ask-ai`)
+
+The user wants a way to edit by prompt that isn't a chat: comments already work for them, so a prompt is a comment.
+Positioning (2026-12-19): Beacon is "the video editor your AI agent can use"; the MCP route with the user's own AI
+stays free, and Beacon Cloud's model behind this prompt is the paid plan for people without a Claude or ChatGPT
+subscription or API keys.
+
+Built (v1):
+- **The AI button** (sparkle) at the top right of the title bar opens the AI panel in the right column, in place of
+  the properties (picking a clip gives them back), in front of any review or tool there, which stays open behind it
+  (the user, 2026-12-21). Not floating: the native canvas draws over anything on the page
+  that overlaps it (the user's screenshot, 2026-12-20). Beside it while signed in to Beacon Cloud, a **credits ring**
+  fills with the credits used (Beacon green; amber past 80%, red at none left) and opens the panel's **Credits** tab
+  (plan, used and left, reset date, this month by action, Upgrade or Manage), from Cloud's `/account`. **Ask:** one prompt for the whole video with suggestion chips (Rough cut, Remove silences,
+  Captions, Music, Tighten for a Short); Ask AI adds it as a comment over the whole timeline and sends the comments
+  as Send to AI does (the remembered AI, or its picker). Comments on one part are left on the timeline as before.
+- **History:** `comment.done` (`comment_done`) moves a comment to `doneComments` with who did it (the author of the
+  change, an AI app's name; none, the user), when and a `note`; schema 8 (optional list, nothing migrated). The MCP
+  instructions, Send to AI's paste and runs now say `comment_done`; `comment_remove` is for deleting. History lists
+  them newest first; a click moves the playhead there.
+
+Next:
+- **Beacon Cloud as a "Do it with" choice (decided 2026-12-20; built 2026-12-21, the Worker address not deployed):**
+  the fix round's recipe is in this repo (`packages/features/src/cloud/edit.ts`): the model answers once, Beacon makes
+  it on the open project as one undo step by `beacon-cloud`, each comment `comment.done` with its note. A feature offers
+  such an AI through `Feature.aiWorkers`; core runs it as it runs an AI app. Motion graphics are placeholders in that
+  step, then made side by side, each its own step. If the words moved while it worked, nothing is changed. The model is
+  asked through `POST /mcp/app/ai` (beacon-cloud `web/ask.ts`), which holds credits, asks on Cloud's key and charges the
+  real cost. Sent: the comments, what is attached to them, the words and timeline details; never media, paths or the user's memory. Not done, with
+  a note naming Beacon's tool: music, sound effects, B-roll, cleaning the voice, bringing back cuts.
+- **Everything with Beacon Cloud, no other AI needed (the user, 2026-12-21; to design):** people without Claude or
+  ChatGPT get all of Ask AI on credits. Proposed, not decided: Cloud's model works in a loop with Beacon's own tools
+  (as Claude Code does over MCP) in place of one answer, with a credit limit per prompt; the one-answer recipe stays for
+  what it covers, being quicker and cheaper. Then the paid extras on Cloud's keys, each with its credits shown first:
+  music, voice cleaning, B-roll, camera angles.
+- **Beacon Cloud Quality (the user, 2026-12-22; built):** a Quality level on the Beacon Cloud account (Fast,
+  Balanced, Best), set in Settings › AI › Beacon Cloud or on the web's Account page, used by Ask AI and by edits made
+  online. The models behind each are Beacon Cloud's (web/quality.ts): Fast GPT-6.1 Terra, Balanced Gemini 4 Neon, Best
+  GPT-6.3 Astra, to be compared on the same rough cuts and changed there with no app release.
+- **Animation across pieces (the user, 2026-12-22; built):** Add Animation Across Clip on pieces of one recording
+  next to each other stitches them first (one undo step) and adds one animation across the stitched clip, from the
+  first piece's framing straight to what is set at its end: the pieces' own framing differences are dropped (no join
+  blocks). And overlapping animation blocks never jump: a later block carries on smoothly from where an earlier one left
+  off (before, it jumped to its own progress where the shorter one ended).
+- **Comment presets (the user, 2026-12-22; built):** the clip's right-click menu has Comment Presets ▸ below
+  Comment on Clip (on the selected clips, as it does): a preset adds its comment at once; one ending in "…" opens the
+  comment box with its text to finish. Edit Presets… at the bottom opens a Comment Presets list in Settings › General
+  (add, rename, reorder, delete), kept for every project. Starting list (cut to four by the user): Extend this clip by a
+  second; Extend this clip by two seconds; Add a motion graphic here based on what I say; Zoom in on each one as I
+  mention it.
+- **Remove Silences and Remove Retakes beside Ask AI (the user, 2026-12-22; left for now):** with Ask AI doing
+  everything, their own buttons may not be needed. Decided: the tools stay under the hood (Ask AI and agents cut with
+  them). Open: whether the buttons go, Ask AI running them free and locally when asked, and the Edit menu keeping them.
+- **Motion graphics drawn by Chrome (the user, 2026-12-22; built):** WebKit's snapshots flatten CSS 3D (perspective,
+  rotateY, translateZ: one face left), which Chromium draws; WebGL (three.js) draws in both. So: the user's installed
+  Google Chrome draws motion graphics, headless and unseen, without asking; with none, Beacon asks once whether to
+  download Chrome for Testing's headless shell (pinned, hash-checked, 106 MB, ~210 MB unpacked; also in Settings ›
+  AI); with neither, WebKit draws and Make and Revise are told to build 3D with three.js, never CSS 3D. Graphics
+  already made stay as drawn until Draw Again or Revise. Beacon Cloud keeps drawing with Chromium. The Motion tab
+  loses Edit Code… and its folder button (agents keep motion_code); prices leave Settings' model choices.
+- **Rough cut the Media Bin (the user, 2026-12-21; built):** for people with no Claude or ChatGPT: Ask Beacon Cloud
+  with nothing on the timeline lays out the Media Bin's footage in the order it was recorded (file times; audio left
+  out), transcribes it on the Mac, then does the prompt over all of it. Next: footage with no speech placed by what is
+  said; a credit estimate before a long shoot.
+- **Local memory in Beacon Cloud (the user, 2026-12-21; another time):** the habits in Settings › Memory used by Cloud too,
+  both Ask AI in the app and edits made online. Today none is sent; it's the user's own writing, so say so where it's
+  turned on.
+- **First real prompt (2026-12-21, the server code run locally, a 1.9 s recording with no speech):** right answer, look
+  applied, music left with its note; 20 s, 5 cents, 3 credits, nearly all of it the model's reasoning (2,692 of 2,796
+  tokens). Still to try: a recording with speech, and less reasoning.
+- **Files on a prompt (the user, 2026-12-21; built):** scripts, notes and screenshots attached to Ask AI's prompt, kept
+  in the project's `attachments` folder and on the comment (`files`, schema 9), read by agents with `comment_files` and
+  sent to Beacon Cloud. Next: on timeline comments too; PDF and Word. A copy stays when its comment is deleted, so undo
+  brings it back.
+- **The cloud worker on the same recipe:** it keeps its own copy (`worker/cloud-fix.ts` and its parts) until a release
+  has this one.
+- **Undo this** on a History row: revert that comment's step when nothing later depends on it (needs the step's id
+  on the done comment).
+- Ties in with Watching comments (`feat/watch-comments`): a watching session marks each comment done the same way.
+- Open: a done comment shown faded on the timeline, or only in History.
+- **Credits as the panel's third tab, not a menu (the user, 2026-12-21):** the ring does what the sparkle does: it
+  opens the same right-column panel, on Credits, and becomes that tab, joined to the panel as the sparkle is; the
+  sparkle opens Ask. Nothing floats over the panel. Credits keeps what the menu has: plan, used and left, reset date, by
+  action, a full-width green Upgrade (the web app's upgrade page; Manage Plan on Pro) and Sign Out under it.
+- **What Ask AI can do (answered 2026-12-21):** it hands the prompt, as a comment, to the user's AI app, which edits
+  with the whole Beacon MCP: effects, captions, B-roll, music, settings, anything a tool does. Beacon Cloud as "Do it
+  with" (above) is narrower: the fix round's `FixAnswer` (cuts, motion, look, captions, voice, zooms, transitions,
+  music, sounds); widening it means a tool loop on Cloud's model, not one answer.
+
+### Auto-normalize loudness always on for new projects (the user, 2026-12-21; small)
+The user never unticks it. New projects get it on with no box in New Project; it stays in Settings › Project (and a
+clip's audio properties) for the rare project that wants it off (music only, audio already mastered).
+
+### Usage reports: which features people use (the user, 2026-12-21; built on `feat/ask-ai`, not sending yet)
+To know what to cut. Counts only, once a day, to Better Stack through the error reports' own sender and redactor:
+each command, action, panel item and MCP tool by id with how many times, split into clicks and agent calls (a feature
+only agents use isn't unused), plus version and channel. No names, paths, prompts or text. Release builds only; off in
+Settings › General with error reports' switch beside it, and said on the first-run notice. Counted in the app where
+commands already run (`ProjectStore`, actions, the MCP server), kept in the config folder until sent. Decide cuts
+after a few months of beta users, not from the first weeks.
+Built: `UsageCounts` (core) counts each command, transaction step and script in `LocalCore` by id, the user's and
+agents' apart and agents by app (a drag once, dry runs never), into `usage-reports/<day>.json` (added to, not
+overwritten: an agent's own core counts there too); off deletes it. The app sends finished days to Better Stack Logs
+(`usage-reports.ts`), one notice with error reports' and a switch in Settings › General. **Waiting on the user:** a
+Better Stack Logs source; its ingesting host and token go in `USAGE_SOURCE`, and until then nothing is sent.
+
+
+### Cheaper video and image models: Yir and BeatAPI, routed by price (the user, 2026-12-21; candidate, one to two days)
+Replicate costs several times what two gateways charge for the same models: Yir (yir.ai, images and video, already
+routes each job to its cheapest provider with failover; MiniMax H3 768p $0.0075/s against MiniMax's $0.08/s) and
+BeatAPI (beatapi.io, video and image models plus text models, music, speech and sound effects on one key). Both publish
+prices a program can read: Yir a Markdown page per model (`yir.ai/models/<slug>.md`) and a quote in its SDK, BeatAPI
+each capability's price with no key (Inspect) and `POST /v1/price-comparisons`.
+- **Prices checked centrally**: a scheduled job on the Beacon Cloud Worker reads both every few hours and publishes one
+  models file, each model with its price at each provider; the app reads it as it reads `data/broll-models.json` now.
+- **A router**: B-roll (and angles, image work) goes to the cheapest provider for the model, the other on failure;
+  Replicate kept as the last fallback or dropped.
+- **Beacon Cloud uses both**, through the router. **Your own key** (Settings › AI) offers one: BeatAPI, as its key also
+  covers motion graphics' text model and music.
+- **Credits stay fixed**: each action's credit cost from a ceiling price, so the numbers customers see don't move with
+  daily prices; lowered on purpose when costs fall for good (B-roll and angles likely cheaper, worth saying).
+- First a short trial on real B-roll prompts (quality, speed, failures) before switching: both resell through smaller
+  providers, so reliability, content rules and what happens to prompts and images are less clear than with Replicate.
 
 ### Agents' feedback on Beacon's tools (the user, 2026-12-02; candidate, about a day)
 
@@ -4644,6 +4770,59 @@ The server's instructions point agents at https://beaconedit.com/llms.txt for qu
 2026-12-03, `feat/beta-ready`). Agents that can't fetch web pages don't get them: bundle the site's Markdown docs as
 resources (`beacon://docs/help/<page>`), copied from `beacon-site` at build time so they match the app's version and
 work offline. Not before an agent is seen failing for want of them.
+
+### The AI panel by use (the user, 2026-12-21)
+
+Remove Silences and Remove Retakes stay, though the user leaves both to agents: customers expect them, they need no AI
+account, and agents can open their reviews. The panel lists what is used most first instead.
+
+### Send to AI: Claude, ChatGPT or copy (the user, 2026-12-21)
+"We can't have every single harness": background runs are Claude Code and Codex only, named Claude and ChatGPT in the
+picker, each shown when installed. Everything else gets one Copy for an open session, in place of the list of sessions
+that worked on the project. The last choice is still used on the next press. Run with Beacon Cloud joins them once it
+can do comments on the open project (today it uploads and gives back a separate copy).
+
+### Camera Angles and B-roll share their models (the user, 2026-12-21)
+One list (`data/broll-models.json`) in both menus; Wan 3.0 joined it. Seedance 2.5 stays the default for angles and the
+only one given the take itself. The others take Wan's route: a still from the new angle, animated at 720p, lip-synced,
+upscaled. The start picture's input is found in the model's live schema (`first_frame_image`, `start_image`, `image`,
+`images`), so a model added to the list works in both with no release. Still to do: a real angle from each of Veo,
+Seedance 2.0, FLUX 3, Kling 3.0 and 4.0 and HappyWan, judged by the user (their Replicate account; ask first).
+
+### New habits to accept, said in Settings (the user, 2026-12-21)
+A habit an agent proposes waits in Settings › Memory, below everything, so it was missed. The sidebar's Memory now says
+"N new" while any wait, and they lead the page.
+
+### Reveal in Timeline (the user, 2026-12-21)
+
+The Media Bin menu's Select on Timeline selected without scrolling; it now goes to the clips too.
+
+### Rename a clip (the user, 2026-12-21)
+
+Rename… in the clip menu gives one clip its own name on the timeline (prop group `name`, feature `labels` v2); the
+media keeps its own, renamed in the Media Bin.
+
+### Read a file's transcript (the user, 2026-12-21)
+
+A Transcript tab in the Media Bin preview (its double-click), and Show Transcript in a clip's menu: a double-click on
+the timeline is taken by groups, volume points and animations. Times are the file's, cut parts included. Read only;
+correcting words, and a transcript of the finished edit, are later.
+
+### Auphonic is Clean Audio, an AI tool (the user, 2026-12-21)
+
+Named for what it does, in the AI panel rather than Audio Effects; Auphonic is named only at its key in Settings, since
+Beacon Cloud is to do the cleaning for those signed in (not built: the cloud cleans only within a whole edit).
+Voice, a built-in choice with three settings (noise, even out, loudness), needs no preset; Save as Preset… adds one to
+the account. Before Beacon Cloud takes this Beacon, its `worker/cloud-extras.ts` must know a cleaned file by
+"(cleaned)" as well as "(Auphonic)".
+Command ids stay (`auphonic.*`, `audio.clean`), as does the item id `audio:auphonic`, which uses and learned shortcuts
+are kept by.
+
+### No prices in the app (the user, 2026-12-21)
+
+With Beacon Cloud's credits, the app shows no dollars or cents on buttons, menus, takes or messages. The limit per
+generation in Settings › AI stays (a cap the user sets, still in dollars, on their own keys), and so do the estimates
+agents read over MCP, so they can ask before spending.
 
 ### Relight the camera after the take (the user, 2026-11-04; a future feature)
 The camera's light changed after recording: a key moved to the side, warmer or

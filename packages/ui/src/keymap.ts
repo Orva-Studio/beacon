@@ -72,6 +72,7 @@ export interface ActionHost {
 export function runAction(host: ActionHost, a: Pick<ShortcutInfo, "command" | "args"> & { action?: string }) {
   if (a.action?.startsWith("learned:")) host.itemUsed(a.action.slice(8));
   if (a.command === "app.palette") replica.palette(true);
+  else if (a.command === "app.askAi") replica.askAi(replica.get().askAi ? undefined : "ask");
   else if (a.command === "app.projectSettings") replica.projectSettings(true);
   else if (a.command === "app.save") replica.confirmSaved();
   else if (a.command === "app.open") host.openDialog();

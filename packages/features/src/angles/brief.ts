@@ -38,8 +38,8 @@ export function brief(o: { view: View; move: "handheld" | "locked"; note: string
 const cameraFor = (view: View) => VIEWS[view].camera.replace("[Video1]", "the first image");
 
 /**
- * Wan's first step: one frame of the take shown again from the angle's camera (Wan 2.7 Image), since Wan 3.0 starts
- * its video on the frame it is given. A frame from the camera as it is would open every angle head on.
+ * The first step of a model that animates a still: one frame of the take shown again from the angle's camera (Wan 2.7
+ * Image), since it starts its video on the frame it is given. A frame from the camera as it is would open every angle head on.
  */
 export function stillBrief(o: { view: View; note: string; photos: number }): string {
   return [
@@ -53,7 +53,7 @@ export function stillBrief(o: { view: View; note: string; photos: number }): str
     .join(" ");
 }
 
-/** Wan's second step: the re-framed still animated (Wan 3.0), the camera kept at its angle and the person talking on. */
+/** Its second step: the re-framed still animated, the camera kept at its angle and the person talking on. */
 export function motionBrief(o: { view: View; move: "handheld" | "locked"; note: string }): string {
   return [
     "A person at their desk talking naturally, in the shot this image is: the camera stays at this angle.",

@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -36,6 +36,15 @@ test("the server stays lean: short instructions, core tools loaded, no duplicate
     expect(JSON.stringify(guide.contents[0])).toContain("## Recording");
 
     await call("project_create", { path: join(dir, "lean.beproj") });
+    // What the user attached to a comment: a long text in parts.
+    const file = "0123456789abcdef.md";
+    mkdirSync(join(dir, "lean.beproj", "attachments"));
+    writeFileSync(join(dir, "lean.beproj", "attachments", file), `${"a".repeat(40_000)}the end`);
+    const note = (await json("comment_add", { start: 0, text: "follow it", files: [{ name: "script.md", file }] })).result;
+    expect((await call("comment_files", { comment: note })).text).toContain("[7 characters more: call again with from 40000]");
+    expect((await call("comment_files", { comment: note, from: 40_000 })).text).toEndWith("\n\nthe end");
+    await call("comment_remove", { comment: note });
+
     const track = (await json("track_add", { name: "Screen" })).result;
     const [a] = await Promise.all([0, 10, 20].map(async (start) => (await json("clip_add", { type: "video", track, start, duration: 10 })).result as string));
 

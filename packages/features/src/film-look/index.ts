@@ -139,7 +139,7 @@ export const filmLook = defineFeature({
       },
       presets: PRESETS,
       importFile: { label: "Import .hlook…", extensions: ["hlook"], query: "filmLook.read", keep: KEPT },
-      tune: { label: "Auto Tune", title: "OpenAI sets the sliders, about a cent", action: "filmLook.autoTune" },
+      tune: { label: "Auto Tune", title: "OpenAI sets the sliders", action: "filmLook.autoTune" },
     },
   ],
   passes: [{ id: "film-look", wgsl, steps: ["fs_highlights", "fs_scatter_h", "fs_scatter_v", "fs_look"] }],
@@ -171,7 +171,7 @@ export const filmLook = defineFeature({
     defineAction({
       id: "filmLook.autoTune",
       description:
-        "Auto Tune: OpenAI's vision model (the user's key; GPT-6.1 Terra, about a cent) looks at three frames of the clip (`clip`, else the selected one) as it looks now and sets its Film Look's sliders, from the current values, within their ranges; `note` says what the user wants (\"warmer, less grain\"). One undo step, its label giving the cost. Runs as a job. Only when the user asks: it spends their money",
+        "Auto Tune: OpenAI's vision model (the user's key; GPT-6.1 Terra, about a cent) looks at three frames of the clip (`clip`, else the selected one) as it looks now and sets its Film Look's sliders, from the current values, within their ranges; `note` says what the user wants (\"warmer, less grain\"). One undo step. Runs as a job. Only when the user asks: it spends their money",
       args: z.strictObject({ clip: z.string().min(1).optional(), effect: z.string().min(1).optional().describe("Which Film Look on the clip; by default its first"), note: z.string().max(500).optional() }),
       resolve: ({ clip: id, effect, note }, ctx) => {
         const clip = ctx.scope.tracks.flatMap((t) => t.clips).find((c) => (id ? c.id === id : ctx.session.selection.includes(c.id)) && c.effects.some((e) => e.type === "film-look"));
@@ -197,7 +197,7 @@ export const filmLook = defineFeature({
                 env.progress(0.4, "OpenAI is looking at them");
                 const r = await tuneLook(key, frames, current, SLIDERS, note?.trim() ?? "");
                 return () => ({
-                  label: `Auto Tune Film Look ($${r.cost.toFixed(3)})`,
+                  label: "Auto Tune Film Look",
                   steps: [{ command: "effect.set", args: { clip: clip.id, effect: fx.id, params: r.params } }],
                 });
               } finally {

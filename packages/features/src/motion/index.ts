@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { closeSync, constants, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import { z } from "zod";
-import { ensureFonts, jobSignal, renderHtml } from "@beacon/media";
+import { CHROME, downloadedChrome } from "./chrome";
+import { ON_MAC, chromeOnMac, ensureFonts, jobSignal, renderHtml } from "@beacon/media";
 import {
   clipEnd,
   defineAction,
@@ -28,10 +29,12 @@ import {
 } from "@beacon/model";
 import { streamOf } from "../media";
 import { heardWords, regionOfClip, timelineSpan, trackIndex } from "../broll";
+import { askCloud, CLOUD } from "../cloud/ask";
+import type { Secrets } from "../cloud/auth";
 import { cloudSkills, followCloudSkill, isCloudSkill } from "../cloud/skills";
 import { CustomStylesSchema, styleFromFile, type CustomStyle } from "../text-file";
 import { KIND_GUIDE, KINDS, PieceSchema, tidy } from "./blocks";
-import { compose, revise, writeIdea, type Said } from "./compose";
+import { compose, revise, writeIdea, type Key, type Said } from "./compose";
 import { css, cssFamilies, page, template } from "./html";
 import { DEFAULT_LOOK, lookOf } from "./looks";
 import { BUILT_IN, builtInPreview, builtInVideo, hasPreview, hasVideo, keyOfPreview, PREVIEW_SECONDS, previewKey, readPreview, SAMPLE, SAMPLE_SAID, SHAPES, VIDEO_SIZE, videoFile, writePreview, type Shape } from "./styles";
@@ -45,7 +48,7 @@ const OPENAI = "openai-api-key";
 const ANTHROPIC = "anthropic-api-key";
 const OPENROUTER = "openrouter-api-key";
 /** Who writes it, as the user reads it. */
-const WHO: Record<string, string> = { openai: "OpenAI", claude: "Claude", gemini: "Gemini", apple: "Apple's on-device model" };
+const WHO: Record<string, string> = { "beacon-cloud": "Beacon Cloud", openai: "OpenAI", claude: "Claude", gemini: "Gemini", apple: "Apple's on-device model" };
 /** Who writes motion graphics: its own choice, in Settings › AI, apart from B-roll's planner. */
 const PLANNER = "motionPlanner";
 /** A placeholder added at the playhead lasts this long. */
@@ -227,8 +230,10 @@ function saidUnder(clip: Clip, ctx: ActionContext): Said {
   };
 }
 
-const key = (env: { secret: (id: string) => Promise<string | undefined> }, planner: string) => async () =>
-  planner === "claude"
+const key = (env: Secrets & Required<Pick<Secrets, "secret">>, planner: string) => async (): Promise<Key> =>
+  planner === CLOUD
+    ? async (body: object) => (await askCloud(env, "motion", body)).message
+  : planner === "claude"
     ? ((await env.secret(ANTHROPIC)) ?? fail("no Anthropic API key: add one in Settings › AI, or choose another maker in Settings › AI"))
     : planner === "gemini"
       ? ((await env.secret(OPENROUTER)) ?? fail("no OpenRouter API key (Gemini): add one in Settings › AI, or choose another maker in Settings › AI"))
@@ -247,6 +252,15 @@ function drawing(clip: Clip, ctx: Pick<ActionContext, "project" | "registry">, k
 }
 
 /** A composition drawn into the project's media/Motion graphics folder, its page kept beside it, as `asset.add` takes it. */
+/** The Chrome that draws motion graphics on this Mac (the user's, else the one downloaded), as `renderHtml` takes it. */
+function chromeOf(env: Pick<TaskEnv, "resource">): { chrome?: string } {
+  const chrome = chromeOnMac(downloadedChrome(env.resource(CHROME.id)));
+  return chrome ? { chrome } : {};
+}
+
+/** Whether Chrome draws this graphic: off a Mac always (Chromium), on one when it has Chrome. */
+const drawnByChrome = (env: Pick<TaskEnv, "resource">) => !ON_MAC || !!chromeOf(env).chrome;
+
 async function draw(env: TaskEnv, html: string, d: ReturnType<typeof drawing>, name: string, progress: (f: number) => void): Promise<Omit<Asset, "id">> {
   const dir = join(env.mediaDir, "Motion graphics");
   mkdirSync(dir, { recursive: true });
@@ -266,7 +280,7 @@ async function draw(env: TaskEnv, html: string, d: ReturnType<typeof drawing>, n
   await ensureFonts([...cssFamilies(html), d.look.heading.font, d.look.body.font, d.fallbackFont]);
   const doc = page(html, d);
   writeFileSync(out.replace(/\.mov$/, ".html"), doc);
-  await renderHtml({ html: doc, width: d.width, height: d.height, fps: FPS, seconds: d.length, out, progress });
+  await renderHtml({ html: doc, width: d.width, height: d.height, fps: FPS, seconds: d.length, out, progress, ...chromeOf(env) });
   const asset = await env.asset(out, "video");
   return { ...asset, name: `Motion graphic: ${name.slice(0, 60)}` };
 }
@@ -653,7 +667,7 @@ const preview = defineAction({
             // Under its name only once whole: a recording cut short would pass for one.
             const part = out.replace(/\.mp4$/, ".part.mp4");
             try {
-              await renderHtml({ html: pageOf(html, d), width: d.width, height: d.height, fps: FPS, seconds: d.length, out: part, preview: VIDEO_SIZE[shape] });
+              await renderHtml({ html: pageOf(html, d), width: d.width, height: d.height, fps: FPS, seconds: d.length, out: part, preview: VIDEO_SIZE[shape], ...chromeOf(env) });
               renameSync(part, out);
             } finally {
               rmSync(part, { force: true });
@@ -684,7 +698,7 @@ const preview = defineAction({
               if (found.cloud ? "updated" in skill && String(skill.updated) !== found.version : skill.text !== found.version)
                 throw new Error(`${found.name} changed while its preview waited: make it again`);
               env.progress(0.05, `${WHO[planner] ?? planner} is making ${found.name}`);
-              const html = await compose({ prompt: SAMPLE, said: SAMPLE_SAID, width: d.width, height: d.height, length: d.length, look: d.look, skill }, planner, key(env, planner), { cost: 0 });
+              const html = await compose({ prompt: SAMPLE, said: SAMPLE_SAID, width: d.width, height: d.height, length: d.length, look: d.look, skill, chrome: drawnByChrome(env) }, planner, key(env, planner), { cost: 0 });
               // As draw() does: the page embeds only fonts already here.
               await ensureFonts([...cssFamilies(html), d.look.heading.font, d.look.body.font, d.fallbackFont]);
               writePreview(named, shape, html);
@@ -706,8 +720,11 @@ const make = defineAction({
   id: "motion.make",
   description:
     "Make a motion graphics clip (`clip`, else the selected one) from its prompt (Auto's or Manual's; still empty, the words said under it): the model chosen in Settings › AI writes it as an HTML composition, the clip's Look its default design, timed to the words said (OpenAI or Claude designs it; Apple's on-device model picks a title, lower third, number, list or text for a template), with a background of its own unless the prompt asks for alpha (transparent, no background), and WebKit draws it at the size of the clip's box, with its transparency, into the project's media/Motion graphics folder; shown in the clip as a new take with who made it (`by`) and what it was charged (`cost`, dollars), one undo step. Runs as a job",
-  args: z.strictObject({ clip: z.string().min(1).optional() }),
-  resolve: ({ clip: id }, ctx) => {
+  args: z.strictObject({
+    clip: z.string().min(1).optional(),
+    maker: z.literal(CLOUD).optional().describe("Made by Beacon Cloud on the user's credits instead of the model chosen in Settings › AI: only when the user asks"),
+  }),
+  resolve: ({ clip: id, maker }, ctx) => {
     const clip = targets(ctx, id ? [id] : undefined)[0]!;
     const m = motionOf(clip)!;
     const state = motionState(ctx.session);
@@ -715,7 +732,7 @@ const make = defineAction({
     const said = saidUnder(clip, ctx);
     const prompt = (m.source === "auto" ? m.prompt : m.manual).trim() || said.words.map((w) => w.text).join(" ");
     if (!prompt) throw new Error("the clip has no prompt and nothing is said under it: type a prompt (Manual)");
-    const planner = String(ctx.pref(PLANNER));
+    const planner = maker ?? String(ctx.pref(PLANNER));
     const reference = m.reference ? ctx.project.assets[m.reference]?.path : undefined;
     if (reference && planner === "apple") throw new Error("a reference image needs OpenAI or Claude to make it: choose one in Settings › AI, or remove the image");
     const d = drawing(clip, ctx, false);
@@ -732,7 +749,7 @@ const make = defineAction({
           const web = { progress: (stage: string) => env.progress(0.15, stage) };
           // Apple's model takes no style: not fetched from Beacon Cloud, so an offline Make still works.
           const skill = planner === "apple" ? undefined : await followed(m, kept, env);
-          const html = await compose({ prompt, said, width: d.width, height: d.height, length: d.length, look: d.look, ...(reference ? { reference } : {}), ...(skill ? { skill } : {}) }, planner, key(env, planner), meter, web);
+          const html = await compose({ prompt, said, width: d.width, height: d.height, length: d.length, look: d.look, chrome: drawnByChrome(env), ...(reference ? { reference } : {}), ...(skill ? { skill } : {}) }, planner, key(env, planner), meter, web);
           env.progress(0.3, "Drawing it");
           const asset = await draw(env, html, d, prompt, (f) => env.progress(0.3 + f * 0.65, "Drawing it"));
           env.progress(1, "Made");
@@ -783,7 +800,7 @@ const reviseAction = defineAction({
           const web = { progress: (stage: string) => env.progress(0.15, stage) };
           // Apple's model takes no style: not fetched from Beacon Cloud, so an offline Make still works.
           const skill = planner === "apple" ? undefined : await followed(m, kept, env);
-          const html = await revise({ prompt: brief, said, width: d.width, height: d.height, length: d.length, look: d.look, ...(skill ? { skill } : {}) }, take.html, note, planner, key(env, planner), meter, web);
+          const html = await revise({ prompt: brief, said, width: d.width, height: d.height, length: d.length, look: d.look, chrome: drawnByChrome(env), ...(skill ? { skill } : {}) }, take.html, note, planner, key(env, planner), meter, web);
           env.progress(0.3, "Drawing it");
           const name = `Revised: ${note}`;
           const asset = await draw(env, html, d, name, (f) => env.progress(0.3 + f * 0.65, "Drawing it"));
@@ -977,6 +994,7 @@ export const motion = defineFeature({
   commands,
   sessionCommands,
   actions: [add, refer, write, make, reviseAction, code, render, preview],
+  resources: [CHROME],
   secrets: [
     { id: ANTHROPIC, title: "Anthropic API key" },
     { id: OPENROUTER, title: "OpenRouter API key" },
@@ -988,8 +1006,8 @@ export const motion = defineFeature({
       description: "Who writes motion graphics (Make) and their Auto prompts: OpenAI (the default), Claude, Gemini or Apple's model; picked in Settings › AI",
       options: [
         { id: "apple", title: "Apple, on this Mac", description: "Templates only: free, offline, plain" },
-        { id: "openai", title: "OpenAI", description: "Designs anything. About $0.10–0.20 a Make, on your key", secret: OPENAI, online: true },
-        { id: "claude", title: "Claude", description: "Designs anything. About $0.20–0.35 a Make, on your key", secret: ANTHROPIC, online: true },
+        { id: "openai", title: "OpenAI", description: "Designs anything, on your key", secret: OPENAI, online: true },
+        { id: "claude", title: "Claude", description: "Designs anything, on your key", secret: ANTHROPIC, online: true },
         { id: "gemini", title: "Gemini", description: "Designs anything, through OpenRouter, on your key", secret: OPENROUTER, online: true },
       ],
       default: "openai",

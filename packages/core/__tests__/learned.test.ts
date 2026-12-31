@@ -172,3 +172,17 @@ test("a leader shortcut of Beacon's or the user's unused for 14 days of editing 
   for (const id of third.ids) config.memoryChange({ leader: { used: id } }, day(15, 3));
   expect(config.memory(day(15, 4)).shortcuts.ask?.ids).not.toEqual(third.ids);
 });
+
+// The leader popup shows at most 12 rows, those used latest (the user, 2026-12-20): it needs each one's last day.
+test("a leader shortcut's use gives it the day it was last used, once a day, and the shortcut list is sent again", () => {
+  const sent: string[] = [];
+  const config = new AppConfig(join(dir, "last-used"), createRegistry(), { get: async () => undefined, set: async () => {} }, (e) => {
+    if (e.kind === "shortcuts") sent.push(e.shortcuts.find((s) => s.id === "edit.deleteAudio")?.lastUsed ?? "");
+  });
+  const lastUsed = () => config.shortcuts().find((s) => s.id === "edit.deleteAudio")!.lastUsed;
+  expect(lastUsed()).toBeUndefined();
+  config.memoryChange({ leader: { used: "edit.deleteAudio" } }, day(3));
+  config.memoryChange({ leader: { used: "edit.deleteAudio" } }, day(3, 1));
+  expect(lastUsed()).toBe(dayOf(day(3)));
+  expect(sent).toEqual([dayOf(day(3))]);
+});

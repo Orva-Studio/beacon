@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { chordId, eventChordId, leaderOf, rationalToNumber, ticksToSeconds, trackName, type Project, type Session } from "@beacon/model";
+import { chordId, eventChordId, leaderOf, rationalToNumber, ticksToSeconds, trackName, type CommentFile, type Project, type Session } from "@beacon/model";
 import { match, menuKey, runAction, sequenceStep, useKeymap, useShortcutTip, type ActionHost } from "./keymap";
 import { LeaderKeys } from "./leader";
 import { ErrorReportsNotice } from "./error-reports";
@@ -7,7 +7,7 @@ import { Palette } from "./palette";
 import { acceptFiles, BEACON_CLIPS, droppedFiles, pastedImage } from "./drop";
 import type { AiTargets } from "@beacon/core";
 import type { DroppedFile, EffectPreview, Narrating, RunReply, TileMenu } from "./rpc";
-import { replica, useView } from "./store";
+import { replica, reviewOpen, useView } from "./store";
 import { preloadFonts, Properties } from "./properties";
 import { ToolPanel, ToolRail } from "./sidebar";
 import { Timeline } from "./timeline";
@@ -28,7 +28,9 @@ import { clock } from "./time";
 import { reviewOf, SilenceReviewPanel, useSilences } from "./remove-silences";
 import { AuphonicPanel, auphonicReviewOf, TaskToasts } from "./auphonic";
 import { AgentActivity } from "./agent-activity";
-import { SendToAi, SendToAiPicker } from "./send-to-ai";
+import { SendToAi, SendToAiPicker, sendToAi } from "./send-to-ai";
+import type { CloudAccount } from "@beacon/features";
+import { AskAiButton, AskAiPanel, useCloudAccount } from "./ask-ai";
 import { clipComment, newComment } from "./comment-editor";
 import { LearnedToasts } from "./learned";
 import { MusicPanel, musicReviewOf, popInMarks, suggestionMarks, usePopIns } from "./music";
@@ -94,6 +96,8 @@ export interface Host extends ActionHost, ExportHost, RecordHost, SettingsHost, 
   aiTargets(): Promise<AiTargets>;
   /** Starts a run of an AI app on these comments: its job id. */
   aiRun(app: string, comments: string[]): Promise<string>;
+  /** Copies a file into the project, to go on a comment (`comment.add`'s `files`); throws what is wrong with it. */
+  attachFile(file: { name?: string; path?: string; data?: string }): Promise<CommentFile>;
   /** Opens a finished run's session again in Terminal. */
   aiResume(job: string): void;
 }
@@ -176,6 +180,12 @@ export function App({ host }: { host: Host }) {
   }, []);
 
   useEffect(() => {
+    // Send to AI (⌘⇧J) as its button does; the rest as their keys and menu items run them.
+    const act = (b: Parameters<typeof runAction>[1]) => {
+      const project = replica.get().project;
+      if (b.command === "app.sendToAi") return project ? void sendToAi(host, project) : undefined;
+      runAction(host, b);
+    };
     const onKey = (e: KeyboardEvent) => {
       // The leader key never goes in a number: in a value box it starts a sequence, the box left as a click away leaves it.
       const numberLeader = eventChordId(e) === chordId(leaderOf(replica.get().shortcuts)) && e.target instanceof HTMLInputElement && e.target.matches("[data-number-box]");
@@ -193,7 +203,7 @@ export function App({ host }: { host: Host }) {
           if (next.binding) {
             // A learned one counts through its item; Beacon's and the user's by action, so the unused can be asked about.
             if (next.binding.action && !next.binding.action.startsWith("learned:")) host.memoryChange({ leader: { used: next.binding.action } });
-            runAction(host, next.binding);
+            act(next.binding);
           }
           return;
         }
@@ -225,6 +235,8 @@ export function App({ host }: { host: Host }) {
       e.preventDefault();
       // A held ⌫ deletes once: its repeats would go on to what is selected next (the clip, once an effect's ⌫ took the effect).
       if (e.repeat && (b.command === "edit.delete" || b.command === "edit.rippleDelete")) return;
+      // A review behind the AI panel can't be seen: ⎋ goes back to it, and ↩ doesn't apply it.
+      if (b.command.startsWith("reviews.") && replica.get().askAi && reviewOpen(replica.get().session)) return b.command === "reviews.cancel" ? replica.askAi(undefined) : undefined;
       // Silences selected on the timeline: ⌫ cuts them.
       const reviews = replica.get().session?.features.transcript as { silences?: { selected: number[] } } | undefined;
       if (b.command === "edit.delete" && reviews?.silences?.selected.length) return host.run("silences.apply");
@@ -234,7 +246,7 @@ export function App({ host }: { host: Host }) {
         const first = replica.get().session?.selection[0];
         return first ? clipComment(first) : replica.status("Select a clip to comment on");
       }
-      runAction(host, b);
+      act(b);
     };
     // ⌘X/⌘C/⌘V arrive as clipboard events, from the keys or the Edit menu's roles alike; text fields keep theirs.
     const onClipboard = (e: ClipboardEvent) => {
@@ -257,11 +269,14 @@ export function App({ host }: { host: Host }) {
 
   const [dragged, setTimelineShare] = useState<number>();
   const timelineShare = dragged ?? init?.timelineShare ?? TIMELINE_SHARE;
+  const askAi = useView((v) => v.askAi);
+  // Asked again as the panel opens, so the ring and Credits are fresh after an edit was charged.
+  const cloudAccount = useCloudAccount(host, askAi);
 
   return (
     <EyedropperContext.Provider value={EYEDROPPER}>
       <div className="flex h-screen flex-col gap-gutter bg-app px-gutter pb-gutter text-body text-text select-none">
-        <TopBar name={opened?.name} project={project} session={session} host={host} status={status} saved={saved} preparing={making ? { done: prepared, total: prepared + making } : undefined} effectPreparing={effectPreparing} />
+        <TopBar name={opened?.name} project={project} session={session} host={host} status={status} saved={saved} preparing={making ? { done: prepared, total: prepared + making } : undefined} effectPreparing={effectPreparing} cloudAccount={cloudAccount} />
         <div className="flex min-h-0 flex-1 gap-gutter">
           <ToolRail session={session} host={host} />
           {session?.panels.tool && project && <ToolPanel tool={session.panels.tool} project={project} init={init} thumbs={thumbs} waveforms={waveforms} host={host} />}
@@ -269,7 +284,11 @@ export function App({ host }: { host: Host }) {
             <CanvasArea host={host} project={project} session={session} clipTypes={init?.clipTypes ?? {}} />
             {project && session && <Transport project={project} session={session} host={host} />}
           </div>
-          {session?.panels.properties &&
+          {/* In front of whatever has the column (a review stays open behind it), and with the properties hidden too. */}
+          {session && project && askAi ? (
+            <AskAiPanel project={project} host={host} account={cloudAccount} />
+          ) : (
+            session?.panels.properties &&
             project &&
             (auphonicReviewOf(session) ? (
               <AuphonicPanel project={project} session={session} host={host} init={init} />
@@ -281,7 +300,8 @@ export function App({ host }: { host: Host }) {
               <RetakeReviewPanel project={project} session={session} host={host} found={retakes} />
             ) : (
               <Properties project={project} session={session} host={host} init={init} />
-            ))}
+            ))
+          )}
         </div>
         {project && session && <TimelineDivider share={timelineShare} set={setTimelineShare} host={host} />}
         {project && session ? (
@@ -424,7 +444,7 @@ function NarrationBar({ narrating, host }: { narrating: Narrating; host: Host })
   );
 }
 
-function TopBar({ name, project, session, host, status, saved, preparing, effectPreparing }: { name?: string; project?: Project; session?: Session; host: Host; status: string; saved?: boolean; preparing?: { done: number; total: number }; effectPreparing?: string }) {
+function TopBar({ name, project, session, host, status, saved, preparing, effectPreparing, cloudAccount }: { name?: string; project?: Project; session?: Session; host: Host; status: string; saved?: boolean; preparing?: { done: number; total: number }; effectPreparing?: string; cloudAccount?: CloudAccount }) {
   const zoom = session?.canvas.zoom ?? "fit";
   const { layouts } = useSafeAreas(host, project, session);
   const narrating = useView((v) => v.narrating);
@@ -472,6 +492,7 @@ function TopBar({ name, project, session, host, status, saved, preparing, effect
           {typeof zoom === "number" && !CANVAS_ZOOMS.includes(zoom) && <option value={zoom}>{zoom}%</option>}
         </Select>
       )}
+      {project && session && <AskAiButton account={cloudAccount} />}
     </div>
   );
 }
@@ -525,19 +546,13 @@ function CanvasArea({ host, project, session, clipTypes }: { host: Host; project
 }
 
 const TOOL_ICONS: Record<string, IconName> = {
-  undo: "arrow-counter-clockwise",
-  redo: "arrow-clockwise",
-  cut: "scissors",
-  copy: "copy",
-  paste: "clipboard-text",
   split: "split-horizontal",
   snapshot: "camera",
 };
 
-/** The toolbar above the timeline: undo, redo, cut, copy, paste, split, snapshot, then Send to AI and the timeline zoom. */
+/** The toolbar above the timeline: split and snapshot (undo, redo, cut, copy and paste are keys and the Edit menu), then Send to AI and the timeline zoom. */
 function Toolbar({ project, session, host }: { project: Project; session: Session; host: Host }) {
   const tip = useShortcutTip();
-  const some = session.selection.length > 0 || !!session.range;
   const tool = (name: string, title: string, onClick: () => void, enabled = true) => (
     <Button look="icon" title={title} disabled={!enabled} onClick={onClick}>
       <Icon name={TOOL_ICONS[name]!} />
@@ -554,12 +569,6 @@ function Toolbar({ project, session, host }: { project: Project; session: Sessio
           <span className="rounded-sm bg-control px-2 py-0.5 font-semibold text-text-strong">Group</span>
         </div>
       )}
-      {tool("undo", `Undo${tip("project.undo")}`, () => host.undo())}
-      {tool("redo", `Redo${tip("project.redo")}`, () => host.redo())}
-      <div className="mx-1.5 h-4 w-px bg-divider" />
-      {tool("cut", `Cut${tip("edit.cut")}`, () => host.run("edit.cut"), some)}
-      {tool("copy", `Copy${tip("edit.copy")}`, () => host.run("edit.copy"), some)}
-      {tool("paste", `Paste${tip("edit.paste")}`, () => host.run("edit.paste"), !!session.clipboard)}
       {tool("split", `Split${tip("edit.split")}`, () => host.run("edit.split"))}
       {tool("snapshot", "Snapshot the frame to the Media Bin", () => host.captureFrame())}
       <div className="flex-1" />

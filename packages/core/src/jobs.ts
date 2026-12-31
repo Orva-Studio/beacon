@@ -97,6 +97,13 @@ export class Jobs {
     return { ...j.info, elapsed: Number(((performance.now() - j.started) / 1000).toFixed(1)) };
   }
 
+  /** Ends as the job does: throws why it failed. */
+  done(id: string): Promise<unknown> {
+    const j = this.#jobs.get(id);
+    if (!j) throw new Error(`no job "${id}"`);
+    return j.done;
+  }
+
   list(): JobInfo[] {
     return [...this.#jobs.keys()].map((id) => this.info(id));
   }

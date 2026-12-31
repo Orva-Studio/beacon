@@ -1,19 +1,22 @@
+import { CommentPresets } from "./comment-presets";
 import { useEffect, useState } from "react";
 import { KeptLooksSchema, type KeptLook } from "@beacon/model";
 import { Button, Check, DeviceSelect, Modal, NumberBox, RenameField, Select, SettingsRow as Row } from "./controls";
 import { AiSettings, type WaitingChoice } from "./ai-settings";
-import { ERROR_REPORTS_TEXT } from "./error-reports";
+import { ERROR_REPORTS_TEXT, USAGE_REPORTS_TEXT } from "./error-reports";
 import { syncKey, withPatch, type AppSettings, type CameraSync, type RecordDevices, type SettingsPatch, type SettingsSheet, type SettingsTab } from "./rpc";
 import { CameraSyncControl, type SyncCheckHost } from "./sync-check";
 import { replica, useView } from "./store";
 import { TranscriptsSettings, type TranscriptsHost } from "./transcripts-settings";
 import { ShortcutsSettings, type ShortcutsHost } from "./shortcuts-settings";
+import type { Host } from "./app";
 import { MemorySettings, type MemoryHost } from "./memory-settings";
 
 export interface SettingsHost extends SyncCheckHost, TranscriptsHost, ShortcutsHost, MemoryHost {
   run(command: string, args?: unknown, label?: string): void;
   appQuery(name: string, args?: unknown): Promise<unknown>;
   setAppSettings(patch: SettingsPatch): void;
+  aiTargets: Host["aiTargets"];
   proxySpace(): Promise<number>;
   deleteAllProxies(): Promise<number>;
   chooseFolder(start: string): Promise<string | null>;
@@ -61,6 +64,8 @@ function SettingsWindow({ app: { tab: opening, devices, resources, preferences, 
     host.setAppSettings(patch);
   };
   const close = () => replica.settings(undefined);
+  // Agents' proposed habits, waiting for the user to accept or dismiss them.
+  const proposed = useView((v) => v.memory?.proposals.length ?? 0);
   const [prefs, setPrefs] = useState(preferences);
   const transcriber = prefs?.find((p) => p.id === "transcriber");
   const judge = prefs?.find((p) => p.id === "retake-judge");
@@ -78,8 +83,13 @@ function SettingsWindow({ app: { tab: opening, devices, resources, preferences, 
       <div className="flex gap-4" style={{ height: HEIGHT }} data-settings-window>
         <nav className="flex w-36 shrink-0 flex-col gap-0.5 border-r border-divider pr-3" data-settings-nav>
           {SECTIONS.map((x) => (
-            <button type="button" key={x.id} className={`rounded-md px-3 py-1.5 text-left ${tab === x.id ? "bg-control text-text-strong" : "text-text-muted hover:bg-item-hover hover:text-text-strong"}`} onClick={() => setTab(x.id)} data-section={x.id}>
+            <button type="button" key={x.id} className={`flex items-center justify-between rounded-md px-3 py-1.5 text-left ${tab === x.id ? "bg-control text-text-strong" : "text-text-muted hover:bg-item-hover hover:text-text-strong"}`} onClick={() => setTab(x.id)} data-section={x.id}>
               {x.title}
+              {x.id === "memory" && proposed > 0 && (
+                <span className="rounded-full bg-accent-wash px-2 py-0.5 text-caption font-medium text-accent" title="Proposed by agents: accept or dismiss" data-memory-new>
+                  {proposed} new
+                </span>
+              )}
             </button>
           ))}
         </nav>
@@ -114,6 +124,9 @@ function SettingsWindow({ app: { tab: opening, devices, resources, preferences, 
               </Row>
               <Row label="Error Reports" hint={ERROR_REPORTS_TEXT}>
                 <Check label="Send error reports" checked={settings.errorReports !== false} onChange={(on) => update({ errorReports: on, errorReportsNoticed: true })} data-error-reports />
+              </Row>
+              <Row label="Usage Reports" hint={USAGE_REPORTS_TEXT}>
+                <Check label="Send usage reports" checked={settings.usageReports !== false} onChange={(on) => update({ usageReports: on, usageReportsNoticed: true })} data-usage-reports />
               </Row>
               <Row label="Make Proxies For" hint="Faster scrubbing. Off: Media › Proxy Video.">
                 <div className="flex flex-col gap-1.5" data-auto-proxy>
@@ -158,6 +171,15 @@ function SettingsWindow({ app: { tab: opening, devices, resources, preferences, 
                   }}
                 />
               )}
+              {prefs?.some((p) => p.id === "commentPresets") && (
+                <CommentPresets
+                  value={prefs.find((p) => p.id === "commentPresets")!.value}
+                  save={async (value) => {
+                    const r = await host.setPreference("commentPresets", value);
+                    if (r.ok && r.result) setPrefs(r.result);
+                  }}
+                />
+              )}
             </div>
           )}
           {tab === "recording" && <RecordingSettings devices={devices} settings={settings} update={update} host={host} />}
@@ -186,8 +208,11 @@ function SettingsWindow({ app: { tab: opening, devices, resources, preferences, 
               changed={setPrefs}
               keySet={(id, set) => setKeys((all) => all?.map((k) => (k.id === id ? { ...k, set } : k)))}
               waiting={waiting}
+              askWith={(run) => (update({ sendToAi: { run } }), replica.aiChosen(run))}
               // Opened straight to AI (a missing key's Open Settings…, an agent): Your Keys; browsed to: Beacon Cloud.
               start={opening === "ai" ? "keys" : "cloud"}
+              chrome={resources?.find((r) => r.id === "chrome-renderer")}
+              close={close}
             />
           )}
           {tab === "memory" && <MemorySettings host={host} />}

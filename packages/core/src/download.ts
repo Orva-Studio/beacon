@@ -31,5 +31,15 @@ export async function download(def: ResourceDef, path: string, progress: (f: num
     rmSync(part, { force: true });
     throw new Error(`${def.title}: the download's SHA-256 is ${got}, not ${def.sha256}; nothing was kept`);
   }
-  renameSync(part, path);
+  if (!def.unzip) return renameSync(part, path);
+  // Unpacked beside it, then moved into place whole: a stopped unpack never leaves a half app where it is looked for.
+  const unpacking = `${path}.unpacking`;
+  rmSync(unpacking, { recursive: true, force: true });
+  try {
+    await runTool(["/usr/bin/ditto", "-x", "-k", part, unpacking]);
+    renameSync(unpacking, path);
+  } finally {
+    rmSync(unpacking, { recursive: true, force: true });
+    rmSync(part, { force: true });
+  }
 }

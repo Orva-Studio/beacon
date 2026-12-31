@@ -130,7 +130,7 @@ export async function serveUi(project: string, opts: { cacheDir?: string; closed
         if (msg.type === "setPreference" || msg.type === "setSecret") menus.push(msg.type === "setPreference" ? `setPreference:${p.id}=${p.value}` : `setSecret:${p.id}=${p.value === null ? "removed" : "set"}`);
         if (shared[msg.type]) result = await shared[msg.type]!(p as never);
         else if (msg.type === "init") {
-          result = { ...(await initPayload(core)), opened: shown ? await opened(ws) : undefined, recent: opts.recent ?? [], projectsFolder: "/Users/someone/Movies/Beacon", socket: "", errorReportsNotice: reports.notice && !(await core.settings()).errorReportsNoticed };
+          result = { ...(await initPayload(core)), opened: shown ? await opened(ws) : undefined, recent: opts.recent ?? [], projectsFolder: "/Users/someone/Movies/Beacon", socket: "", errorReportsNotice: reports.notice && !(await core.settings()).errorReportsNoticed, usageReportsNotice: reports.notice && !(await core.settings()).usageReportsNoticed };
         }
         else if (msg.type === "resync") result = await opened(ws);
         // No thumbnails here (the app's main process makes them): the waveforms, as the app sends them.

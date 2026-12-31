@@ -210,6 +210,7 @@ function clipSummary(project: Project, registry: FeatureRegistry, clip: Clip, de
   return {
     id: clip.id,
     type: clip.type,
+    ...((name) => (name ? { name } : {}))((clip.props.name as { text?: string } | undefined)?.text),
     start: s(clip.start),
     end: s(clip.start + clip.duration),
     mediaStart: s(clip.mediaStart ?? 0),
@@ -257,7 +258,7 @@ function describe(project: Project): string {
     if (rest.length) lines.push(`    … ${rest.length} more, ${s(rest[0]!.start)}-${s(Math.max(...rest.map((c) => c.start + c.duration)))}s: timeline_clips with from/to or track "${t.id}"`);
   }
   if (project.sections.length) lines.push(`sections: ${project.sections.map((x) => `${x.id} "${x.name}" ${s(x.start)}-${s(x.end)}s`).join(", ")}`);
-  if (project.comments.length) lines.push(`comments: ${project.comments.map((c) => `${c.id} ${s(c.start)}${c.end !== undefined ? `-${s(c.end)}` : ""}s ${JSON.stringify(c.text)}`).join(", ")}`);
+  if (project.comments.length) lines.push(`comments: ${project.comments.map((c) => `${c.id} ${s(c.start)}${c.end !== undefined ? `-${s(c.end)}` : ""}s ${JSON.stringify(c.text)}${c.files ? ` (${c.files.length} attached: comment_files reads ${c.files.length === 1 ? "it" : "them"})` : ""}`).join(", ")}`);
   return lines.join("\n");
 }
 
@@ -325,6 +326,11 @@ const queries = [
   }),
 ];
 
+/** The comment presets' preference: a JSON list of comment texts. */
+export const COMMENT_PRESETS = "commentPresets";
+/** The user's most repeated comments (2026-12-22), the list a new user starts with. */
+export const DEFAULT_COMMENT_PRESETS = ["Extend this clip by a second.", "Extend this clip by two seconds.", "Add a motion graphic here based on what I say.", "Zoom in on each one as I mention it."];
+
 /** Generic timeline editing: tracks, clips, ripple deletes, animation blocks, effects, sections and comments. */
 export const timeline = defineFeature({
   id: "timeline",
@@ -343,6 +349,15 @@ export const timeline = defineFeature({
       description: "How a new animation (Add Animation, ⇧A, an animation tile) moves; picking an easing on an animation makes it the one new animations take",
       options: EASINGS,
       default: "easeInOut",
+    },
+    {
+      id: COMMENT_PRESETS,
+      title: "Comment presets",
+      description:
+        "Comments the user writes often, for every project: the clip menu's Comment Presets adds one on the clicked clips at once (one ending in … opens the comment box with its text to finish); edited in Settings › General",
+      options: [],
+      schema: z.array(z.string().trim().min(1).max(500)).max(30),
+      default: JSON.stringify(DEFAULT_COMMENT_PRESETS),
     },
   ],
 });

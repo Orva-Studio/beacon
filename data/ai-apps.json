@@ -52,43 +52,6 @@
         "mcp_servers.beacon.default_tools_approval_mode=\"approve\"",
         "{prompt}"
       ]
-    },
-    {
-      "id": "opencode",
-      "name": "OpenCode",
-      "bin": "opencode",
-      "args": [
-        "run",
-        "{prompt}"
-      ],
-      "files": {
-        "opencode.json": "{\"mcp\":{\"beacon\":{\"type\":\"local\",\"command\":{mcpArgvJson},\"enabled\":true}},\"tools\":{\"*\":false,\"beacon_*\":true},\"permission\":{\"edit\":\"deny\",\"bash\":\"deny\",\"webfetch\":\"deny\"}}"
-      }
-    },
-    {
-      "id": "grok",
-      "name": "Grok Build",
-      "bin": "grok",
-      "args": [
-        "-p",
-        "{prompt}",
-        "--trust",
-        "--session-id",
-        "{session}",
-        "--disable-web-search",
-        "--tools",
-        "search_tool,use_tool",
-        "--allow",
-        "mcp__beacon"
-      ],
-      "files": {
-        ".grok/config.toml": "[mcp_servers.beacon]\ncommand = {mcpCommandJson}\nargs = {mcpArgsJson}\n"
-      },
-      "resume": [
-        "--resume",
-        "{session}"
-      ],
-      "sharedFolder": true
     }
   ]
 }

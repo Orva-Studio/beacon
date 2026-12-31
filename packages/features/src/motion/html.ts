@@ -46,6 +46,27 @@ const EASE: Record<Look["easing"], string> = {
   backOut: "cubic-bezier(0.34, 1.56, 0.64, 1)",
 };
 
+/** Averages pictures of a three.js scene, its lights moved over their area: shadows as soft as a softbox's. In the contract as code to paste. */
+export const STUDIO = `const studio = (renderer, scene, camera, lamps, n = 8) => { // lamps: [{ light, width, height }], each a shadow-casting SpotLight at its softbox's middle
+  const { width: W, height: H } = renderer.domElement, type = THREE.HalfFloatType, one = new THREE.WebGLRenderTarget(W, H, { type }), sum = new THREE.WebGLRenderTarget(W, H, { type, depthBuffer: false });
+  const flat = new THREE.Scene(), eye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), tone = renderer.toneMapping;
+  const pass = (t, k, end, more) => new THREE.ShaderMaterial({ uniforms: { t: { value: t }, k: { value: k } }, vertexShader: "varying vec2 u; void main() { u = uv; gl_Position = vec4(position.xy, 0., 1.); }", fragmentShader: "uniform sampler2D t; uniform float k; varying vec2 u; void main() { gl_FragColor = texture2D(t, u) * k;" + end + "}", depthTest: false, depthWrite: false, ...more });
+  const add = pass(one.texture, 1 / n, "", { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor }), show = pass(sum.texture, 1, "\\n#include <tonemapping_fragment>\\n#include <colorspace_fragment>\\n", { transparent: true, blending: THREE.NoBlending });
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), add), up = new THREE.Vector3(0, 1, 0), at = lamps.map((l) => l.light.position.clone());
+  const h = (i, b) => { let f = 1, v = 0; for (; i > 0; i = Math.floor(i / b)) v += (f /= b) * (i % b); return v - 0.5; };
+  flat.add(quad); renderer.autoClear = false;
+  return () => { // instead of renderer.render(scene, camera)
+    renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(sum); renderer.clear();
+    for (let i = 1; i <= n; i++) {
+      lamps.forEach(({ light, width, height }, k) => { const d = light.target.position.clone().sub(at[k]).normalize(), x = d.clone().cross(up).normalize(), y = x.clone().cross(d); light.position.copy(at[k]).addScaledVector(x, h(i, k % 2 ? 5 : 2) * width).addScaledVector(y, h(i, k % 2 ? 7 : 3) * height); });
+      camera.setViewOffset(W, H, h(i, 2), h(i, 3), W, H);
+      renderer.setRenderTarget(one); renderer.clear(); renderer.render(scene, camera);
+      quad.material = add; renderer.setRenderTarget(sum); renderer.render(flat, eye);
+    }
+    renderer.toneMapping = tone; renderer.setRenderTarget(null); renderer.clear(); quad.material = show; renderer.render(flat, eye);
+  };
+};`;
+
 /**
  * What a composition may use, and what Beacon draws around it: told to the AI that writes one, and kept in step with
  * `page`'s style and runtime.
@@ -65,6 +86,12 @@ Animate, every way seekable (Beacon seeks the page to each frame's time; there i
 No requestAnimationFrame, timers, transitions, Date.now() or Math.random(): they don't follow the seek. Randomness comes from a seeded generator (e.g. mulberry32), and a particle's position is a function of t, not of the frame before.
 Libraries, used by naming them (each is there when the page uses it):
 - THREE: three.js ${version(three, /three\.js (\d+\.\d+\.\d+)/)} (core, no addons) for 3D: new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }), its canvas appended to the page, and renderer.render(scene, camera) inside window.__frame(t) after setting the scene for t. Shadows, lights, materials, CanvasTexture for text on meshes.
+  An object or device shown as a product shot (a monitor, a phone, a laptop) is lit like one in a studio, unless the brief or style says otherwise:
+  - Reflections: scene.environment = new THREE.PMREMGenerator(renderer).fromScene(room, 0, 0.1, 20).texture, where room is a THREE.Scene with a near-black background and 4 glowing planes (MeshBasicMaterial, DoubleSide, the bright ones' colour multiplied by 5 to 12): a warm tall one front left, a cool one back right, a dim wide one above, a faint one (0.3 to 0.8) beside the camera so metal facing it isn't black. A screen's glass gets a second one (its material's envMap) without the plane beside the camera, or a stripe of light covers what it shows.
+  - Metal (metalness 1, roughness about 0.3) and dark plastic (clearcoat 0.5); every edge rounded, which is what catches the light: ExtrudeGeometry of a rounded Shape with a small bevel, never a bare BoxGeometry.
+  - A backdrop that curves from floor to wall in one mesh, no line where they meet. toneMapping ACESFilmicToneMapping. A screen's picture in emissiveMap with emissive white, sharp: no blur or depth of field over it.
+  - Soft shadows: two SpotLights (warm key front left, dimmer cool rim back right) with castShadow, drawn with this helper, pasted as it is:
+${STUDIO}
 - BeaconMap: real world geography (Natural Earth countries). const m = BeaconMap.create({ width, height, center: [lon, lat], zoom: 1, projection: "mercator" | "equirectangular" }) gives m.land, m.borders, m.country("Japan"), m.graticule(15) as SVG path data in page pixels, m.project([lon, lat]) → [x, y], and m.arc(from, to, bend) a curved route between two [lon, lat] as path data. zoom 1 fits 360° of longitude to the width; centre on the region the story is in (the Pacific for San Francisco → Tokyo: center [-170, 35]). To zoom in during the clip, scale a wrapper around the <svg> with transform-origin at the projected point and vector-effect: non-scaling-stroke on strokes. A non-scaling stroke measures stroke-dasharray and stroke-dashoffset in screen pixels, so a line drawn on with dashes inside a scaled group must multiply them by the scale (or skip non-scaling-stroke on it and divide its stroke-width instead).
 Optional helpers Beacon animates in the Look's entrance:
 - span.w: one word that comes in when it is said, data-t="<seconds from the clip's start>" (from the word times given). Keep a space between words; in a flex or grid row, give the row a gap.

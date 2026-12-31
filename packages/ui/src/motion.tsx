@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Clip, Project, Session } from "@beacon/model";
 import type { CustomStyle, MotionProps, MotionState } from "@beacon/features";
-import { AiWorking, Button, Icon, Section, Toggle, Select, TextArea, Heading } from "./controls";
-import { MotionCode } from "./motion-code";
+import { AiWorking, Button, Section, Toggle, Select, TextArea, Heading } from "./controls";
 import { StylePicker } from "./style-picker";
 import { useOnline } from "./online";
 import { useQuery } from "./query";
-import { replica, useView } from "./store";
+import { useView } from "./store";
 import { useDraft } from "./draft";
 import type { Host } from "./app";
 
@@ -17,14 +16,6 @@ export const isEmptyMotion = (c: Clip) => c.type === "motion" && !c.assetId;
 
 /** Images a reference can be: motion.refer's. */
 const REFERENCE_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "gif"];
-
-/** What a Make by OpenAI or Claude is likely to cost: the average of the project's Makes by it so far, else a typical one. */
-function typicalCost(project: Project, by: string): number {
-  const costs = project.tracks
-    .flatMap((t) => t.clips)
-    .flatMap((c) => (c.type === "motion" ? (c.props.motion as MotionProps).takes.flatMap((t) => (t.cost && (t.by ?? "openai") === by ? [t.cost] : [])) : []));
-  return costs.length ? costs.reduce((a, b) => a + b, 0) / costs.length : by === "claude" ? 0.3 : 0.15;
-}
 
 /** A take in the Take menu: its prompt, in a few words. */
 const takeName = (t: MotionProps["takes"][number]) => (t.prompt.length > 50 ? `${t.prompt.slice(0, 50)}…` : t.prompt) || "Untitled";
@@ -43,7 +34,6 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
   // Saved a second after typing stops, so an agent asked to make it reads what was typed; one undo step.
   const [manual, setManual, saveManual] = useDraft(clip.id, m.manual, (text) => host.run("clip.set", { clip: clip.id, props: { motion: { manual: text } } }, "Motion Graphics Prompt", `motion-prompt-${clip.id}`));
   const [note, setNote] = useState("");
-  const [editing, setEditing] = useState(false);
   const [picking, setPicking] = useState(false);
   // A change asked for is done once its take arrives.
   useEffect(() => setNote(""), [m.takes.length, clip.id]);
@@ -60,9 +50,6 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
   const said = useQuery<string>(host, "broll.words", { clip: clip.id }, again);
   const prompted = !!(auto ? m.prompt : manual).trim() || !!said;
   const reference = m.reference ? project.assets[m.reference] : undefined;
-  /** The page the shown take was drawn from, written beside its movie. */
-  const page = ((id) => (id ? project.assets[id]?.path.replace(/\.mov$/, ".html") : undefined))(m.takes[m.shown]?.assetId);
-  const cost = typicalCost(project, planner ?? "openai");
   const skills = useQuery<CustomStyle[]>(host, "motion.skills", {}, useView((v) => v.preferences.find((p) => p.id === "motionSkills")?.value)) ?? [];
   // Signed in to Beacon Cloud, the skills kept there too (signed out or offline: none).
   // Read again once Settings closes, when the Mac is back online, and on coming back to Beacon: signing in ends in the
@@ -209,7 +196,7 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
       onClick={() => host.run("motion.make", { clip: clip.id })}
       data-motion-make
     >
-      {making ? "Making…" : `${m.takes.length ? "Make Again" : "Make"} · ${planner === "apple" ? "Free" : `~$${cost.toFixed(2)}`}`}
+      {making ? "Making…" : m.takes.length ? "Make Again" : "Make"}
     </Button>
   );
   const revise = (
@@ -223,32 +210,15 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
         onClick={() => host.run("motion.revise", { clip: clip.id, note: note.trim() })}
         data-motion-revise
       >
-        {writing || making ? "Revising…" : `Revise · ~$${cost.toFixed(2)}`}
+        {writing || making ? "Revising…" : "Revise"}
       </Button>
     </div>
   );
-  const tools = (
-    <div className="flex gap-2">
-      <Button look="quiet" className="flex-1" disabled={busy} title={made ? "Edit its code, free, as a new take" : "Write its code yourself, free"} onClick={() => setEditing(true)} data-motion-code>
-        {made ? "Edit Code…" : "Write Code…"}
-      </Button>
-      {made && (
-        <Button look="quiet" disabled={busy} title="Redraw at its new size and length (no AI)" onClick={() => host.run("motion.render", { clips: [clip.id] })} data-motion-render>
-          Draw Again
-        </Button>
-      )}
-      {page && (
-        <Button
-          look="quiet"
-          title="Show its code in Finder"
-          aria-label="Show Code in Finder"
-          onClick={() => void host.reveal(page).then((why) => why && replica.status(`Can't show the code: ${why}`))}
-          data-motion-reveal
-        >
-          <Icon name="folder-open" size={14} />
-        </Button>
-      )}
-    </div>
+  // Its code isn't shown here (agents write it with motion.code): Revise changes a made one.
+  const tools = made && (
+    <Button look="quiet" disabled={busy} title="Redraw at its new size and length (no AI)" onClick={() => host.run("motion.render", { clips: [clip.id] })} data-motion-render>
+      Draw Again
+    </Button>
   );
   return (
     <Section>
@@ -302,14 +272,12 @@ export function MotionTab({ clip, project, session, host }: { clip: Clip; projec
           </span>
         )}
         {tools}
-        {editing && <MotionCode host={host} clip={clip.id} html={m.takes[m.shown]?.html ?? ""} onClose={() => setEditing(false)} />}
         {picking && (
           <StylePicker
             host={host}
             current={m.skill}
             wide={project.settings.width >= project.settings.height}
             planner={planner ?? "openai"}
-            cost={cost}
             onPick={(id) => {
               if (id !== (m.skill ?? null)) pickSkill(id);
               setPicking(false);

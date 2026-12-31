@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import type { Draft } from "immer";
-import type { Asset, Clip, Easing, Project, Track } from "./schema";
+import type { Asset, Clip, Comment, Easing, Project, Track } from "./schema";
 import type { FeatureRegistry } from "./registry";
 import type { Layer, SourceDef, VisualLayer } from "./scene";
 import type { Ticks } from "./ticks";
@@ -224,7 +224,14 @@ export interface ResourceDef {
   sha256: string;
   bytes: number;
   folder: string;
+  /** Its name in `folder`: the downloaded file, or with `unzip` the folder it is unpacked into. */
   file: string;
+  /** A zip (checked by its hash) unpacked into `file` with its symlinks and permissions (an app), the zip not kept. */
+  unzip?: boolean;
+  /** Offered once when the app opens (not again once declined), unless it is here or `needless`. */
+  atLaunch?: boolean;
+  /** Why this computer doesn't need it ("Google Chrome is installed"), or undefined when it does. */
+  needless?: () => string | undefined;
 }
 
 /**
@@ -394,6 +401,8 @@ export interface CamtasiaMapper {
 export interface CommandContext {
   registry: FeatureRegistry;
   newId: (prefix: string) => string;
+  /** Who is making this change: an AI app by the name it connects with; none, the user. */
+  author?: string | undefined;
   /** Derived per-asset data (e.g. a transcript), as in `EvalContext.data`. */
   data<T>(assetId: string, key: string): T | undefined;
   /** The user's decisions, for a command's settings not given to default to their habit as its query's do. */
@@ -475,6 +484,8 @@ export interface QueryDef<A = any> {
    * context's project an empty one. May change only what its feature keeps itself (a sign-in, through saveSecret).
    */
   app?: boolean;
+  /** Changes something outside the project (an account), so nothing undoes it: refused in a script, whose dry run or failure keeps nothing. */
+  changes?: boolean;
 }
 
 /** A file written beside an export (captions as `.srt`), from what the exported range shows. */
@@ -517,7 +528,7 @@ export interface ActionPlan {
  * that plan runs next, as its own job (more work the document's change since asked for).
  */
 export interface ActionTask {
-  /** The job's name ("Clean with Auphonic"). */
+  /** The job's name ("Clean Audio"). */
   label: string;
   run: (env: TaskEnv) => Promise<(ctx: ActionContext) => ActionPlan>;
   /** Editor steps run when it fails or is cancelled (`error` says which), so state it marked as busy is cleared. */
@@ -541,6 +552,8 @@ export interface TaskEnv {
   frame: (time: number, path: string, width?: number) => Promise<void>;
   /** Downloads a feature's resource (checked by its hash) unless it is here; where it is. */
   fetchResource: (id: string) => Promise<string>;
+  /** Where a feature's downloaded resource is; undefined until it is downloaded (never downloads it). */
+  resource: (id: string) => string | undefined;
 }
 
 export interface ActionContext {
@@ -603,6 +616,41 @@ export interface AnnotationDef {
   effects?: { type: string; params: Record<string, unknown> }[];
 }
 
+/** What an AI worker is given: the open project as it is now, and ways to change it live. */
+export interface AiWorkerEnv extends Pick<TaskEnv, "progress" | "secret" | "saveSecret"> {
+  /** The document now; a new one after each change. */
+  project: () => Project;
+  /** A query's answer now (one that takes no time). */
+  query: (id: string, args?: unknown) => unknown;
+  /**
+   * What `make` changes with `run` (commands and actions), as one undo step by the worker, all or nothing if it throws.
+   * The user's selection and open tabs are left alone: an action's own editor steps aren't run.
+   */
+  edit: <T>(label: string, make: (run: (command: string, args?: unknown) => unknown) => T) => T;
+  /** Makes an analysis of a medium (`transcript`), or waits for the one under way; throws why it can't, for the user. */
+  analyze: (key: string, asset: string) => Promise<void>;
+  /** What the user attached to a comment. */
+  files: (comment: string) => Promise<AttachedFile[]>;
+  /** Runs an action that works in the background, and waits for it. */
+  finish: (action: string, args: unknown) => Promise<void>;
+}
+
+/** A file attached to a comment, as an AI reads it: a text file's text, or an image, shrunk if large; `path` is its copy in the project. */
+export type AttachedFile = { name: string; path: string } & ({ text: string } | { image: Uint8Array; mime: string });
+
+/**
+ * An AI of the feature's own that does the user's comments on the open project (Ask AI, Send to AI), beside the AI
+ * apps core starts. It marks each comment it does done (`comment.done`); its answer says why for those it left.
+ */
+export interface AiWorkerDef {
+  id: string;
+  /** As the user reads it. */
+  name: string;
+  /** Whether it can be used now (someone is signed in). */
+  ready: (env: Pick<TaskEnv, "secret">) => Promise<boolean>;
+  run: (comments: Comment[], env: AiWorkerEnv) => Promise<{ left: string[] }>;
+}
+
 /** `(doc) → doc` for one feature's data, from `version - 1` to `version`. Pure. */
 export interface Migration {
   version: number;
@@ -633,6 +681,7 @@ export interface Feature {
   queries?: QueryDef[];
   actions?: ActionDef[];
   exportFiles?: ExportFileDef[];
+  aiWorkers?: AiWorkerDef[];
   /** The feature's items in the Annotations and Audio Effects panels. */
   panelItems?: PanelItemDef[];
   /** Annotations by preset name, as the Annotations panel adds them. */
@@ -642,7 +691,7 @@ export interface Feature {
   /** What it learned of the user's habits in a format from their decisions (`Memory`), for Settings › Memory and agents. */
   habits?: (decisions: Decision[], format: Format) => HabitInfo[];
   /**
-   * Panels of its own with Cancel and Apply (Remove Silences, Clean with Auphonic): whether one is open, the session
+   * Panels of its own with Cancel and Apply (Remove Silences, Clean Audio): whether one is open, the session
    * command its Cancel (⎋) runs, and the actions its Apply (↩) and Apply All (⇧↩) run (`reviews.*`).
    */
   panels?: { open: (s: Session) => boolean; cancel: string; apply: { action: string; args?: object }; applyAll?: { action: string; args?: object } }[];

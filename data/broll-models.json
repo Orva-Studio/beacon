@@ -63,6 +63,15 @@
       "durations": { "from": 3, "to": 45 },
       "resolutions": { "720p": { "resolution": "720p" }, "1080p": { "resolution": "1080p" } },
       "perSecond": { "720p": 0.1, "1080p": 0.2 }
+    },
+    {
+      "id": "wan-3",
+      "title": "Wan 3.0",
+      "slug": "alibaba/wan-3",
+      "aspects": ["16:9", "9:16", "1:1", "4:3", "3:4"],
+      "durations": { "from": 2, "to": 30 },
+      "resolutions": { "720p": { "resolution": "720p" } },
+      "perSecond": { "720p": 0.07 }
     }
   ]
 }

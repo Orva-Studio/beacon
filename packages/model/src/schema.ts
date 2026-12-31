@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** Core document shape. Bump with a migration in `migrations.ts`. */
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 10;
 
 const TicksSchema = z.int().min(0).max(Number.MAX_SAFE_INTEGER);
 const SignedTicksSchema = z.int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER);
@@ -92,6 +92,16 @@ export const trackName = (track: { name: string }, index: number) => track.name 
 /** What the Media Bin and clips call an asset: its name, else the file's name without its extension. */
 export const assetName = (a: { name?: string; path: string }) => a.name ?? a.path.split("/").pop()!.replace(/\.[^.]+$/, "");
 
+/** The project's folder for files attached to comments. */
+export const COMMENT_FILES_FOLDER = "attachments";
+/** How many files one comment takes. */
+export const MOST_COMMENT_FILES = 5;
+
+/** A file the user attached to a comment: its name as they know it, and its copy's in the project's `attachments` folder (a plain name: never a path). */
+export const CommentFileSchema = z.strictObject({ name: z.string().min(1).max(200), file: z.string().regex(/^[0-9a-f]{16}\.(md|txt|png|jpg|webp)$/) });
+export type CommentFile = z.infer<typeof CommentFileSchema>;
+const CommentFilesSchema = z.array(CommentFileSchema).min(1).max(MOST_COMMENT_FILES);
+
 /**
  * A note on the timeline, mostly what the user wants an agent to change there: over a stretch (`end` set) or at one
  * moment. Comments may overlap each other and sections; the agent removes one once it has done it.
@@ -101,6 +111,21 @@ const CommentSchema = z.strictObject({
   start: TicksSchema,
   end: TicksSchema.optional(),
   text: z.string(),
+  files: CommentFilesSchema.optional(),
+});
+
+/** A comment once done: where it was asked, who did it (an AI app's name as it connects, "beacon-cloud"; none, the user), when, and its note. */
+const DoneCommentSchema = z.strictObject({
+  id: IdSchema,
+  start: TicksSchema,
+  end: TicksSchema.optional(),
+  text: z.string(),
+  files: CommentFilesSchema.optional(),
+  by: z.string().optional(),
+  at: z.iso.datetime(),
+  note: z.string().optional(),
+  /** Beacon Cloud's credits for doing it (for a request of several comments, on the first done). */
+  credits: z.int().nonnegative().optional(),
 });
 
 /** The colours a section can be given; without one, its name picks it. */
@@ -147,6 +172,8 @@ export const ProjectSchema = z.strictObject({
   sections: z.array(SectionSchema),
   /** Sorted by start. */
   comments: z.array(CommentSchema),
+  /** Comments done, oldest first; their times are where the comment was when it was done. */
+  doneComments: z.array(DoneCommentSchema).optional(),
 });
 
 export type Easing = z.infer<typeof EasingSchema>;
@@ -156,6 +183,7 @@ export type Clip = z.infer<typeof ClipSchema>;
 export type Track = z.infer<typeof TrackSchema>;
 export type Asset = z.infer<typeof AssetSchema>;
 export type Comment = z.infer<typeof CommentSchema>;
+export type DoneComment = z.infer<typeof DoneCommentSchema>;
 export type Section = z.infer<typeof SectionSchema>;
 export type Settings = z.infer<typeof SettingsSchema>;
 

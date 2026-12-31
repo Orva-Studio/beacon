@@ -18,3 +18,4 @@ export * from "./net";
 export { silent } from "./silent";
 export * from "./overlay";
 export * from "./google-fonts";
+export { chromeOnMac, googleChrome } from "./html-chromium";
