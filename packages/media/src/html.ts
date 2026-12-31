@@ -33,27 +33,9 @@ export async function renderHtml(r: HtmlRender): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), "beacon-html-"));
   try {
     const page = join(dir, "page.html");
-    const frames = join(dir, "frames");
-    mkdirSync(frames);
     writeFileSync(page, r.html);
     const count = Math.max(1, Math.round(r.seconds * r.fps));
-    const job = { page, out: frames, width: Math.round(r.width), height: Math.round(r.height), fps: r.fps, frames: count };
-    try {
-      if (drawer(r.chrome) === "chromium") await chromiumFrames(job, (n) => r.progress?.(n / count), r.chrome);
-      else {
-        const request = join(dir, "request.json");
-        writeFileSync(request, JSON.stringify(job));
-        await runTool([tool("beacon-html"), request], {
-          onStderr: (chunk) => {
-            const n = [...chunk.matchAll(/frame (\d+)/g)].at(-1)?.[1];
-            if (n) r.progress?.(Number(n) / count);
-          },
-        });
-      }
-    } catch (e) {
-      jobSignal()?.throwIfAborted();
-      throw new Error((e as Error).message.replace(/^.*? exited with \d+: /, "").replace(/^(?!the motion graphic)/, "the motion graphic couldn't be drawn: "));
-    }
+    const job = { page, width: Math.round(r.width), height: Math.round(r.height), fps: r.fps, frames: count };
     // ProRes 4444 with its alpha: the Mac's hardware encoder there, FFmpeg's own (prores_ks) elsewhere.
     const prores = ON_MAC ? ["-c:v", "prores_videotoolbox", "-profile:v", "4444", "-pix_fmt", "bgra"] : ["-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le"];
     const small = r.preview && [
@@ -63,7 +45,33 @@ export async function renderHtml(r: HtmlRender): Promise<void> {
       "-movflags",
       "+faststart",
     ];
-    await runTool([...ffmpegArgs(), "-y", "-framerate", String(r.fps), "-i", join(frames, "f%05d.png"), ...(small || prores), r.out]);
+    const encode = (input: string[]) => [...ffmpegArgs(), "-y", ...input, ...(small || prores), r.out];
+    const drawn = async (draw: () => Promise<unknown>) => {
+      try {
+        await draw();
+      } catch (e) {
+        jobSignal()?.throwIfAborted();
+        throw new Error((e as Error).message.replace(/^.*? exited with \d+: /, "").replace(/^(frame \d+ \| )+/, "").replace(/^(?!the motion graphic)/, "the motion graphic couldn't be drawn: "));
+      }
+    };
+    if (drawer(r.chrome) === "chromium") {
+      const frames = join(dir, "frames");
+      mkdirSync(frames);
+      await drawn(() => chromiumFrames({ ...job, out: frames }, (n) => r.progress?.(n / count), r.chrome));
+      await runTool(encode(["-framerate", String(r.fps), "-i", join(frames, "f%05d.png")]));
+    } else {
+      const request = join(dir, "request.json");
+      const raw = ["-f", "rawvideo", "-pix_fmt", "bgra", "-video_size", `${job.width}x${job.height}`, "-framerate", String(r.fps), "-i", "pipe:0"];
+      writeFileSync(request, JSON.stringify({ ...job, encode: encode(raw) }));
+      await drawn(() =>
+        runTool([tool("beacon-html"), request], {
+          onStderr: (chunk) => {
+            const n = [...chunk.matchAll(/frame (\d+)/g)].at(-1)?.[1];
+            if (n) r.progress?.(Number(n) / count);
+          },
+        }),
+      );
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
